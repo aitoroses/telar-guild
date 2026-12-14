@@ -316,7 +316,6 @@ function mergeThroughFakeGithub(
     project: "api-proj",
     repo: "api",
     head: HEAD,
-    prodSizeObserved: true,
   })
     .world({ network })
     .answer({ case: "$o1", seat: "$lead", payload: MERGE }, { expect });

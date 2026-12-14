@@ -38,7 +38,7 @@ export {
 };
 export { guildObservers, type GuildObservers };
 export {
-  MAX_PROD_LINES,
+  measurePrDiff,
   evaluatePrProdSize,
   isProductionPath,
   parseGitattributesGenerated,

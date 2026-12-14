@@ -12,7 +12,6 @@ import {
   driveReadingRound,
   driveToBuilding,
   driveToProving,
-  prodSizeOk,
   type OutcomeSeats,
   type ReadingCases,
 } from "./outcome-template.ts";
@@ -80,11 +79,13 @@ export function readLastRound(
   head: string,
 ): ScenarioBuilder<LastRoundCases, LastRoundSeats> {
   return b
-    .answer({ case: "$o1", seat: "$builder", payload: buildResult(repo, head) })
-    .worldEvent(prodSizeOk(repo, head), {
-      bind: { $rl_rev: bindChild("reading", "reviewer") },
-      expect: { states: { $o1: "reading" } },
-    })
+    .answer(
+      { case: "$o1", seat: "$builder", payload: buildResult(repo, head) },
+      {
+        bind: { $rl_rev: bindChild("reading", "reviewer") },
+        expect: { states: { $o1: "reading" } },
+      },
+    )
     .bindSeat("$revl", { binding: "case", role: "reviewer", case: "$rl_rev" });
 }
 
@@ -217,7 +218,7 @@ export function stopScenarios(
           trail: {
             scope: "all",
             counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 0 }],
-            absent: [{ kind: "step-taken", case: "$o1", to: "result-sizing" }],
+            absent: [{ kind: "step-taken", case: "$o1", to: "submitted" }],
           },
         },
       },
@@ -383,22 +384,24 @@ export function stopScenarios(
       { case: "$o1", seat: "$cos", payload: GRANT_EXTRA_REOPEN },
       { expect: { states: { $o1: "building" }, data: { $o1: { readingScope: "full" } } } },
     )
-    .answer({ case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-resumed") })
-    .worldEvent(prodSizeOk("full-svc", "head-resumed"), {
-      bind: FULL_READING_BIND,
-      expect: {
-        states: {
-          $o1: "reading",
-          $r_arch: "reading-architect",
-          $r_ver: "reading-verifier",
-          $r_rev: "reading-reviewer",
-        },
-        trail: {
-          scope: "step",
-          counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 3 }],
+    .answer(
+      { case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-resumed") },
+      {
+        bind: FULL_READING_BIND,
+        expect: {
+          states: {
+            $o1: "reading",
+            $r_arch: "reading-architect",
+            $r_ver: "reading-verifier",
+            $r_rev: "reading-reviewer",
+          },
+          trail: {
+            scope: "step",
+            counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 3 }],
+          },
         },
       },
-    })
+    )
     .build();
 
   return {

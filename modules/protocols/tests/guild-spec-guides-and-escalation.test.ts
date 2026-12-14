@@ -112,8 +112,8 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
     const spec = guildInstallation(testConfig());
     const reviewerGuide = spec.roles["reviewer"]?.guide;
     expect(reviewerGuide).toContain('changeKind: "move"');
-    expect(reviewerGuide).toContain("diff-size cap");
-    expect(reviewerGuide).toContain("result-sizing");
+    expect(reviewerGuide).toContain("Line counts are advisory");
+    expect(reviewerGuide).not.toContain("result-sizing");
   });
 
   it("keeps protocol guides and skills/guild/SKILL.md free of runner and repo-specific leaks", () => {
@@ -204,16 +204,13 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
     expect(skillText).toContain("`telar check`");
   });
 
-  it("enforces bounded 1-level splits, remembered approvedDesignSize, proof parity, selective recheck, and noOpenEscalation", () => {
+  it("enforces bounded 1-level splits, advisory measurements, proof parity, selective recheck, and noOpenEscalation", () => {
     const spec = guildInstallation(testConfig());
     const outcome = spec.protocols["outcome"];
     expect(outcome).toBeDefined();
     if (outcome === undefined) return;
 
-    expect(outcome.engineManagedFields?.["approvedDesignSize"]).toEqual({
-      default: 1000,
-      allowFromParentEffect: false,
-    });
+    expect(outcome.engineManagedFields?.["approvedDesignSize"]).toBeUndefined();
     expect(outcome.engineManagedFields?.["outcomeTier"]).toEqual({
       default: "root",
       allowFromParentEffect: true,
@@ -223,14 +220,9 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
       allowFromParentEffect: false,
     });
 
-    const designOne = outcome.steps.find((s) => s.name === "design-one");
-    expect(designOne?.then).toContainEqual({
-      kind: "record-data",
-      mode: "set",
-      targetField: "approvedDesignSize",
-      value: { $field: "estimatedLines" },
-    });
-
+    expect(spec.protocols["design-size"]).toBeUndefined();
+    expect(spec.checks["result.diff"]?.advisory).toBe(true);
+    expect(spec.checks["result.prod-size"]?.advisory).not.toBe(true);
     const splitFirstPart = outcome.steps.find((s) => s.name === "split-first-part");
     const splitOpenEffect = splitFirstPart?.then.find(
       (eff) => eff.kind === "open-child" && eff.protocol === "outcome",
@@ -240,7 +232,7 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
       protocol: "outcome",
       dataMap: { outcomeTier: { $literal: "part" } },
     });
-    expect(splitFirstPart?.guide).toContain("flat sibling SplitParts");
+    expect(splitFirstPart?.guide).toContain("independently verifiable");
 
     const proveBeforeBuild = outcome.steps.find((s) => s.name === "prove-before-build");
     expect(proveBeforeBuild?.needs).toContainEqual({
@@ -268,9 +260,7 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
       variants: ["ReopenDesign"],
     });
 
-    const resultSizedSteps = outcome.steps
-      .filter((s) => s.from === "result-sized")
-      .map((s) => s.name);
+    const resultSizedSteps = outcome.steps.filter((s) => s.from === "submitted").map((s) => s.name);
     expect(resultSizedSteps).toEqual([
       "open-reviewer-reading",
       "open-verifier-reviewer-readings",
@@ -305,7 +295,7 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
     }
 
     expect(outcome.withdraw?.roles).toEqual(["chief-of-staff"]);
-    expect(outcome.withdraw?.states).toHaveLength(18);
+    expect(outcome.withdraw?.states).toHaveLength(13);
     expect(outcome.withdraw?.states).not.toContain("merge-requested");
     expect(outcome.withdraw?.states).not.toContain("escalated");
     expect(outcome.withdraw?.states).not.toContain("parts-open");
@@ -325,8 +315,8 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
       }),
     );
 
-    expect(spec.roles["architect"]?.guide).toContain("estLines <= 1000");
-    expect(spec.roles["lead"]?.guide).toContain("flat sibling parts");
+    expect(spec.roles["architect"]?.guide).toContain("never require a split");
+    expect(spec.roles["lead"]?.guide).toContain("independently verifiable results");
     expect(outcome.steps.find((s) => s.name === "loop-escalation")?.guide).toContain(
       "LoopEscalation",
     );

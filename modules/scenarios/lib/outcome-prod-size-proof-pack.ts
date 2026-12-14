@@ -6,16 +6,7 @@ import {
   testConfig,
   testConfigInput,
 } from "../../config/index.ts";
-import {
-  FINDING,
-  REOPEN_BREAK,
-  SMALL_DESIGN,
-  bindChild,
-  buildResult,
-  cheapSeat,
-  judgeAnswer,
-  outcomeConfig,
-} from "./outcome-template.ts";
+import { SMALL_DESIGN, bindChild, buildResult, outcomeConfig } from "./outcome-template.ts";
 import {
   RECORDED_2026_12_09_PRS,
   type RecordedPrFile,
@@ -25,12 +16,7 @@ import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
-// Proof for the order "Size is checked on the real production diff before reading, and estimates
-// cite a merged PR of the same kind", written from its doneWhen, invariants and outOfScope alone.
-// A fake GitHub answers with the real pull-request file lists of the 2026-12-09 PRs; a built
-// result whose observed production lines pass the approved size opens its reading, and one over
-// it is refused (size-refused) before any reading opens, whatever the builder reported.
-
+// The observer records the actual diff during review, regardless of the estimate.
 type Rec = Readonly<Record<string, unknown>>;
 
 const STORY = "story-16";
@@ -265,34 +251,12 @@ function toBuilding(
     );
 }
 
-const NO_READING = {
-  scope: "all",
-  counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 0 }],
-} as const;
 const observed = (ok: boolean) =>
   ({
     scope: "all",
-    contains: [{ kind: "check-observed", check: "result.prod-size", ok }],
+    contains: [{ kind: "check-observed", check: "result.diff", ok }],
   }) as const;
 
-/** Replay: a Built result whose observed production lines are over the bound is refused before reading. */
-function refusedRoot(
-  id: string,
-  title: string,
-  number: number,
-  files: readonly PrFile[],
-  reported: number,
-) {
-  const head = `head-${number}`;
-  return toBuilding(id, title, { network: prStubs(SLUG, head, number, files) })
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult(REPO, head, reported, reported * 2) },
-      { expect: { states: { $o1: "size-refused" }, trail: { ...NO_READING, ...observed(false) } } },
-    )
-    .build();
-}
-
-/** A Built result whose observed production lines are within the bound opens its reading. */
 function fitsRoot(
   id: string,
   title: string,
@@ -313,27 +277,6 @@ function fitsRoot(
     .build();
 }
 
-/** Replay a recorded PR whose observed production lines exceed the bound. */
-function refusedRecordedRoot(
-  id: string,
-  title: string,
-  fixture: RecordedPrFixture,
-  reported: number,
-) {
-  const totalLines = fixture.files.reduce((sum, f) => sum + f.additions + f.deletions, 0);
-  return toBuilding(id, title, { network: recordedPrStubs(SLUG, fixture) })
-    .answer(
-      {
-        case: "$o1",
-        seat: "$builder",
-        payload: buildResult(REPO, fixture.headSha, reported, totalLines),
-      },
-      { expect: { states: { $o1: "size-refused" }, trail: { ...NO_READING, ...observed(false) } } },
-    )
-    .build();
-}
-
-/** Replay a recorded PR whose observed production lines fit within the bound. */
 function fitsRecordedRoot(id: string, title: string, fixture: RecordedPrFixture, reported: number) {
   const totalLines = fixture.files.reduce((sum, f) => sum + f.additions + f.deletions, 0);
   return toBuilding(id, title, { network: recordedPrStubs(SLUG, fixture) })
@@ -351,92 +294,16 @@ function fitsRecordedRoot(id: string, title: string, fixture: RecordedPrFixture,
     .build();
 }
 
-const REFUSED = { _tag: "SplitPart" } as const;
-
 export function buildOutcomeProdSizeProofScenarios(): readonly NamedScenarioFile[] {
-  // --- the five 2026-12-09 PRs, replayed from recorded revision metadata ----------------------
-  // The builder reports 112 production lines on #479: the observed diff, not the report, decides.
-  const pr479 = recordedPr(479);
-  const pr483 = recordedPr(483);
-  const pr484 = recordedPr(484);
-  const pr488 = recordedPr(488);
-  const pr491 = recordedPr(491);
-
-  const r479 = refusedRecordedRoot(
-    "guild/c-000961-replay-479-refused-before-reading",
-    "PR 479 (3,691 production lines, reported as 112) is refused before any reading opens",
-    pr479,
-    112,
-  );
-  const r483 = refusedRecordedRoot(
-    "guild/c-000961-replay-483-refused-before-reading",
-    "PR 483 (3,539 production lines) is refused before any reading opens",
-    pr483,
-    3539,
-  );
-  const r484 = refusedRecordedRoot(
-    "guild/c-000961-replay-484-refused-before-reading",
-    "PR 484 (3,684 production lines) is refused before any reading opens",
-    pr484,
-    3684,
-  );
-  const r488 = fitsRecordedRoot(
-    "guild/c-000961-replay-488-passes-into-reading",
-    "PR 488 (112 production lines in a 328-line diff) passes into reading",
-    pr488,
-    112,
-  );
-
-  // PR 491 is a split part: the size bound holds for a part too, and the root recovers by SplitPart.
-  const total491 = pr491.files.reduce((sum, f) => sum + f.additions + f.deletions, 0);
-  const part491 = toBuilding(
-    "guild/c-000961-replay-491-part-refused-before-reading",
-    "A root refused for size splits into parts, and PR 491 (4,202 production lines) as a part is refused too",
-    {
-      network: [...prStubs(SLUG, "head-big", 460, prod(900, 801)), ...recordedPrStubs(SLUG, pr491)],
-    },
-  )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult(REPO, "head-big", 1701, 3402) },
-      { expect: { states: { $o1: "size-refused" }, trail: NO_READING } },
-    )
-    .answer(
-      {
-        case: "$o1",
-        seat: "$lead",
-        payload: {
-          ...REFUSED,
-          decisions: [],
-          title: "Part one",
-          doneWhen: "Part one closed",
-          after: [],
-        },
-      },
-      {
-        bind: { $p1: bindChild("outcome") },
-        expect: { states: { $o1: "parts-open", $p1: "designing" } },
-      },
-    )
-    .bindSeat("$p1_builder", { binding: "case", role: "builder", case: "$p1" })
-    .answer(
-      { case: "$p1", seat: "$architect", payload: design() },
-      { expect: { states: { $p1: "shaped" } } },
-    )
-    .answer(
-      { case: "$p1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
-      { expect: { states: { $p1: "building" } } },
-    )
-    .answer(
-      {
-        case: "$p1",
-        seat: "$p1_builder",
-        payload: buildResult(REPO, pr491.headSha, 4202, total491),
-      },
-      { expect: { states: { $p1: "size-refused" }, trail: NO_READING } },
-    )
-    .build();
-
-  // --- the bound and what counts ----------------------------------------------------------------
+  const historical = [479, 483, 484, 488, 491].map((number, i) => ({
+    fileName: `${200 + i}-c-000961-replay-${number}.scenario.json`,
+    scenario: fitsRecordedRoot(
+      `guild/c-000961-replay-${number}`,
+      `Recorded PR #${number} opens review even when the reported count differs`,
+      recordedPr(number),
+      112,
+    ),
+  }));
   const exactly1000 = fitsRoot(
     "guild/c-000961-bound-1000-production-lines-passes",
     "Exactly 1,000 observed production lines pass into reading",
@@ -444,9 +311,9 @@ export function buildOutcomeProdSizeProofScenarios(): readonly NamedScenarioFile
     prod(600, 400),
     1000,
   );
-  const over1000 = refusedRoot(
-    "guild/c-000961-bound-1001-production-lines-refused",
-    "1,001 observed production lines are refused before reading",
+  const over1000 = fitsRoot(
+    "guild/c-000961-bound-1001-production-lines-reviewed",
+    "1,001 observed production lines open review",
     701,
     prod(601, 400),
     1001,
@@ -459,9 +326,9 @@ export function buildOutcomeProdSizeProofScenarios(): readonly NamedScenarioFile
     200,
     "*.gen.ts linguist-generated=true\n",
   );
-  const ungenerated = refusedRoot(
+  const ungenerated = fitsRoot(
     "guild/c-000961-unmarked-large-file-counts",
-    "The same 1,500-line file without a linguist-generated mark counts and the PR is refused",
+    "The same 1,500-line file without a linguist-generated mark counts without blocking review",
     703,
     [file("modules/world/b.ts", 200), file("packages/api/schema.gen.ts", 1500)],
     200,
@@ -505,7 +372,7 @@ export function buildOutcomeProdSizeProofScenarios(): readonly NamedScenarioFile
     .build();
 
   // --- repos without GitHub ---------------------------------------------------------------------
-  const local = (id: string, title: string, lines: number, over: boolean) => {
+  const local = (id: string, title: string, lines: number) => {
     const b = start(id, title, { project: "local-proj", config: localConfig() })
       .answer(
         { case: "$o1", seat: "$architect", payload: design() },
@@ -515,80 +382,27 @@ export function buildOutcomeProdSizeProofScenarios(): readonly NamedScenarioFile
         { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
         { expect: { states: { $o1: "building" } } },
       );
-    return over
-      ? b
-          .answer(
-            { case: "$o1", seat: "$builder", payload: buildResult("local-svc", "head-l", lines) },
-            { expect: { states: { $o1: "size-refused" }, trail: NO_READING } },
-          )
-          .build()
-      : b
-          .answer(
-            { case: "$o1", seat: "$builder", payload: buildResult("local-svc", "head-l", lines) },
-            {
-              bind: { $r_rev: bindChild("reading", "reviewer") },
-              expect: { states: { $o1: "reading" } },
-            },
-          )
-          .build();
+    return b
+      .answer(
+        { case: "$o1", seat: "$builder", payload: buildResult("local-svc", "head-l", lines) },
+        {
+          bind: { $r_rev: bindChild("reading", "reviewer") },
+          expect: { states: { $o1: "reading" } },
+        },
+      )
+      .build();
   };
   const local1000 = local(
     "guild/c-000961-non-github-1000-reported-lines-pass",
     "A repo without GitHub: 1,000 reported production lines pass into reading",
     1000,
-    false,
   );
   const local1001 = local(
-    "guild/c-000961-non-github-1001-reported-lines-refused",
-    "A repo without GitHub: 1,001 reported production lines are refused before reading",
+    "guild/c-000961-non-github-1001-reported-lines-reviewed",
+    "A repo without GitHub: 1,001 reported production lines open review",
     1001,
-    true,
   );
 
-  // --- recovery: Reopen spends no reading reopen ----------------------------------------------
-  const reopenFree = toBuilding(
-    "guild/c-000961-size-reopen-spends-no-reading-reopen",
-    "Reopening a size refusal spends no reading reopen: a project allowing one reading reopen still has it",
-    {
-      project: "tight",
-      network: [
-        ...prStubs("team/tight-svc", "head-a", 710, prod(900, 801)),
-        ...prStubs("team/tight-svc", "head-b", 711, prod(300, 200)),
-      ],
-    },
-  )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult("tight-svc", "head-a", 1701) },
-      { expect: { states: { $o1: "size-refused" }, trail: NO_READING } },
-    )
-    .answer(
-      {
-        case: "$o1",
-        seat: "$lead",
-        payload: { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "reviewer" },
-      },
-      { expect: { states: { $o1: "building" } } },
-    )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult("tight-svc", "head-b", 500) },
-      {
-        bind: { $r_rev: bindChild("reading", "reviewer") },
-        expect: { states: { $o1: "reading" } },
-      },
-    )
-    .bindSeat("$rev", { binding: "case", role: "reviewer", case: "$r_rev" })
-    .answer({ case: "$r_rev", seat: "$rev", payload: REOPEN_BREAK })
-    .answer(
-      {
-        case: "$o1",
-        seat: "$lead",
-        payload: { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "reviewer" },
-      },
-      { expect: { states: { $o1: "building" } } },
-    )
-    .build();
-
-  // --- estimates cite a merged PR of the same kind ------------------------------------------------
   const designRef = start(
     "guild/c-000961-design-cites-a-merged-pr",
     "A Design without a sizeReference is refused, and one with it is accepted",
@@ -612,163 +426,8 @@ export function buildOutcomeProdSizeProofScenarios(): readonly NamedScenarioFile
     )
     .build();
 
-  const big = design({
-    estimatedLines: 1200,
-    plan: [
-      { title: "Boundary", estLines: 650 },
-      { title: "Wiring", estLines: 550 },
-    ],
-    sizeReference: { ...SIZE_REF, pr: { ...SIZE_REF.pr, id: "479" }, prodLines: 3691 },
-  });
-  const designSize = start(
-    "guild/c-000961-design-size-cites-a-merged-pr",
-    "A design-size ruling without evidence is refused, and one citing a merged PR of the same kind is accepted",
-  )
-    .answer(
-      { case: "$o1", seat: "$architect", payload: big },
-      {
-        bind: { $ds: bindChild("design-size") },
-        expect: { states: { $o1: "design-size-judging" } },
-      },
-    )
-    .bindSeat("$ds_cheap", cheapSeat("$ds"))
-    .answer(
-      { case: "$ds", seat: "$ds_cheap", payload: judgeAnswer("one") },
-      { expect: { result: { ok: false }, states: { $o1: "design-size-judging" } } },
-    )
-    .answer(
-      {
-        case: "$ds",
-        seat: "$ds_cheap",
-        payload: judgeAnswer("one", [
-          {
-            kind: "pull-request",
-            id: "488",
-            title: "Merged PR 488 of the same kind: 112 production lines",
-          },
-        ]),
-      },
-      { expect: { states: { $o1: "shaped" } } },
-    )
-    .build();
-
-  // --- outside-service gate escapes and bounded retry (ADR 0113) ---------------------------------
-  const sizeWaitingEscape = toBuilding(
-    "guild/story-16-result-sizing-optional-lead-escape",
-    "Story 16: result-sizing owes the lead nothing yet accepts optional LeadEscalation and Stop",
-  )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult(REPO, "head-wait", 120, 240) },
-      { expect: { states: { $o1: "result-sizing" }, seatDebts: { $lead: [] } } },
-    )
-    .answer(
-      {
-        case: "$o1",
-        seat: "$lead",
-        payload: { _tag: "Stop", question: "GitHub is unreachable during result-sizing" },
-      },
-      {
-        bind: { $esc: bindChild("escalation") },
-        expect: {
-          states: { $o1: "escalated", $esc: "talking" },
-          data: { $o1: { escalatedFrom: "result-sizing" } },
-        },
-      },
-    )
-    .build();
-
-  const sizeRetryRecovers = toBuilding(
-    "guild/story-16-size-retry-recovers-after-rate-limit",
-    "Story 16: after result.prod-size fails into size-refused, RetrySize bumps sizeAttempt and re-enters result-sizing for a fresh check instead of re-firing the stale refusal",
-  )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult(REPO, "head-rl", 200, 400) },
-      { expect: { states: { $o1: "result-sizing" } } },
-    )
-    .worldEvent(
-      {
-        kind: "check",
-        check: "result.prod-size",
-        args: { repo: REPO, head: "head-rl", maxLines: 1000, attempt: "" },
-        ok: false,
-      },
-      { expect: { states: { $o1: "size-refused" }, trail: { ...NO_READING, ...observed(false) } } },
-    )
-    .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "RetrySize", decisions: [] } },
-      {
-        expect: {
-          states: { $o1: "result-sizing" },
-          trail: {
-            scope: "step",
-            contains: [
-              { kind: "step-taken", case: "$o1", from: "size-refused", to: "result-sizing" },
-            ],
-            absent: [
-              { kind: "step-taken", case: "$o1", from: "result-sizing", to: "size-refused" },
-              { kind: "step-taken", case: "$o1", from: "result-sizing", to: "result-sized" },
-            ],
-          },
-        },
-      },
-    )
-    .build();
-
-  const sizeRetryBoundEscalates = toBuilding(
-    "guild/story-16-size-retry-bound-loop-escalation",
-    "Story 16: exhausting the size-retries bound (max 3) on a refusing GitHub opens LoopEscalation",
-    {
-      network: [
-        stub(
-          `/repos/${SLUG}/commits/head-rl-bound/pulls?per_page=100&page=1`,
-          { message: "API rate limit exceeded" },
-          403,
-        ),
-      ],
-    },
-  )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult(REPO, "head-rl-bound", 200, 400) },
-      { expect: { states: { $o1: "size-refused" } } },
-    )
-    .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "RetrySize", decisions: [] } },
-      { expect: { states: { $o1: "size-refused" } } },
-    )
-    .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "RetrySize", decisions: [] } },
-      { expect: { states: { $o1: "size-refused" } } },
-    )
-    .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "RetrySize", decisions: [] } },
-      { expect: { states: { $o1: "size-refused" } } },
-    )
-    .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "RetrySize", decisions: [] } },
-      { expect: { result: { ok: false, code: "BOUND_REACHED" }, states: { $o1: "size-refused" } } },
-    )
-    .answer(
-      {
-        case: "$o1",
-        seat: "$lead",
-        payload: { _tag: "LoopEscalation", question: "Size retries exhausted on GitHub 403" },
-      },
-      {
-        bind: { $esc: bindChild("escalation") },
-        expect: {
-          states: { $o1: "escalated", $esc: "talking" },
-          data: { $o1: { escalatedFrom: "size-refused" } },
-        },
-      },
-    )
-    .build();
-
   return [
-    { fileName: "200-c-000961-replay-479.scenario.json", scenario: r479 },
-    { fileName: "201-c-000961-replay-483.scenario.json", scenario: r483 },
-    { fileName: "202-c-000961-replay-484.scenario.json", scenario: r484 },
-    { fileName: "203-c-000961-replay-488.scenario.json", scenario: r488 },
-    { fileName: "204-c-000961-replay-491-part.scenario.json", scenario: part491 },
+    ...historical,
     { fileName: "205-c-000961-bound-1000.scenario.json", scenario: exactly1000 },
     { fileName: "206-c-000961-bound-1001.scenario.json", scenario: over1000 },
     { fileName: "207-c-000961-generated-excluded.scenario.json", scenario: generated },
@@ -777,14 +436,6 @@ export function buildOutcomeProdSizeProofScenarios(): readonly NamedScenarioFile
     { fileName: "210-c-000961-already-met-bypass.scenario.json", scenario: alreadyMet },
     { fileName: "211-c-000961-non-github-1000.scenario.json", scenario: local1000 },
     { fileName: "212-c-000961-non-github-1001.scenario.json", scenario: local1001 },
-    { fileName: "213-c-000961-size-reopen-free.scenario.json", scenario: reopenFree },
-    { fileName: "214-c-000961-design-size-ref.scenario.json", scenario: designRef },
-    { fileName: "215-c-000961-design-size-evidence.scenario.json", scenario: designSize },
-    { fileName: "216-story-16-result-sizing-escape.scenario.json", scenario: sizeWaitingEscape },
-    { fileName: "217-story-16-size-retry-recovers.scenario.json", scenario: sizeRetryRecovers },
-    {
-      fileName: "218-story-16-size-retry-bound-escalates.scenario.json",
-      scenario: sizeRetryBoundEscalates,
-    },
+    { fileName: "214-c-000961-size-reference.scenario.json", scenario: designRef },
   ];
 }

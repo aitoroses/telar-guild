@@ -1,11 +1,5 @@
 {
-  "stdGating": [
-    "clarity.policy",
-    "design-size.policy",
-    "guild.compare-number",
-    "guild.compare-string",
-    "seen.policy"
-  ],
+  "stdGating": ["clarity.policy", "guild.compare-number", "guild.compare-string", "seen.policy"],
   "gates": {
     "ci.green": {
       "status": "grandfathered"
@@ -37,6 +31,7 @@
     "release.published": {
       "status": "grandfathered"
     },
+    "result.diff": { "status": "advisory" },
     "result.prod-size": {
       "status": "grandfathered"
     }

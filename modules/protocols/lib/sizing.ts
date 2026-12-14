@@ -18,10 +18,9 @@ import {
   type JudgmentProtocolBundle,
   type StdCompareChecks,
 } from "telar/std";
-import { designPlan, head } from "./outcome-contracts.ts";
+import { head } from "./outcome-contracts.ts";
 import { chiefOfStaff, reviewer } from "./roles.ts";
 
-export type SizeOutcome = "one" | "split";
 export type SeenOutcome = "yes" | "no";
 
 const QUESTION_VERSION = "1" as const;
@@ -35,7 +34,6 @@ export const OUTCOME_JUDGMENT_HEAD_FIELDS: Readonly<
 });
 
 export interface OutcomeJudgments {
-  readonly designSize: JudgmentProtocolBundle<"design-size", SizeOutcome>;
   readonly seen: JudgmentProtocolBundle<"seen", SeenOutcome>;
   readonly protocols: readonly AnyProtocol[];
 }
@@ -49,25 +47,7 @@ export const outcomeJudgments: OutcomeJudgments = (() => {
     { role: chiefOfStaff, label: "chief" },
   );
   const rationale = engineeringText(ENGINEERING_TEXT_MAX, "Why this option was chosen");
-  const designSizeRationale = engineeringText(
-    ENGINEERING_TEXT_MAX,
-    "Why this option was chosen, citing a merged PR of the same kind and its real production lines",
-  );
   const projectData = { project: t.string({ nonEmpty: true }) };
-  const designSize = judgmentProtocol({
-    question: "design-size",
-    questionVersion: QUESTION_VERSION,
-    input: designPlan,
-    extraData: projectData,
-    rationale: designSizeRationale,
-    kind: choiceKind({
-      options: ["one", "split"],
-      evidenceRequired: true,
-      typedRef,
-      annotated: true,
-    }),
-    ...policy,
-  });
   const seen = judgmentProtocol({
     question: "seen",
     questionVersion: QUESTION_VERSION,
@@ -82,7 +62,7 @@ export const outcomeJudgments: OutcomeJudgments = (() => {
     }),
     ...policy,
   });
-  const bundles = [designSize, seen] as const;
+  const bundles = [seen] as const;
   const overrides = bundles
     .map((b) =>
       judgmentOverrideProtocol({
@@ -95,7 +75,6 @@ export const outcomeJudgments: OutcomeJudgments = (() => {
     )
     .filter((p): p is NonNullable<typeof p> => p !== undefined);
   return {
-    designSize,
     seen,
     protocols: [...bundles.map((b) => b.protocol), ...overrides],
   };

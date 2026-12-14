@@ -1,10 +1,10 @@
-import { buildResult, driveToBuilding, outcomeConfig, prodSizeOk } from "./outcome-template.ts";
+import { buildResult, driveToBuilding, outcomeConfig } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
 // Proof for the order "Built admits repo only as an installation repo id", written from its
 // doneWhen, invariants and outOfScope alone. A Built or AlreadyMet answer whose repo is an
 // owner/name string or any value outside the installation's repos[].id is refused at admission
-// with an error naming the allowed ids, the outcome stays in building, and no result.prod-size
+// with an error naming the allowed ids, the outcome stays in building, and no result.diff
 // check ever opens for it. An answer with a configured repo id is still admitted.
 
 const cfg = outcomeConfig([{ id: "beta" }]);
@@ -18,7 +18,7 @@ const alreadyMet = (repo: string) => ({ _tag: "AlreadyMet", repo, head: HEAD, me
 const REFUSED = { result: { ok: false, code: "INVALID_ANSWER_SHAPE" } } as const;
 const NO_PROD_SIZE_CHECK = {
   scope: "step",
-  absent: [{ kind: "check-observed", check: "result.prod-size" }],
+  absent: [{ kind: "check-observed", check: "result.diff" }],
 } as const;
 
 export function buildOutcomeRepoIdProofScenarios(): readonly NamedScenarioFile[] {
@@ -40,9 +40,8 @@ export function buildOutcomeRepoIdProofScenarios(): readonly NamedScenarioFile[]
     )
     .answer(
       { case: "$o1", seat: "$builder", payload: buildResult(REPO, HEAD) },
-      { expect: { states: { $o1: "result-sizing" } } },
+      { expect: { states: { $o1: "reading" } } },
     )
-    .worldEvent(prodSizeOk(REPO, HEAD), { expect: { states: { $o1: "reading" } } })
     .build();
 
   const alreadyMetRefused = driveToBuilding({

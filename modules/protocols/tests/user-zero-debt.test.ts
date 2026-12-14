@@ -93,9 +93,9 @@ describe("user-zero-debt invariants (ADR 0117)", () => {
     }
   });
 
-  it("moves design-size and seen ladder top rung to chief-of-staff (chief)", () => {
+  it("moves the seen ladder top rung to chief-of-staff (chief)", () => {
     const spec = guildInstallation(testConfig());
-    for (const protoName of ["design-size", "seen"] as const) {
+    for (const protoName of ["seen"] as const) {
       const topStep = spec.protocols[protoName]?.steps.find((s) => s.from === "asking-2");
       const ansNeed = topStep?.needs.find((n) => n.kind === "answer");
       expect(ansNeed, protoName).toMatchObject({

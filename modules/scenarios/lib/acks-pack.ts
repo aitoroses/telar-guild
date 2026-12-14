@@ -9,7 +9,7 @@ import {
 import { HOUR_MS } from "telar/std";
 import { guildInstallation } from "../../protocols/index.ts";
 import { vitalSigns } from "../../queries/index.ts";
-import { SMALL_DESIGN, buildResult, outcomeConfig, prodSizeOk } from "./outcome-template.ts";
+import { SMALL_DESIGN, buildResult, outcomeConfig } from "./outcome-template.ts";
 import { casesHashOf, measureTable } from "./measure-table.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -279,11 +279,13 @@ function buildStory44AckMeasures(config: AdmittedGuildConfig) {
       { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
       { id: "outcome-go", expect: { states: { $o1: "building" } } },
     )
-    .answer({ case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-a") })
-    .worldEvent(prodSizeOk("beta-svc", "head-a"), {
-      id: "outcome-result",
-      expect: { states: { $o1: "reading" } },
-    })
+    .answer(
+      { case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-a") },
+      {
+        id: "outcome-result",
+        expect: { states: { $o1: "reading" } },
+      },
+    )
     .message(
       {
         case: "$o1",

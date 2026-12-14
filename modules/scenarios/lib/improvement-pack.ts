@@ -364,8 +364,8 @@ export function improvementScenarios(): readonly NamedScenarioFile[] {
               result: "Effective",
               after: ["c-000003"],
               assessments: [
-                { ...observation, fact: "f-000147", result: "Inconclusive" },
-                { ...observation, fact: "f-000157", result: "Effective" },
+                { ...observation, fact: "f-000138", result: "Inconclusive" },
+                { ...observation, fact: "f-000148", result: "Effective" },
               ],
             },
             {

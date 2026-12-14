@@ -124,7 +124,6 @@ export function buildWorldObserverGithubScenarios(
     project: "api-proj",
     repo: "api",
     head: HEAD,
-    prodSizeObserved: true,
   })
     .world({
       network: [
@@ -182,7 +181,6 @@ export function buildWorldObserverGithubScenarios(
     project: "api-proj",
     repo: "api",
     head: HEAD,
-    prodSizeObserved: true,
   })
     .world({
       network: [
@@ -248,7 +246,6 @@ export function buildWorldObserverGithubScenarios(
     project: "api-proj",
     repo: "api",
     head: HEAD,
-    prodSizeObserved: true,
   })
     .world({
       network: [
@@ -314,7 +311,6 @@ export function buildWorldObserverGithubScenarios(
     project: "api-proj",
     repo: "api",
     head: HEAD,
-    prodSizeObserved: true,
   })
     .world({
       network: [

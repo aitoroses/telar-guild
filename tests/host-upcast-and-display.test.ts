@@ -462,8 +462,4 @@ export default guild.config({
     expect(leadShow.stdout).toContain("Outcome decision 2 second");
     expect(leadShow.stdout).not.toContain("Outcome decision 1 oldest");
   });
-
-  // Live fake-GitHub proof of the 2026-12-09 PR replay using recorded real file metadata and
-  // .gitattributes at each revision: #479, #483, #484, and split part #491 are refused into
-  // size-refused before reading (even when #479 under-reports 112 prod lines), while #488 passes.
 });

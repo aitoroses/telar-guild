@@ -1,4 +1,4 @@
-import { SIZE_REFERENCE, bindChild, outcomeConfig, prodSizeOk } from "./outcome-template.ts";
+import { SIZE_REFERENCE, bindChild, outcomeConfig } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -169,14 +169,16 @@ const keepsDisputed = (
       { case: "$o1", seat: "$verifier", payload: kept },
       { expect: { states: { $o1: "building" }, data: { $o1: carried } } },
     )
-    .answer({ case: "$o1", seat: "$builder", payload: BUILT })
-    .worldEvent(prodSizeOk("full-svc", "head-1"), {
-      bind: {
-        $r_ver: bindChild("reading", "verifier"),
-        $r_rev: bindChild("reading", "reviewer"),
+    .answer(
+      { case: "$o1", seat: "$builder", payload: BUILT },
+      {
+        bind: {
+          $r_ver: bindChild("reading", "verifier"),
+          $r_rev: bindChild("reading", "reviewer"),
+        },
+        expect: { states: { $o1: "reading" }, data: { $r_ver: carried, $r_rev: carried } },
       },
-      expect: { states: { $o1: "reading" }, data: { $r_ver: carried, $r_rev: carried } },
-    })
+    )
     .build();
 };
 

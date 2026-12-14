@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 import { ObserverError, defineObserver, type EvidenceRef, type Observer } from "telar/spec";
 import type { GithubPullParams } from "telar/std";
 import {
-  MAX_PROD_LINES,
+  measurePrDiff,
   ancestorDirs,
   evaluatePrProdSize,
   isProductionPath,
@@ -160,9 +160,10 @@ function findPullByNumber(rawList: readonly unknown[], prNumber: number): Matche
   return undefined;
 }
 
-function resolveTarget(p: GithubPrProdSizeParams, args: Rec) {
+function resolveTarget(p: GithubPrProdSizeParams, args: Rec, check: string) {
   const base = resolveGithubPullTarget(p, args);
   const rawMax = p.maxLines ?? args["maxLines"];
+  if (check === "result.diff") return { ...base, maxLines: undefined };
   if (typeof rawMax !== "number" || !Number.isInteger(rawMax) || rawMax < 0) {
     throw new ObserverError(
       "INVALID_OBSERVER_PARAMS",
@@ -233,7 +234,7 @@ function fetchNestedGitattributes(
 }
 
 /**
- * Observes a GitHub pull request's real production diff size against `min(maxLines, 1000)` using
+ * Measures a pull request during review and verifies a zero-code claim for release using
  * the shared production-path classifier and `.gitattributes` `linguist-generated` marks.
  */
 export const githubPrProdSizeObserver: Observer<
@@ -242,8 +243,8 @@ export const githubPrProdSizeObserver: Observer<
 > = defineObserver({
   id: GITHUB_PR_PROD_SIZE_OBSERVER_ID,
   params: Schema.toStandardSchemaV1(ParamsSchema),
-  observe: withGithubGateErrors(({ args, params: p }, powers) => {
-    const { entry, head, maxLines, scheme, repoBase } = resolveTarget(p, args);
+  observe: withGithubGateErrors(({ check, args, params: p }, powers) => {
+    const { entry, head, maxLines, scheme, repoBase } = resolveTarget(p, args, check);
     const fetchGh = createGithubFetcher(powers, scheme);
     const fetchPulls = () =>
       fetchPages(
@@ -297,13 +298,10 @@ export const githubPrProdSizeObserver: Observer<
         unobservable: `PR #${String(pr.number)} head or base changed during diff collection`,
       };
     }
-    const evaluated = evaluatePrProdSize(files, {
-      approvedSize: maxLines,
-      hardCap: MAX_PROD_LINES,
-      prNumber: pr.number,
+    const options = {
       generatedPatterns,
       ...(nestedGitattributes !== undefined ? { nestedGitattributes } : {}),
-    });
+    };
     const refs: EvidenceRef[] = [
       {
         kind: "pull-request",
@@ -311,23 +309,19 @@ export const githubPrProdSizeObserver: Observer<
         ...(pr.url !== undefined ? { url: pr.url } : {}),
       },
       { kind: "commit", id: pr.headSha },
-      ...(evaluated.ok || evaluated.error === undefined
-        ? []
-        : [{ kind: "size-refusal", id: evaluated.error }]),
     ];
-    return {
-      ok: evaluated.ok,
-      evidence: {
-        refs,
-        readings: {
-          prodLines: evaluated.prodLines,
-          prodFiles: evaluated.prodFiles,
-          totalLines: evaluated.totalLines,
-          limit: evaluated.limit,
-          approvedSize: evaluated.approvedSize,
-          hardCap: evaluated.hardCap,
-        },
-      },
-    };
+    if (maxLines === undefined) {
+      const counts = measurePrDiff(files, options);
+      return { ok: true, evidence: { refs, readings: { ...counts } } };
+    }
+    // Old pinned cases can still supply an explicit threshold. New cases only verify zero.
+    const evaluated = evaluatePrProdSize(files, {
+      ...options,
+      approvedSize: maxLines,
+      prNumber: pr.number,
+    });
+    const { ok, error, ...readings } = evaluated;
+    if (error !== undefined) refs.push({ kind: "size-refusal", id: error });
+    return { ok, evidence: { refs, readings } };
   }),
 });

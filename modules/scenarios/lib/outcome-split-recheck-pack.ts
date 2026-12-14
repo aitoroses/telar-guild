@@ -1,6 +1,5 @@
 import type { TelarScenarioV1 } from "telar/scenario";
 import {
-  DESIGN_SIZE_EVIDENCE,
   FINDING,
   LARGE_DESIGN,
   PROOF_ANSWER,
@@ -14,15 +13,11 @@ import {
   bindChild,
   bindChildOn,
   buildResult,
-  cheapSeat,
   driveOutcome,
   driveToBuilding,
+  driveToShaped,
   driveToFullReading,
-  judgeAnswer,
-  prodSizeOk,
 } from "./outcome-template.ts";
-import { scenarioId, storyId } from "./stories.ts";
-import { storyScenario } from "./story-scenario.ts";
 
 import { SCHEMA_DECISION, WIRING_DECISION, startDesignSplit } from "./outcome-split-helpers.ts";
 
@@ -32,7 +27,7 @@ export function buildOutcomeSplitRecheckScenarios(
   Record<
     | "splitPartAfterOrdering"
     | "orderedChildInvalidAfterRecovery"
-    | "approvedDesignSizeReopen"
+    | "largeDesignReopen"
     | "splitPartSkipsRecursiveSize"
     | "selectiveRecheckOnReopen"
     | "leadDecide",
@@ -199,69 +194,19 @@ export function buildOutcomeSplitRecheckScenarios(
     )
     .build();
 
-  const approvedDesignSizeReopen = storyScenario({
-    id: scenarioId("guild/story-16-approved-design-size-reopen"),
-    title:
-      "Story 16: settled-one design-size is remembered across ReopenDesign unless estimatedLines grows past approvedDesignSize",
-    stories: [storyId("story-16")],
-    origin: { kind: "compiled-from-config", config: cfg },
+  const largeDesignReopen = driveToShaped({
+    id: "guild/story-16-large-design-reopen",
+    title: "Story 16: a revised large plan returns to the lead without a size judgment",
+    stories: ["story-16"],
+    config: cfg,
+    project: "beta",
+    design: LARGE_DESIGN,
   })
-    .world({ clockStart: "2026-01-01T00:00:00Z" })
-    .open(
-      "$o1",
-      {
-        protocol: "outcome",
-        scope: "full-two",
-        data: {
-          project: "full-two",
-          title: "Large design reopen stability",
-          doneWhen: "Approved size persists unless design grows",
-          subtraction: "Remove old wire parser",
-        },
-      },
-      { expect: { states: { $o1: "designing" } } },
-    )
-    .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: "full-two" })
-    .bindSeat("$architect", {
-      binding: "field",
-      role: "architect",
-      field: "project",
-      value: "full-two",
-    })
-    .answer(
-      {
-        case: "$o1",
-        seat: "$architect",
-        payload: {
-          _tag: "Design",
-          ...LARGE_DESIGN,
-          plan: [
-            { title: "Slice 1", estLines: 800 },
-            { title: "Slice 2", estLines: 700 },
-          ],
-          estimatedLines: 1500,
-        },
-      },
-      {
-        bind: { $ds1: bindChild("design-size") },
-        expect: { states: { $o1: "design-size-judging" } },
-      },
-    )
-    .bindSeat("$ds1_cheap", cheapSeat("$ds1"))
-    .answer(
-      { case: "$ds1", seat: "$ds1_cheap", payload: judgeAnswer("one", DESIGN_SIZE_EVIDENCE) },
-      {
-        expect: {
-          states: { $ds1: "settled-one", $o1: "shaped" },
-          data: { $o1: { approvedDesignSize: 1500 } },
-        },
-      },
-    )
     .answer(
       {
         case: "$o1",
         seat: "$lead",
-        payload: { _tag: "ReopenDesign", decisions: [], findings: [FINDING] },
+        payload: { _tag: "ReopenDesign", findings: [FINDING], decisions: [] },
       },
       { expect: { states: { $o1: "designing" } } },
     )
@@ -269,76 +214,15 @@ export function buildOutcomeSplitRecheckScenarios(
       {
         case: "$o1",
         seat: "$architect",
-        payload: {
-          _tag: "Design",
-          ...LARGE_DESIGN,
-          summary: "Revised design staying within approved 1500 lines",
-          plan: [
-            { title: "Slice 1", estLines: 800 },
-            { title: "Slice 2", estLines: 700 },
-          ],
-          estimatedLines: 1500,
-        },
+        payload: { _tag: "Design", ...LARGE_DESIGN, estimatedLines: 4620 },
       },
-      {
-        expect: {
-          states: { $o1: "shaped" },
-          trail: {
-            scope: "all",
-            counts: [{ match: { kind: "case-opened", protocol: "design-size" }, equals: 1 }],
-          },
-        },
-      },
-    )
-    .answer(
-      {
-        case: "$o1",
-        seat: "$lead",
-        payload: { _tag: "ReopenDesign", decisions: [], findings: [FINDING] },
-      },
-      { expect: { states: { $o1: "designing" } } },
-    )
-    .answer(
-      {
-        case: "$o1",
-        seat: "$architect",
-        payload: {
-          _tag: "Design",
-          ...LARGE_DESIGN,
-          summary: "Expanded design strictly above approved 1500 lines",
-          plan: [
-            { title: "Slice 1", estLines: 900 },
-            { title: "Slice 2", estLines: 900 },
-          ],
-          estimatedLines: 1800,
-        },
-      },
-      {
-        bind: { $ds2: bindChild("design-size") },
-        expect: {
-          states: { $o1: "design-size-judging" },
-          trail: {
-            scope: "all",
-            counts: [{ match: { kind: "case-opened", protocol: "design-size" }, equals: 2 }],
-          },
-        },
-      },
-    )
-    .bindSeat("$ds2_cheap", cheapSeat("$ds2"))
-    .answer(
-      { case: "$ds2", seat: "$ds2_cheap", payload: judgeAnswer("one", DESIGN_SIZE_EVIDENCE) },
-      {
-        expect: {
-          states: { $ds2: "settled-one", $o1: "shaped" },
-          data: { $o1: { approvedDesignSize: 1800 } },
-        },
-      },
+      { expect: { states: { $o1: "shaped" }, data: { $o1: { estimatedLines: 4620 } } } },
     )
     .build();
 
   const splitPartSkipsRecursiveSize = startDesignSplit(
     "guild/story-23-split-part-skips-recursive-size-judgments",
-    "Story 23: split child outcome (outcomeTier part) skips design-size-judging yet still checks result.prod-size before reading",
+    "Story 23: split child outcome (outcomeTier part) goes directly to review even above the original estimate",
     ["story-23"],
     cfg,
     "beta",
@@ -383,7 +267,7 @@ export function buildOutcomeSplitRecheckScenarios(
           states: { $p1: "shaped" },
           trail: {
             scope: "all",
-            counts: [{ match: { kind: "case-opened", protocol: "design-size" }, equals: 1 }],
+            counts: [{ match: { kind: "case-opened", protocol: "design-size" }, equals: 0 }],
           },
         },
       },
@@ -395,20 +279,19 @@ export function buildOutcomeSplitRecheckScenarios(
     .bindSeat("$p1_builder", { binding: "case", role: "builder", case: "$p1" })
     .answer(
       { case: "$p1", seat: "$p1_builder", payload: buildResult("beta-svc", "head-p1-1200", 1200) },
-      { expect: { states: { $p1: "result-sizing" } } },
-    )
-    .worldEvent(prodSizeOk("beta-svc", "head-p1-1200", 1000, false), {
-      expect: {
-        states: { $p1: "size-refused" },
-        trail: {
-          scope: "all",
-          counts: [
-            { match: { kind: "case-opened", protocol: "design-size" }, equals: 1 },
-            { match: { kind: "case-opened", protocol: "reading" }, equals: 0 },
-          ],
+      {
+        expect: {
+          states: { $p1: "reading" },
+          trail: {
+            scope: "all",
+            counts: [
+              { match: { kind: "case-opened", protocol: "design-size" }, equals: 0 },
+              { match: { kind: "case-opened", protocol: "reading" }, equals: 1 },
+            ],
+          },
         },
       },
-    })
+    )
     .build();
 
   const selectiveRecheckOnReopen = driveToFullReading({
@@ -434,17 +317,19 @@ export function buildOutcomeSplitRecheckScenarios(
       },
       { expect: { states: { $o1: "building" }, data: { $o1: { readingScope: "reviewer" } } } },
     )
-    .answer({ case: "$o1", seat: "$builder", payload: buildResult("full-two-svc", "head-r2") })
-    .worldEvent(prodSizeOk("full-two-svc", "head-r2"), {
-      bind: { $r2_rev: bindChild("reading", "reviewer") },
-      expect: {
-        states: { $o1: "reading", $r2_rev: "reading-reviewer" },
-        trail: {
-          scope: "step",
-          counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 1 }],
+    .answer(
+      { case: "$o1", seat: "$builder", payload: buildResult("full-two-svc", "head-r2") },
+      {
+        bind: { $r2_rev: bindChild("reading", "reviewer") },
+        expect: {
+          states: { $o1: "reading", $r2_rev: "reading-reviewer" },
+          trail: {
+            scope: "step",
+            counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 1 }],
+          },
         },
       },
-    })
+    )
     .bindSeat("$rev2", { binding: "case", role: "reviewer", case: "$r2_rev" })
     .answer({ case: "$r2_rev", seat: "$rev2", payload: REOPEN_BREAK_STILL_OPEN })
     .answer(
@@ -465,20 +350,22 @@ export function buildOutcomeSplitRecheckScenarios(
         },
       },
     )
-    .answer({ case: "$o1", seat: "$builder", payload: buildResult("full-two-svc", "head-r3") })
-    .worldEvent(prodSizeOk("full-two-svc", "head-r3"), {
-      bind: {
-        $r3_ver: bindChild("reading", "verifier"),
-        $r3_rev: bindChild("reading", "reviewer"),
-      },
-      expect: {
-        states: { $o1: "reading", $r3_ver: "reading-verifier", $r3_rev: "reading-reviewer" },
-        trail: {
-          scope: "step",
-          counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 2 }],
+    .answer(
+      { case: "$o1", seat: "$builder", payload: buildResult("full-two-svc", "head-r3") },
+      {
+        bind: {
+          $r3_ver: bindChild("reading", "verifier"),
+          $r3_rev: bindChild("reading", "reviewer"),
+        },
+        expect: {
+          states: { $o1: "reading", $r3_ver: "reading-verifier", $r3_rev: "reading-reviewer" },
+          trail: {
+            scope: "step",
+            counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 2 }],
+          },
         },
       },
-    })
+    )
     .bindSeat("$ver3", { binding: "case", role: "verifier", case: "$r3_ver" })
     .bindSeat("$rev3", { binding: "case", role: "reviewer", case: "$r3_rev" })
     .answer({ case: "$r3_ver", seat: "$ver3", payload: READY_PROOF })
@@ -512,15 +399,17 @@ export function buildOutcomeSplitRecheckScenarios(
       { case: "$o2", seat: "$vp2", payload: PROOF_ANSWER },
       { expect: { states: { $o2: "building" } } },
     )
-    .answer({ case: "$o2", seat: "$b2", payload: buildResult("full-two-svc", "head-o2-r1") })
-    .worldEvent(prodSizeOk("full-two-svc", "head-o2-r1"), {
-      bind: {
-        $o2_a1: bindChildOn("$o2", "reading", "architect"),
-        $o2_v1: bindChildOn("$o2", "reading", "verifier"),
-        $o2_r1: bindChildOn("$o2", "reading", "reviewer"),
+    .answer(
+      { case: "$o2", seat: "$b2", payload: buildResult("full-two-svc", "head-o2-r1") },
+      {
+        bind: {
+          $o2_a1: bindChildOn("$o2", "reading", "architect"),
+          $o2_v1: bindChildOn("$o2", "reading", "verifier"),
+          $o2_r1: bindChildOn("$o2", "reading", "reviewer"),
+        },
+        expect: { states: { $o2: "reading" } },
       },
-      expect: { states: { $o2: "reading" } },
-    })
+    )
     .bindSeat("$s_o2_a1", { binding: "case", role: "architect", case: "$o2_a1" })
     .bindSeat("$s_o2_v1", { binding: "case", role: "verifier", case: "$o2_v1" })
     .bindSeat("$s_o2_r1", { binding: "case", role: "reviewer", case: "$o2_r1" })
@@ -535,36 +424,38 @@ export function buildOutcomeSplitRecheckScenarios(
       },
       { expect: { states: { $o2: "building" }, data: { $o2: { readingScope: "full" } } } },
     )
-    .answer({ case: "$o2", seat: "$b2", payload: buildResult("full-two-svc", "head-o2-r2") })
-    .worldEvent(prodSizeOk("full-two-svc", "head-o2-r2"), {
-      bind: {
-        $o2_a2: bindChildOn("$o2", "reading", "architect"),
-        $o2_v2: bindChildOn("$o2", "reading", "verifier"),
-        $o2_r2: bindChildOn("$o2", "reading", "reviewer"),
-      },
-      expect: {
-        states: {
-          $o2: "reading",
-          $o2_a2: "reading-architect",
-          $o2_v2: "reading-verifier",
-          $o2_r2: "reading-reviewer",
+    .answer(
+      { case: "$o2", seat: "$b2", payload: buildResult("full-two-svc", "head-o2-r2") },
+      {
+        bind: {
+          $o2_a2: bindChildOn("$o2", "reading", "architect"),
+          $o2_v2: bindChildOn("$o2", "reading", "verifier"),
+          $o2_r2: bindChildOn("$o2", "reading", "reviewer"),
         },
-        trail: {
-          scope: "step",
-          counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 3 }],
+        expect: {
+          states: {
+            $o2: "reading",
+            $o2_a2: "reading-architect",
+            $o2_v2: "reading-verifier",
+            $o2_r2: "reading-reviewer",
+          },
+          trail: {
+            scope: "step",
+            counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 3 }],
+          },
         },
       },
-    })
+    )
     .build();
 
   // Story 3: a decision the lead records on the parent reaches every part, including one opened
   // after it, through the part's lineage, and no part holds a copy.
   const PARENT_DECISIONS = [
     { fact: "f-000007", role: "architect", decisions: [] },
-    { fact: "f-000036", role: "lead", decisions: [] },
-    { fact: "f-000041", role: "lead", decisions: [SCHEMA_DECISION] },
+    { fact: "f-000020", role: "lead", decisions: [] },
+    { fact: "f-000025", role: "lead", decisions: [SCHEMA_DECISION] },
   ];
-  const AFTER_PART_TWO = [...PARENT_DECISIONS, { fact: "f-000044", role: "lead", decisions: [] }];
+  const AFTER_PART_TWO = [...PARENT_DECISIONS, { fact: "f-000029", role: "lead", decisions: [] }];
   const leadDecide = startDesignSplit(
     "guild/story-3-lead-decide-reaches-later-part",
     "Story 3: a lead Decide on a split parent reaches a part opened after it",
@@ -644,7 +535,7 @@ export function buildOutcomeSplitRecheckScenarios(
                 $o1: {
                   decisions: [
                     ...AFTER_PART_TWO,
-                    { fact: "f-000052", role: "lead", decisions: [WIRING_DECISION] },
+                    { fact: "f-000037", role: "lead", decisions: [WIRING_DECISION] },
                   ],
                 },
               },
@@ -658,7 +549,7 @@ export function buildOutcomeSplitRecheckScenarios(
   return {
     splitPartAfterOrdering,
     orderedChildInvalidAfterRecovery,
-    approvedDesignSizeReopen,
+    largeDesignReopen,
     splitPartSkipsRecursiveSize,
     selectiveRecheckOnReopen,
     leadDecide,

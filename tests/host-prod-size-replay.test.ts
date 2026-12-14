@@ -17,7 +17,7 @@ import {
 
 const scratch = createHostScratch("host-prod-size-replay-");
 
-describe("guild host: 2026-12-09 PR result.prod-size replay", () => {
+describe("guild host: 2026-12-09 PR result.diff replay", () => {
   const recordedPrByNumber = new Map(RECORDED_2026_12_09_PRS.map((f) => [f.number, f]));
   const recordedPrByHead = new Map(RECORDED_2026_12_09_PRS.map((f) => [f.headSha, f]));
   const recordedHeadOf = (prNum: number) => {
@@ -129,7 +129,7 @@ describe("guild host: 2026-12-09 PR result.prod-size replay", () => {
     const patchedBundle = `${baseBundle.slice(0, exportIdx)}
 function __patchSpec(spec) {
   const out = JSON.parse(JSON.stringify(spec));
-  const obs = out.checks["result.prod-size"]?.observe;
+  const obs = out.checks["result.diff"]?.observe;
   if (obs && typeof obs.params === "object" && obs.params !== null) {
     obs.params.apiScheme = "http";
     obs.params.apiAuthority = ${JSON.stringify(authority)};
@@ -195,7 +195,7 @@ export default guild.config({
     { project: "api-proj", title: "PR 483 replay", doneWhen: "Refused", subtraction: "Old 483" },
     { project: "api-proj", title: "PR 484 replay", doneWhen: "Refused", subtraction: "Old 484" },
     { project: "api-proj", title: "PR 488 replay", doneWhen: "Passes", subtraction: "Old 488" },
-    { project: "api-proj", title: "PR 491 split parent", doneWhen: "Part refused", subtraction: "Old 491" },
+    { project: "api-proj", title: "PR 491 split parent", doneWhen: "Part reviewed", subtraction: "Old 491" },
   ],
   seating: {
     roles: {
@@ -306,23 +306,6 @@ export default guild.config({
     await state.hostOnce();
     const st2 = await state.statusJson();
     const leadSeat = seatOf(st2, "lead");
-    const revSeat = seatOf(st2, "reviewer");
-    const revView = await state.showSeat(revSeat);
-    const designSizeCase = revView.cases.find((c) => c.parent === "c-000006")?.id ?? "";
-    expect(designSizeCase).not.toBe("");
-    await state.answerJson(designSizeCase, revSeat, "c6-judge-split", {
-      option: "split",
-      probability: 0.95,
-      cost: 0.002,
-      rationale: "Exceeds 1,000 production lines; split into stacked parts.",
-      evidence: [
-        {
-          kind: "pull-request",
-          id: "488",
-          title: "Merged PR 488 of the same kind: 112 production lines",
-        },
-      ],
-    });
     for (const caseId of ["c-000002", "c-000003", "c-000004", "c-000005"] as const) {
       await state.answerJson(caseId, leadSeat, `${caseId}-go`, { _tag: "Go", decisions: [] });
     }
@@ -330,14 +313,14 @@ export default guild.config({
     await state.answerJson("c-000006", leadSeat, "c6-split", {
       _tag: "SplitPart",
       title: "PR 491 split part",
-      doneWhen: "Part 491 refused on real prod diff",
+      doneWhen: "Part 491 can ship independently",
       after: [],
       decisions: [],
     });
     return { ...state, leadSeat };
   });
 
-  it("judges design-size with PR evidence and opens the split part for the 2026-12-09 PR replay", async () => {
+  it("lets the lead open the split part for the 2026-12-09 PR replay", async () => {
     await prodSizeReplaySplit();
   });
 
@@ -408,26 +391,17 @@ export default guild.config({
     await prodSizeReplayBuilt();
   });
 
-  it("replays the 2026-12-09 PRs against fake GitHub: refuses #479, #483, #484 and split part #491 before reading and lets #488 enter reading", async () => {
+  it("replays the 2026-12-09 PRs against fake GitHub: opens review for all five diffs, including a split part", async () => {
     const state = await prodSizeReplayBuilt();
 
     const leadView = await state.showSeat(state.leadSeat);
     const stateByCase = new Map(leadView.cases.map((c) => [c.id, c.state]));
-    expect(stateByCase.get("c-000002")).toBe("size-refused");
-    expect(stateByCase.get("c-000003")).toBe("size-refused");
-    expect(stateByCase.get("c-000004")).toBe("size-refused");
-    expect(stateByCase.get(state.partCaseId)).toBe("size-refused");
-    expect(stateByCase.get("c-000005")).toBe("reading");
-
-    for (const refusedCase of ["c-000002", "c-000003", "c-000004", state.partCaseId] as const) {
+    for (const caseId of ["c-000002", "c-000003", "c-000004", "c-000005", state.partCaseId]) {
+      expect(stateByCase.get(caseId)).toBe("reading");
       expect(
-        leadView.cases.filter((c) => c.protocol === "reading" && c.parent === refusedCase),
-      ).toEqual([]);
-      expect(leadView.debts.some((d) => d.case === refusedCase && d.waiting)).toBe(true);
+        leadView.cases.filter((c) => c.protocol === "reading" && c.parent === caseId),
+      ).toHaveLength(1);
     }
-    expect(
-      leadView.cases.filter((c) => c.protocol === "reading" && c.parent === "c-000005"),
-    ).toHaveLength(1);
 
     const trailPath = path.join(state.home, ".local", "share", "telar", "acme", "trail.sqlite");
     const db = new DatabaseSync(trailPath, { readOnly: true });
@@ -445,7 +419,7 @@ export default guild.config({
       const rawPayload = row["payload"];
       if (typeof rawPayload !== "string") continue;
       const parsed: unknown = JSON.parse(rawPayload);
-      if (!isJsonRecord(parsed) || parsed["check"] !== "result.prod-size") continue;
+      if (!isJsonRecord(parsed) || parsed["check"] !== "result.diff") continue;
       const args = isJsonRecord(parsed["args"]) ? parsed["args"] : undefined;
       const head = typeof args?.["head"] === "string" ? args["head"] : undefined;
       const evidence = isJsonRecord(parsed["evidence"]) ? parsed["evidence"] : undefined;
@@ -471,12 +445,11 @@ export default guild.config({
       [491, 4202, 22],
     ] as const) {
       const obs = observedByHead.get(recordedHeadOf(prNum));
-      expect(obs?.ok, `PR #${String(prNum)}`).toBe(false);
+      expect(obs?.ok, `PR #${String(prNum)}`).toBe(true);
       expect(obs?.readings?.["prodLines"]).toBe(expectedProd);
       expect(obs?.readings?.["prodFiles"]).toBe(expectedFiles);
       const refusal = obs?.refs?.find((r) => r.kind === "size-refusal");
-      expect(refusal?.id).toContain(`PR #${String(prNum)}`);
-      expect(refusal?.id).toContain("stacked parts");
+      expect(refusal).toBeUndefined();
     }
     const obs488 = observedByHead.get(recordedHeadOf(488));
     expect(obs488?.ok).toBe(true);

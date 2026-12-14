@@ -614,7 +614,7 @@ export default guild.config({
     expect(caseOut.stdout).not.toContain("INVALID_OBSERVER_PARAMS");
   });
 
-  it("admits Built with a configured repos[].id and advances cleanly through result.prod-size to reading", async () => {
+  it("admits Built with a configured repos[].id and advances cleanly directly to reading", async () => {
     const state = await repoGateBuilding();
     const builtRes = await state.submitRaw("c-000002", state.builderSeat, "built-valid", {
       _tag: "Built",
@@ -628,14 +628,14 @@ export default guild.config({
     });
     expect(builtRes.status, `${builtRes.stdout}\n${builtRes.stderr}`).toBe(0);
 
-    const sizingCase = await runTelar(
+    const submittedCase = await runTelar(
       state.binPath,
       ["case", "c-000002"],
       state.teamDir,
       state.home,
     );
-    expect(sizingCase.status, sizingCase.stderr).toBe(0);
-    expect(sizingCase.stdout).toContain("c-000002 outcome result-sizing");
+    expect(submittedCase.status, submittedCase.stderr).toBe(0);
+    expect(submittedCase.stdout).toContain("c-000002 outcome reading");
 
     await state.hostOnce();
     expect(state.githubHits()).toBeGreaterThan(0);

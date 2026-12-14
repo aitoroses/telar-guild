@@ -7,8 +7,7 @@ import {
 } from "telar/spec";
 import { describe, expect, it } from "vitest";
 import {
-  MAX_PROD_LINES,
-  evaluatePrProdSize,
+  measurePrDiff,
   githubPrProdSizeObserver,
   parseGitattributesGenerated,
 } from "../../world/index.ts";
@@ -37,16 +36,13 @@ function jsonResp(status: number, body: unknown): WorldNetworkResponse {
 }
 
 describe("recorded 2026-12-09 PR fixtures replay", () => {
-  it("replays the recorded 2026-12-09 PR fixtures (#479, #483, #484, #491 refused; #488 passes) through classifier and observer", () => {
-    const expected = new Map<
-      number,
-      { readonly ok: boolean; readonly prodLines: number; readonly prodFiles: number }
-    >([
-      [479, { ok: false, prodLines: 3691, prodFiles: 25 }],
-      [483, { ok: false, prodLines: 3539, prodFiles: 36 }],
-      [484, { ok: false, prodLines: 3684, prodFiles: 37 }],
-      [488, { ok: true, prodLines: 112, prodFiles: 6 }],
-      [491, { ok: false, prodLines: 4202, prodFiles: 22 }],
+  it("replays the recorded 2026-12-09 PR fixtures without a size verdict through classifier and observer", () => {
+    const expected = new Map<number, { readonly prodLines: number; readonly prodFiles: number }>([
+      [479, { prodLines: 3691, prodFiles: 25 }],
+      [483, { prodLines: 3539, prodFiles: 36 }],
+      [484, { prodLines: 3684, prodFiles: 37 }],
+      [488, { prodLines: 112, prodFiles: 6 }],
+      [491, { prodLines: 4202, prodFiles: 22 }],
     ]);
     expect(RECORDED_2026_12_09_PRS.map((f) => f.number)).toEqual([479, 483, 484, 488, 491]);
 
@@ -54,22 +50,9 @@ describe("recorded 2026-12-09 PR fixtures replay", () => {
       const want = expected.get(fixture.number);
       expect(want).toBeDefined();
       const generatedPatterns = parseGitattributesGenerated(fixture.gitattributes);
-      const evalRes = evaluatePrProdSize(fixture.files, {
-        approvedSize: 1000,
-        hardCap: MAX_PROD_LINES,
-        prNumber: fixture.number,
-        generatedPatterns,
-      });
-      expect(evalRes.ok, `PR #${String(fixture.number)}`).toBe(want?.ok);
+      const evalRes = measurePrDiff(fixture.files, { generatedPatterns });
       expect(evalRes.prodLines, `PR #${String(fixture.number)}`).toBe(want?.prodLines);
       expect(evalRes.prodFiles, `PR #${String(fixture.number)}`).toBe(want?.prodFiles);
-      if (want?.ok === false) {
-        expect(evalRes.error).toContain(`PR #${String(fixture.number)}`);
-        expect(evalRes.error).toContain("stacked parts");
-      } else {
-        expect(evalRes.error).toBeUndefined();
-      }
-
       const powers = fakePowers((req) => {
         if (req.url.includes(`/commits/${fixture.headSha}/pulls`)) {
           return jsonResp(200, [
@@ -98,8 +81,8 @@ describe("recorded 2026-12-09 PR fixtures replay", () => {
 
       const observed = githubPrProdSizeObserver.observe(
         {
-          check: "result.prod-size",
-          args: { repo: "svc", head: fixture.headSha, maxLines: 1000 },
+          check: "result.diff",
+          args: { repo: "svc", head: fixture.headSha },
           params: {
             apiScheme: "http",
             apiAuthority: "127.0.0.1:9999",
@@ -108,7 +91,7 @@ describe("recorded 2026-12-09 PR fixtures replay", () => {
         },
         powers,
       );
-      expect(observed.ok, `observer PR #${String(fixture.number)}`).toBe(want?.ok);
+      expect(observed.ok, `observer PR #${String(fixture.number)}`).toBe(true);
       expect(observed.evidence?.readings?.["prodLines"]).toBe(want?.prodLines);
       expect(observed.evidence?.readings?.["prodFiles"]).toBe(want?.prodFiles);
     }

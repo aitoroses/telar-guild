@@ -65,7 +65,6 @@ describe("guild/upcaster/outcome/1", () => {
     ).toEqual({
       ...data,
       resultKind: "already-met",
-      sizeAttempt: "",
       specRef: "",
       releaseAttempt: "",
       partReplacements: [],
@@ -87,7 +86,6 @@ describe("guild/upcaster/outcome/1", () => {
     expect(outcomeUpcaster.upcast(input("outcome", current, facts)).data).toEqual({
       ...data,
       resultKind: "built",
-      sizeAttempt: "",
       specRef: "",
       releaseAttempt: "",
       partReplacements: [],
@@ -95,14 +93,19 @@ describe("guild/upcaster/outcome/1", () => {
     const withAttempts = {
       ...data,
       resultKind: "built",
-      sizeAttempt: "f-000010",
       specRef: "example/project#1",
       releaseAttempt: "f-000020",
       partReplacements: [{ part: "c-000010", by: "c-000020" }],
     };
-    expect(outcomeUpcaster.upcast(input("outcome", withAttempts, facts)).data).toEqual(
-      withAttempts,
-    );
+    expect(
+      outcomeUpcaster.upcast(
+        input(
+          "outcome",
+          { ...withAttempts, sizeAttempt: "f-000010", approvedDesignSize: 1000, sizeFindings: [] },
+          facts,
+        ),
+      ).data,
+    ).toEqual(withAttempts);
   });
 });
 

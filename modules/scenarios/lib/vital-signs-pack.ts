@@ -9,7 +9,6 @@ import {
   buildResult,
   driveOutcome,
   outcomeConfig,
-  prodSizeOk,
 } from "./outcome-template.ts";
 import { casesHashOf, measureTable } from "./measure-table.ts";
 import { scenarioId, storyId } from "./stories.ts";
@@ -253,12 +252,12 @@ function buildMeasuresRegressedScenarios(
               title: "Reworked outcome",
               health: [
                 {
-                  fact: "f-000177",
+                  fact: "f-000159",
                   ok: 0,
                   readings: { "lint-warnings": 6, "test-duration": 1000 },
                 },
                 {
-                  fact: "f-000268",
+                  fact: "f-000241",
                   ok: 1,
                   readings: { "lint-warnings": 3, "test-duration": 1000 },
                 },
@@ -270,7 +269,7 @@ function buildMeasuresRegressedScenarios(
               title: "Third outcome",
               health: [
                 {
-                  fact: "f-000262",
+                  fact: "f-000235",
                   ok: 1,
                   readings: { "lint-warnings": 5, "test-duration": 900, coverage: 10 },
                 },
@@ -282,7 +281,7 @@ function buildMeasuresRegressedScenarios(
               title: "First outcome",
               health: [
                 {
-                  fact: "f-000087",
+                  fact: "f-000078",
                   ok: 1,
                   readings: { "lint-warnings": 3, "test-duration": 1000 },
                 },
@@ -388,14 +387,16 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
     .bindSeat("$arch2", { binding: "field", role: "architect", field: "project", value: "beta" })
     .answer({ case: "$o2", seat: "$arch2", payload: { ...betaDesign } })
     .answer({ case: "$o2", seat: "$lead_b", payload: { _tag: "Go", decisions: [] } })
-    .answer({
-      case: "$o2",
-      seat: "$builder_b",
-      payload: { ...buildResult("beta-svc", "head-b1", 250), removedLines: 10 },
-    })
-    .worldEvent(prodSizeOk("beta-svc", "head-b1"), {
-      bind: { $rr1: bindChildOn("$o2", "reading", "reviewer") },
-    })
+    .answer(
+      {
+        case: "$o2",
+        seat: "$builder_b",
+        payload: { ...buildResult("beta-svc", "head-b1", 250), removedLines: 10 },
+      },
+      {
+        bind: { $rr1: bindChildOn("$o2", "reading", "reviewer") },
+      },
+    )
     .bindSeat("$rev_b1", { binding: "case", role: "reviewer", case: "$rr1" })
     .answer({ case: "$rr1", seat: "$rev_b1", payload: REOPEN_BREAK })
     .answer({
@@ -403,14 +404,16 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
       seat: "$lead_b",
       payload: { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "reviewer" },
     })
-    .answer({
-      case: "$o2",
-      seat: "$builder_b",
-      payload: { ...buildResult("beta-svc", "head-b2", 260), removedLines: 25 },
-    })
-    .worldEvent(prodSizeOk("beta-svc", "head-b2"), {
-      bind: { $rr2: bindChildOn("$o2", "reading", "reviewer") },
-    })
+    .answer(
+      {
+        case: "$o2",
+        seat: "$builder_b",
+        payload: { ...buildResult("beta-svc", "head-b2", 260), removedLines: 25 },
+      },
+      {
+        bind: { $rr2: bindChildOn("$o2", "reading", "reviewer") },
+      },
+    )
     .bindSeat("$rev_b2", { binding: "case", role: "reviewer", case: "$rr2" })
     .answer({ case: "$rr2", seat: "$rev_b2", payload: READY_BREAK_FIXED })
     .answer({ case: "$o2", seat: "$lead_b", payload: { _tag: "Accept", decisions: [] } })
@@ -511,7 +514,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
               usd: 0.5,
               turns: [
                 {
-                  fact: "f-000234",
+                  fact: "f-000211",
                   seat: "s-000002",
                   role: "builder",
                   profile: null,
@@ -550,7 +553,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
               usd: 0.25,
               turns: [
                 {
-                  fact: "f-000236",
+                  fact: "f-000213",
                   seat: "s-000005",
                   role: "lead",
                   profile: null,

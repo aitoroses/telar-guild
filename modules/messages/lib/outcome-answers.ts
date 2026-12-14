@@ -201,7 +201,6 @@ export type LeadAnswer =
   | { readonly _tag: "Merge"; readonly decisions: Decisions }
   | { readonly _tag: "Decide"; readonly decisions: readonly [Decision, ...Decision[]] }
   | { readonly _tag: "RetryCi"; readonly after: string }
-  | { readonly _tag: "RetrySize"; readonly decisions: Decisions }
   | { readonly _tag: "RetryRelease"; readonly decisions: Decisions }
   | { readonly _tag: "EndAtReleased"; readonly reason: string; readonly decisions: Decisions }
   | { readonly _tag: "Close"; readonly prune: string }

@@ -45,7 +45,7 @@
         "isolated/darwin-check": 281
       },
       "coldReservedTagTotalBytes": 1640,
-      "warmedZeroDepFixtureBytesRange": "4000000-20000000",
+      "warmedZeroDepFixtureBytesRange": "500000-15000000",
       "warmedWorkspacePlanningExampleGiB": "8-9"
     },
     "guildReclamationEnabled": false,

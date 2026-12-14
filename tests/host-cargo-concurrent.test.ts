@@ -110,7 +110,6 @@ for (const dir of [physTarget, physBuild]) {
 writeFileSync(path.join(cfg.barrierDir, \`\${seatId}.ready\`), revision, "utf8");
 await waitForCount(".ready", 2);
 
-execFileSync("cargo", ["check", "--offline", "--locked"], { cwd: process.cwd(), stdio: "pipe" });
 execFileSync("cargo", ["test", "--offline", "--locked"], { cwd: process.cwd(), stdio: "pipe" });
 execFileSync("cargo", ["build", "--offline", "--locked"], { cwd: process.cwd(), stdio: "pipe" });
 
@@ -513,6 +512,16 @@ appendFileSync(${JSON.stringify(resumeLog)}, JSON.stringify({
       seatA,
       "storefront",
     );
+    execFileSync("cargo", ["check", "--offline", "--locked"], {
+      cwd: seatAWorktree,
+      env: {
+        ...process.env,
+        ...env,
+        CARGO_TARGET_DIR: reportA.targetDir,
+        CARGO_BUILD_BUILD_DIR: reportA.buildDir,
+      },
+      stdio: "pipe",
+    });
     assertExactCargoMetadata(seatAWorktree, darwinDir, darwinDir, darwinEnv);
     const installedTargets = execFileSync("rustup", ["target", "list", "--installed"], {
       encoding: "utf8",

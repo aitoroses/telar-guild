@@ -13,14 +13,15 @@ const finding = {
   key: "duplicate-import",
   title: "Reject duplicate imports",
   target: repo,
-  change: "Enable a compiler check",
-  doneWhen: "The same input cannot be imported twice",
-  subtraction: "Remove the review reminder",
+  change: "Run the existing duplicate check in the standard verification command",
+  doneWhen:
+    "A new contributor can find the command in AGENTS.md and catch both past failures before review",
+  subtraction: "Remove the manual review reminder and the separate command",
   risk: "hygiene",
   evidence: [{ kind: "pr", id: "42", title: "Second duplicate" }],
-  baseline: "Two duplicated inputs",
-  signal: "Duplicate count",
-  criterion: "No duplicated imports in the next batch",
+  baseline: "Two reviews reopened for duplicate imports in ten changes",
+  signal: "Reviews reopened for duplicate imports",
+  criterion: "No duplicate import reopens in the next ten comparable changes",
 } as const;
 const retroFinding = { ...finding, category: "process" };
 const approved = {
@@ -153,8 +154,8 @@ export function improvementScenarios(): readonly NamedScenarioFile[] {
     )
     .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: project });
   const observation = {
-    before: "2 duplicates",
-    after: "0 duplicates",
+    before: "2 reopens in ten changes",
+    after: "0 reopens in ten comparable changes",
     evidence: finding.evidence,
     reason,
     sampleSize: 10,

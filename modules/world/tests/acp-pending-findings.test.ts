@@ -1,6 +1,8 @@
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { RuntimeError, type WorldPowers } from "telar/spec";
-import { CARGO_TARGET_RULE } from "../../primitives/index.ts";
+import { REPOSITORY_RULE } from "../../primitives/index.ts";
 import {
   activeSeat,
   builder,
@@ -36,16 +38,16 @@ const world = (rows: readonly unknown[]) => {
 describe("guild/runtime/acp/1 lists a seat's pending findings in a new session's first prompt", () => {
   it("appends the findings block after the worktree preface on a new session", () => {
     expect(startTurn(world([finding]), builder, { session: "new", debts }).promptPrefix).toBe(
-      `${PREFACE}\n\nPending findings on your debts:\n- c-000010 priorFindings: Retry is unbounded — Cap the checkout retry at three attempts.\n\n${CARGO_TARGET_RULE}`,
+      `${PREFACE}\n\nPending findings on your debts:\n- c-000010 priorFindings: Retry is unbounded — Cap the checkout retry at three attempts.\n\n${REPOSITORY_RULE}`,
     );
   });
 
   it("adds no block on a stored session, or when no finding is pending", () => {
     expect(startTurn(world([finding]), builder, { session: "sess-1", debts }).promptPrefix).toBe(
-      `${PREFACE}\n\n${CARGO_TARGET_RULE}`,
+      `${PREFACE}\n\n${REPOSITORY_RULE}`,
     );
     expect(startTurn(world([]), builder, { session: "new", debts }).promptPrefix).toBe(
-      `${PREFACE}\n\n${CARGO_TARGET_RULE}`,
+      `${PREFACE}\n\n${REPOSITORY_RULE}`,
     );
   });
 
@@ -74,16 +76,32 @@ describe("guild/runtime/acp/1 lists a seat's pending findings in a new session's
 
 const seatOf = (role: string) => ({ ...builder, role });
 
-describe("guild/runtime/acp/1 ends every worker turn's prefix with the Cargo target rule", () => {
-  it.each(["builder", "verifier", "reviewer", "architect"])(
-    "gives a %s the rule on new and stored sessions, with or without debts",
-    (role) => {
+describe("guild/runtime/acp/1 ends every worker turn's prefix with the repository rule", () => {
+  it.each([
+    ["builder", "Cargo.toml", "cargo test"],
+    ["verifier", "package.json", "pnpm test"],
+    ["reviewer", "pyproject.toml", "pytest"],
+    ["architect", "Makefile", "make check"],
+  ] as const)(
+    "keeps the %s reminder stable from an empty checkout to a scoped %s project",
+    (role, manifest, check) => {
       const seat = seatOf(role);
-      const expected = `${PREFACE}\n\n${CARGO_TARGET_RULE}`;
-      expect(startTurn(world([]), seat, { session: "new", debts: [] }).promptPrefix).toBe(expected);
-      expect(startTurn(world([finding]), seat, { session: "sess-1", debts }).promptPrefix).toBe(
-        expected,
-      );
+      const expected = `${PREFACE}\n\n${REPOSITORY_RULE}`;
+      const powers = world([finding]);
+      const fresh = startTurn(powers, seat, { session: "new", debts: [] });
+      expect(fresh.promptPrefix).toBe(expected);
+      const root = fresh.cwd;
+      if (!root) throw new Error("Missing project workspace");
+      writeFileSync(join(root, "AGENTS.md"), "Use the package checks.");
+      const pkg = join(root, "service");
+      mkdirSync(pkg);
+      writeFileSync(join(pkg, manifest), "");
+      const local = join(pkg, "AGENTS.md");
+      writeFileSync(local, check);
+      const resumed = startTurn(powers, seat, { session: "sess-1", debts });
+      expect(resumed.cwd).toBe(root);
+      expect(resumed.promptPrefix).toBe(expected);
+      expect(readFileSync(local, "utf8")).toBe(check);
     },
   );
 
@@ -93,13 +111,16 @@ describe("guild/runtime/acp/1 ends every worker turn's prefix with the Cargo tar
     );
   });
 
-  it("names the conditional Cargo case, both effective directories, the stop and the operator guide", () => {
-    expect(CARGO_TARGET_RULE).toMatch(/^When the repo builds with Cargo, /);
-    expect(CARGO_TARGET_RULE).toContain("take a --target-dir flag as the target itself");
-    expect(CARGO_TARGET_RULE).toContain("target_directory and build_directory");
-    expect(CARGO_TARGET_RULE).toContain("resolve the real command first");
-    expect(CARGO_TARGET_RULE).toContain("same environment and those --config values");
-    expect(CARGO_TARGET_RULE).toContain("cannot be established, stop before compiling");
-    expect(CARGO_TARGET_RULE).toContain("#cargo-build-targets");
+  it("keeps repository discovery, authority and storage independent of the stack", () => {
+    expect(REPOSITORY_RULE).toContain("root AGENTS.md and applicable directory instructions");
+    expect(REPOSITORY_RULE).toContain("scope or revision changes");
+    expect(REPOSITORY_RULE).toContain(
+      "only investigate or carry out an authorized preparation change",
+    );
+    expect(REPOSITORY_RULE).toContain("Land it before product edits");
+    expect(REPOSITORY_RULE).toContain("assigned measured storage");
+    expect(REPOSITORY_RULE).toContain("continue when verification is clear");
+    expect(REPOSITORY_RULE).toContain("stop that step and report evidence through your role");
+    expect(REPOSITORY_RULE).not.toMatch(/cargo|pnpm|pytest|--target-dir/i);
   });
 });

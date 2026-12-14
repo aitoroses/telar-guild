@@ -41,3 +41,5 @@ telar query improvement-history alpha --json
 ```
 
 The first query shows pending work. The second connects each proposal to its decision and any delivery and assessment. For an accepted change, follow its [outcome](../learn/work-and-roles.md#outcomes-and-orders). After delivery, check the [improvement](../learn/measures-and-health.md#improvements) for evidence of benefit, regression or an inconclusive result.
+
+For example, if two reviews caught the same missed check, reuse the problem key from the history. Have Garden reproduce a past failure and a good change in isolation. Try wiring the check into the standard verification command and trimming the [repository instructions](../learn/configuration-and-seating.md#repository-instructions) to a pointer. Ask a contributor to find and run the check from a clean checkout. After an approved change lands, compare extra review rounds for the same problem across equivalent changes. Leave the result inconclusive until there is enough evidence.

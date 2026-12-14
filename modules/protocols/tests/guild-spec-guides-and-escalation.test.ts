@@ -9,7 +9,7 @@ import {
   testConfig,
   testConfigInput,
 } from "../../config/index.ts";
-import { CARGO_TARGET_RULE } from "../../primitives/index.ts";
+import { REPOSITORY_RULE } from "../../primitives/index.ts";
 import { guildInstallation } from "../index.ts";
 
 import { resultKindIs, twoAreaInput } from "./guild-spec-fixtures.ts";
@@ -88,22 +88,23 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
     expect(skill).toContain("`priorFindings`");
   });
 
-  it("ends each worker guide with the Cargo target rule and gives no other role or the skill a second copy", () => {
+  it("ends each worker guide with the repository rule and gives no other role or the skill a second copy", () => {
     const spec = guildInstallation(testConfig());
     for (const [name, role] of Object.entries(spec.roles)) {
       const worker = ["builder", "verifier", "reviewer", "architect"].includes(name);
-      expect(role.guide?.endsWith(`\n\n${CARGO_TARGET_RULE}`) ?? false, name).toBe(worker);
-      expect(role.guide?.split(CARGO_TARGET_RULE).length ?? 1, name).toBe(worker ? 2 : 1);
+      expect(role.guide?.endsWith(`\n\n${REPOSITORY_RULE}`) ?? false, name).toBe(worker);
+      expect(role.guide?.split(REPOSITORY_RULE).length ?? 1, name).toBe(worker ? 2 : 1);
     }
     const proofCheck = JSON.stringify(spec.schemas);
-    expect(proofCheck).toContain(
-      "a Cargo build keeps the running seat's target and build directories",
-    );
+    expect(proofCheck).toContain("Use the running seat's assigned storage");
+    expect(proofCheck).toContain("never hard-code a seat path");
+    expect(proofCheck).not.toContain("a Cargo build keeps");
     const skill = readFileSync(
       path.resolve(import.meta.dirname, "../../../skills/guild/SKILL.md"),
       "utf8",
     );
-    expect(skill).toContain("## Cargo build targets");
+    expect(skill).toContain("## Repository instructions");
+    expect(skill).not.toContain("cargo metadata");
     expect(skill).toContain("never compiler output");
   });
 

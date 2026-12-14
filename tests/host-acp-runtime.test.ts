@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, inject, it } from "vitest";
-import { CARGO_TARGET_RULE } from "../modules/primitives/index.ts";
+import { REPOSITORY_RULE } from "../modules/primitives/index.ts";
 import { acpEvents, writeFakeAcp } from "./lib/fake-acp.ts";
 import { parseStatusView } from "./lib/trail-seats.ts";
 import {
@@ -258,7 +258,7 @@ export default machine.config({
     expect(turn?.text).toMatch(
       /^Work directly in this seat worktree on its seat branch, or its <seat branch>-<part> branches for a stacked split; do not copy the repo elsewhere or check out any other branch\.\n\n/,
     );
-    expect(turn?.text).toMatch(new RegExp(`${PREFACE_LINE}${escaped(CARGO_TARGET_RULE)}\n`));
+    expect(turn?.text).toMatch(new RegExp(`${PREFACE_LINE}${escaped(REPOSITORY_RULE)}\n`));
     expect(git(worktree, "rev-parse", "--abbrev-ref", "HEAD")).toBe(`seat/acme/${archSeat}`);
   });
 
@@ -356,11 +356,19 @@ export default machine.config({
     await designed();
   });
 
-  /** The verifier has proved the outcome and owes nothing while it builds. */
-  const proved = checkpoint(async () => {
-    const state = await designed();
+  const authorize = async (state: ReturnType<typeof roleWorld>) => {
     await state.pass();
     await state.answer("lead", "c-000002", "go", { _tag: "Go", decisions: [] });
+    return state;
+  };
+  const proving = checkpoint(async () => authorize(await designed()));
+  it("authorizes the verifier's outcome before its first turn", async () => {
+    await proving();
+  });
+
+  /** The verifier has proved the outcome and owes nothing while it builds. */
+  const proved = checkpoint(async () => {
+    const state = await proving();
     await state.pass(); // the verifier's turn pays the proof
     await state.pass(); // and ends
     return state;
@@ -388,7 +396,7 @@ export default machine.config({
     expect(prompts).toHaveLength(2);
     expect(prompts[1]?.text).toMatch(
       new RegExp(
-        `${PREFACE_LINE}Pending findings on your debts:\n- c-000002 proofFindings: ${check.title} — ${detail}\n\n${escaped(CARGO_TARGET_RULE)}\n`,
+        `${PREFACE_LINE}Pending findings on your debts:\n- c-000002 proofFindings: ${check.title} — ${detail}\n\n${escaped(REPOSITORY_RULE)}\n`,
       ),
     );
   });
@@ -413,21 +421,24 @@ export default machine.config({
     await builderDesigned();
   });
 
+  const building = checkpoint(async () => authorize(await builderDesigned()));
+  it("authorizes the builder's outcome before its first turn", async () => {
+    await building();
+  });
+
   /** The builder has built the outcome at its first prompt, and the reviewer's reading is open. */
   const built = checkpoint(async () => {
-    const state = await builderDesigned();
-    await state.pass();
-    await state.answer("lead", "c-000002", "go", { _tag: "Go", decisions: [] });
+    const state = await building();
     await state.pass(); // the builder's turn pays the result
     await state.pass(); // and ends; the reviewer's reading opens
     return state;
   });
-  it("starts the builder's first session with the preface and the Cargo rule, and no findings block", async () => {
+  it("starts the builder's first session with the preface and the repository rule, and no findings block", async () => {
     const { roleAcp } = await built();
     const prompts = promptsIn(roleAcp.log);
     expect(prompts).toHaveLength(1);
     expect(prompts[0]?.text).not.toContain("Pending findings");
-    expect(prompts[0]?.text).toMatch(new RegExp(`${PREFACE_LINE}${escaped(CARGO_TARGET_RULE)}\n`));
+    expect(prompts[0]?.text).toMatch(new RegExp(`${PREFACE_LINE}${escaped(REPOSITORY_RULE)}\n`));
   });
 
   it("lists the prior findings in a new session's first prompt after the lead's Reopen", async () => {
@@ -456,7 +467,7 @@ export default machine.config({
     expect(prompts).toHaveLength(2);
     expect(prompts[1]?.text).toMatch(
       new RegExp(
-        `${PREFACE_LINE}Pending findings on your debts:\n- c-000002 priorFindings: ${finding.title} — ${finding.detail}\n\n${escaped(CARGO_TARGET_RULE)}\n`,
+        `${PREFACE_LINE}Pending findings on your debts:\n- c-000002 priorFindings: ${finding.title} — ${finding.detail}\n\n${escaped(REPOSITORY_RULE)}\n`,
       ),
     );
   });

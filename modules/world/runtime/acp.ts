@@ -7,7 +7,7 @@ import {
   type RuntimePlugin,
 } from "telar/spec";
 import { acpRuntime, type AcpRuntimeCfg } from "telar/std";
-import { cargoTargetRule } from "../../primitives/index.ts";
+import { repositoryRule } from "../../primitives/index.ts";
 import { pendingFindingsBlock } from "../findings/index.ts";
 import { isInvestigator, isolationRequired } from "../investigation.ts";
 import {
@@ -21,8 +21,8 @@ export const GUILD_ACP_RUNTIME_ID = "guild/runtime/acp/1";
 /**
  * telar/std's ACP runtime run in the guild seat's environment: a project seat's turn runs in its
  * git worktree on `seat/<installation>/<seat>` with the worktree preface, a new session's first
- * prompt then lists the seat's pending findings, every worker turn ends its prefix with the Cargo
- * target rule, and the seat's end removes that worktree.
+ * prompt then lists the seat's pending findings, every worker turn ends its prefix with the
+ * repository rule, and the seat's end removes that worktree.
  * `telar attach` resumes the held session in that same directory, found from the seat without
  * preparing anything. Transport, outcome, transcripts and pricing stay acpRuntime's.
  */
@@ -38,7 +38,7 @@ export const guildAcpRuntime: RuntimePlugin<typeof GUILD_ACP_RUNTIME_ID, AcpRunt
       const promptPrefix = [
         preface,
         newSessionFindings(input.session, input.debts, powers.read),
-        cargoTargetRule(input.seat.role),
+        repositoryRule(input.seat.role),
       ]
         .filter((part) => part.length > 0)
         .join("\n\n");

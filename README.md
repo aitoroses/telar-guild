@@ -16,6 +16,8 @@
 
 [Telar](https://github.com/aitoroses/telar) runs the workflow and records each decision. Guild supplies the software delivery rules. Your team brings its repositories, checks and choice of runners in a private `telar.config.ts`.
 
+**Every project should get easier to work on with Guild.** Each repository teaches contributors how to build and verify a change in its own [`AGENTS.md`](docs/learn/configuration-and-seating.md#repository-instructions). When a team [fixes a recurring problem](#how-does-the-team-improve), the next contributor benefits even if they have never used Guild.
+
 ## What happens to a request?
 
 > “Stop duplicate invoices when a customer retries checkout.”
@@ -51,6 +53,8 @@ telar status
 ```
 
 ## How does the team improve?
+
+Two builders missed the same check. A reviewer caught it twice. Put that check in the repository's standard verification command and point to it from `AGENTS.md`. Now anyone running that command gets the feedback before review.
 
 Start with `telar query vital-signs`. If reviews keep reopening for the same reason, look at the findings behind the number.
 
@@ -95,7 +99,7 @@ Start at the [installation entry point](installation/entry.ts). It takes the [ad
 
 Run `just check` before opening a PR. It uses the [pinned Telar release](telar-pin.json), runs scenarios and [explores alternate paths](docs/adr/0087-just-check-explores-at-the-deepest-depth-that-fits.md). The first run uses `gh` to download and verify Telar. Use [Conventional Commits](docs/adr/0111-guild-pr-titles-follow-conventional-commits-as-a-required-check.md) for PR titles.
 
-To develop against a local Telar checkout, run `cargo build` and `pnpm --dir packages/telar build` there. In Guild, run `pnpm add -D telar@link:<checkout>/packages/telar` and set `TELAR_BIN=<checkout>/target/debug/telar`. CI uses the pinned release.
+To develop against a local Telar checkout, follow [Telar's build instructions](https://github.com/aitoroses/telar/blob/main/AGENTS.md). Build the CLI and run `pnpm --dir packages/telar build` there. In Guild, run `pnpm add -D telar@link:<checkout>/packages/telar` and set `TELAR_BIN` to the built executable. CI uses the pinned release.
 
 Releases come from [telar's shared release workflow](docs/adr/0099-guild-releases-through-telars-shared-release-workflow.md). release-please keeps a release PR open. The PR merges when `ci.yml` passes on its current head, and a 10-minute tick retries any merge that was missed. The merge commit cuts the release.
 

@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { execFileSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -210,6 +211,7 @@ writeFileSync(
 
   const preparedAccounting = checkpoint(async () => {
     const { binPath, world, env, reportPath } = await designedAccounting();
+    execFileSync("rustc", ["--version"], { env, stdio: "pipe" });
     await runTelar(binPath, ["host", "--once"], world.config, world.home, env);
     const s1 = parseStatusView(
       await runTelar(binPath, ["status", "--json"], world.config, world.home, env),
@@ -239,10 +241,24 @@ writeFileSync(
     expect(diskBefore.totalBytes).toBe(diskBefore.stateBytes + diskBefore.shareBytes);
   });
 
-  const measuredBuild = checkpoint(async () => {
+  const builtFixture = checkpoint(async () => {
     const { binPath, world, env, reportPath, diskBefore } = await preparedAccounting();
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, env);
     expect(pass1.status, pass1.stdout + pass1.stderr).toBe(0);
+    const workerReport = decodeWorkerReport(readFileSync(reportPath, "utf8"));
+    return { binPath, world, env, diskBefore, workerReport };
+  });
+
+  it("verifies cargo metadata, writability, and compiled binary inside assigned measured storage", async () => {
+    const { workerReport } = await builtFixture();
+    expect(workerReport.targetDir.startsWith(`${assignedBase}/`)).toBe(true);
+    expect(workerReport.buildDir).toBe(path.join(workerReport.targetDir, "intermediates"));
+    expect(existsSync(workerReport.binPath)).toBe(true);
+    expect(workerReport.output).toBe("rev-A");
+  });
+
+  const measuredBuild = checkpoint(async () => {
+    const { binPath, world, env, diskBefore, workerReport } = await builtFixture();
     const statusAfter = await runTelar(
       binPath,
       ["status", "--json"],
@@ -258,7 +274,6 @@ writeFileSync(
     const seatCacheTree = realpathSync(
       path.join(stateDir, "roots", "cache", "storefront", `cargo-target-${builderSeat}`),
     );
-    const workerReport = decodeWorkerReport(readFileSync(reportPath, "utf8"));
     const cacheBytes = sumTreeBytes(seatCacheTree);
     return {
       binPath,
@@ -274,15 +289,11 @@ writeFileSync(
     };
   });
 
-  it("verifies compiled binary inside assigned storage and counts one measured subtree per seat", async () => {
+  it("counts one measured subtree per seat in telar status --json", async () => {
     const { diskBefore, diskAfter, stateDir, seatCacheTree, workerReport, cacheBytes } =
       await measuredBuild();
     expect(seatCacheTree.startsWith(`${assignedBase}/`)).toBe(true);
     expect(workerReport.targetDir).toBe(seatCacheTree);
-    expect(workerReport.buildDir).toBe(path.join(seatCacheTree, "intermediates"));
-    expect(existsSync(workerReport.binPath)).toBe(true);
-    expect(workerReport.output).toBe("rev-A");
-
     expect(cacheBytes).toBeGreaterThan(0);
     expect(diskAfter.totalBytes).toBe(diskAfter.stateBytes + diskAfter.shareBytes);
     expect(diskAfter.stateBytes).toBeGreaterThan(diskBefore.stateBytes);

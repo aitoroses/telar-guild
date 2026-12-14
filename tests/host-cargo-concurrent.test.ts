@@ -110,7 +110,6 @@ for (const dir of [physTarget, physBuild]) {
 writeFileSync(path.join(cfg.barrierDir, \`\${seatId}.ready\`), revision, "utf8");
 await waitForCount(".ready", 2);
 
-execFileSync("cargo", ["test", "--offline", "--locked"], { cwd: process.cwd(), stdio: "pipe" });
 execFileSync("cargo", ["build", "--offline", "--locked"], { cwd: process.cwd(), stdio: "pipe" });
 
 const binPath = path.join(expectedTarget, "debug", "cargo-proof-demo");
@@ -371,6 +370,7 @@ appendFileSync(${JSON.stringify(resumeLog)}, JSON.stringify({
   const preparedWorld = checkpoint(async () => {
     const ctx = await designedWorld();
     const { binPath, root, config, home, env } = ctx;
+    execFileSync("rustc", ["--version"], { env, stdio: "pipe" });
     const status1 = parseStatusView(
       await runTelar(binPath, ["status", "--json"], config, home, env),
     );
@@ -512,14 +512,20 @@ appendFileSync(${JSON.stringify(resumeLog)}, JSON.stringify({
       seatA,
       "storefront",
     );
+    const seatAEnv = {
+      ...process.env,
+      ...env,
+      CARGO_TARGET_DIR: reportA.targetDir,
+      CARGO_BUILD_BUILD_DIR: reportA.buildDir,
+    };
     execFileSync("cargo", ["check", "--offline", "--locked"], {
       cwd: seatAWorktree,
-      env: {
-        ...process.env,
-        ...env,
-        CARGO_TARGET_DIR: reportA.targetDir,
-        CARGO_BUILD_BUILD_DIR: reportA.buildDir,
-      },
+      env: seatAEnv,
+      stdio: "pipe",
+    });
+    execFileSync("cargo", ["test", "--offline", "--locked"], {
+      cwd: seatAWorktree,
+      env: seatAEnv,
       stdio: "pipe",
     });
     assertExactCargoMetadata(seatAWorktree, darwinDir, darwinDir, darwinEnv);

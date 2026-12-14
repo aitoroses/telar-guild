@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { RuntimeError, type WorldPowers } from "telar/spec";
+import { CARGO_TARGET_RULE } from "../../primitives/index.ts";
 import {
   activeSeat,
   builder,
@@ -35,15 +36,17 @@ const world = (rows: readonly unknown[]) => {
 describe("guild/runtime/acp/1 lists a seat's pending findings in a new session's first prompt", () => {
   it("appends the findings block after the worktree preface on a new session", () => {
     expect(startTurn(world([finding]), builder, { session: "new", debts }).promptPrefix).toBe(
-      `${PREFACE}\n\nPending findings on your debts:\n- c-000010 priorFindings: Retry is unbounded — Cap the checkout retry at three attempts.`,
+      `${PREFACE}\n\nPending findings on your debts:\n- c-000010 priorFindings: Retry is unbounded — Cap the checkout retry at three attempts.\n\n${CARGO_TARGET_RULE}`,
     );
   });
 
   it("adds no block on a stored session, or when no finding is pending", () => {
     expect(startTurn(world([finding]), builder, { session: "sess-1", debts }).promptPrefix).toBe(
-      PREFACE,
+      `${PREFACE}\n\n${CARGO_TARGET_RULE}`,
     );
-    expect(startTurn(world([]), builder, { session: "new", debts }).promptPrefix).toBe(PREFACE);
+    expect(startTurn(world([]), builder, { session: "new", debts }).promptPrefix).toBe(
+      `${PREFACE}\n\n${CARGO_TARGET_RULE}`,
+    );
   });
 
   it("fails the turn with RUNTIME_ERROR when the findings query fails", () => {
@@ -66,5 +69,34 @@ describe("guild/runtime/acp/1 lists a seat's pending findings in a new session's
     expect(thrown).toBeInstanceOf(RuntimeError);
     expect(thrown).toMatchObject({ code: "RUNTIME_ERROR" });
     expect(String(thrown)).toContain("no such view");
+  });
+});
+
+const seatOf = (role: string) => ({ ...builder, role });
+
+describe("guild/runtime/acp/1 ends every worker turn's prefix with the Cargo target rule", () => {
+  it.each(["builder", "verifier", "reviewer", "architect"])(
+    "gives a %s the rule on new and stored sessions, with or without debts",
+    (role) => {
+      const seat = seatOf(role);
+      const expected = `${PREFACE}\n\n${CARGO_TARGET_RULE}`;
+      expect(startTurn(world([]), seat, { session: "new", debts: [] }).promptPrefix).toBe(expected);
+      expect(startTurn(world([finding]), seat, { session: "sess-1", debts }).promptPrefix).toBe(
+        expected,
+      );
+    },
+  );
+
+  it.each(["lead", "chief-of-staff", "topic"])("gives a %s no rule", (role) => {
+    expect(startTurn(world([]), seatOf(role), { session: "new", debts: [] }).promptPrefix).toBe(
+      PREFACE,
+    );
+  });
+
+  it("names the conditional Cargo case, the effective target, the stop and the operator guide", () => {
+    expect(CARGO_TARGET_RULE).toMatch(/^When the repo builds with Cargo, /);
+    expect(CARGO_TARGET_RULE).toContain("CARGO_TARGET_DIR");
+    expect(CARGO_TARGET_RULE).toContain("stop before compiling");
+    expect(CARGO_TARGET_RULE).toContain("#cargo-build-targets");
   });
 });

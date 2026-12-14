@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, inject, it } from "vitest";
+import { CARGO_TARGET_RULE } from "../modules/primitives/index.ts";
 import { acpEvents, writeFakeAcp } from "./lib/fake-acp.ts";
 import { parseStatusView } from "./lib/trail-seats.ts";
 import {
@@ -35,6 +36,9 @@ const MANUAL = { manual: true } as const;
 
 const promptsIn = (log: string) =>
   acpEvents(readFileSync(log, "utf8")).filter((e) => e.event === "prompt");
+
+const PREFACE_LINE = "^Work directly in this seat worktree[^\n]*\n\n";
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 describe("guild host: a role seated on guild/runtime/acp/1", () => {
   const scratch = createHostScratch("host-acp-runtime-");
@@ -254,6 +258,7 @@ export default machine.config({
     expect(turn?.text).toMatch(
       /^Work directly in this seat worktree on its seat branch, or its <seat branch>-<part> branches for a stacked split; do not copy the repo elsewhere or check out any other branch\.\n\n/,
     );
+    expect(turn?.text).toMatch(new RegExp(`${PREFACE_LINE}${escaped(CARGO_TARGET_RULE)}\n`));
     expect(git(worktree, "rev-parse", "--abbrev-ref", "HEAD")).toBe(`seat/acme/${archSeat}`);
   });
 
@@ -329,7 +334,6 @@ export default machine.config({
     seatRole("acct-a");
     return { roleAcp, pass, answer, nextProfile };
   }
-  const PREFACE_LINE = "^Work directly in this seat worktree[^\n]*\n\n";
 
   const check = {
     title: "Transport retry is refused",
@@ -384,7 +388,7 @@ export default machine.config({
     expect(prompts).toHaveLength(2);
     expect(prompts[1]?.text).toMatch(
       new RegExp(
-        `${PREFACE_LINE}Pending findings on your debts:\n- c-000002 proofFindings: ${check.title} — ${detail}\n\n\\S`,
+        `${PREFACE_LINE}Pending findings on your debts:\n- c-000002 proofFindings: ${check.title} — ${detail}\n\n${escaped(CARGO_TARGET_RULE)}\n`,
       ),
     );
   });
@@ -418,11 +422,12 @@ export default machine.config({
     await state.pass(); // and ends; the reviewer's reading opens
     return state;
   });
-  it("adds no findings block to the builder's first session", async () => {
+  it("starts the builder's first session with the preface and the Cargo rule, and no findings block", async () => {
     const { roleAcp } = await built();
     const prompts = promptsIn(roleAcp.log);
     expect(prompts).toHaveLength(1);
     expect(prompts[0]?.text).not.toContain("Pending findings");
+    expect(prompts[0]?.text).toMatch(new RegExp(`${PREFACE_LINE}${escaped(CARGO_TARGET_RULE)}\n`));
   });
 
   it("lists the prior findings in a new session's first prompt after the lead's Reopen", async () => {
@@ -451,7 +456,7 @@ export default machine.config({
     expect(prompts).toHaveLength(2);
     expect(prompts[1]?.text).toMatch(
       new RegExp(
-        `${PREFACE_LINE}Pending findings on your debts:\n- c-000002 priorFindings: ${finding.title} — ${finding.detail}\n`,
+        `${PREFACE_LINE}Pending findings on your debts:\n- c-000002 priorFindings: ${finding.title} — ${finding.detail}\n\n${escaped(CARGO_TARGET_RULE)}\n`,
       ),
     );
   });

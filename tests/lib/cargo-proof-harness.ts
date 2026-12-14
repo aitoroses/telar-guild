@@ -190,7 +190,8 @@ export function readRecordedAcpEvents(logFile: string): readonly RecordedAcpEven
 
 /**
  * Resolves an assigned measured fixture base without falling back to `/tmp`.
- * Prefers `CARGO_FIXTURE_DIR`, then `TMPDIR`. Throws when neither is an existing absolute dir.
+ * Prefers `CARGO_FIXTURE_DIR`, then `TMPDIR`, then CI `RUNNER_TEMP`.
+ * Throws when none is an existing absolute directory.
  */
 export function resolveMeasuredFixtureBase(
   env: Readonly<Record<string, string | undefined>>,
@@ -198,10 +199,12 @@ export function resolveMeasuredFixtureBase(
   const candidate =
     env["CARGO_FIXTURE_DIR"] !== undefined && env["CARGO_FIXTURE_DIR"].length > 0
       ? env["CARGO_FIXTURE_DIR"]
-      : env["TMPDIR"];
+      : env["TMPDIR"] !== undefined && env["TMPDIR"].length > 0
+        ? env["TMPDIR"]
+        : env["RUNNER_TEMP"];
   if (candidate === undefined || candidate.length === 0 || !path.isAbsolute(candidate)) {
     throw new Error(
-      "no assigned measured storage: set CARGO_FIXTURE_DIR or TMPDIR to an absolute directory",
+      "no assigned measured storage: set CARGO_FIXTURE_DIR, TMPDIR, or RUNNER_TEMP to an absolute directory",
     );
   }
   if (!existsSync(candidate) || !statSync(candidate).isDirectory()) {

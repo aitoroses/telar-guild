@@ -167,11 +167,11 @@ export const proofCheck: TypeDef<ProofCheck> = t.struct(
     title: engineeringText(200, "Short title for one proof check"),
     setup: engineeringText(
       1000,
-      "Commands run from the repo root before the check; a Cargo build keeps the running seat's target and names no seat's path",
+      "Commands run from the repo root before the check; a Cargo build keeps the running seat's target and build directories and names no seat's path",
     ),
     command: engineeringText(
       500,
-      "Command run from the repo root at the head; a Cargo build keeps the running seat's target and names no seat's path",
+      "Command run from the repo root at the head; a Cargo build keeps the running seat's target and build directories and names no seat's path",
     ),
     expected: engineeringText(1000, "Output the command shows once the order is met"),
     reply: t.optional(

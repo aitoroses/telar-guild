@@ -143,16 +143,16 @@ export default guild.config({
 
 ### Cargo build targets
 
-A Cargo build writes its compiler output to its target directory. Output under a temporary directory or a scratch checkout escapes the installation's disk measurement, and nothing reclaims it.
+A Cargo build writes its compiler output to its target directory, and its intermediates to its build directory, which is the target directory unless `build.build-dir` or `CARGO_BUILD_BUILD_DIR` moves it. Output under a temporary directory or a scratch checkout escapes the installation's disk measurement, and nothing reclaims it.
 
-Builders, verifiers, reviewers and architects get one rule on every turn, fresh or resumed, in their role guide and their [ACP turn prompt](../reference/runners.md#guildruntimeacp1): when the repo builds with Cargo, keep compiler output in the seat's effective target, across subprocesses, temporary checkouts and fixtures. A seat never redirects output to a temporary directory, scratch, or a fallback when its target is busy. When no suitable target exists, the seat stops before compiling and reports the command, the effective path and what to provision. The rule is guidance a seat follows. guild does not intercept Cargo.
+Builders, verifiers, reviewers and architects get one rule on every turn, fresh or resumed, in their role guide and their [ACP turn prompt](../reference/runners.md#guildruntimeacp1): when the repo builds with Cargo, keep compiler output in the seat's effective target and build directories, both under the installation's cache, across subprocesses, temporary checkouts and fixtures. A seat never redirects output to a temporary directory, scratch, or a fallback when its target is busy. When no suitable location exists or either directory points elsewhere, the seat stops before compiling and reports the command, the effective paths and what to provision. The rule is guidance a seat follows. guild does not intercept Cargo.
 
 To give seats targets inside the disk budget:
 
 1. Reserve one directory per seated role under the installation's `roots/cache`, for example `<roots/cache>/engine/target-builder` and `<roots/cache>/engine/target-reviewer`. Reserve a separate directory for each proof that needs isolation or another target triple, for example `<roots/cache>/engine/target-proof`. Two roles never share a directory.
-2. In your private configuration, set `CARGO_TARGET_DIR` to the absolute path in each role's profile `cfg.env`. `{{cache}}` in `workspaceCacheFiles` expands per repo only, so a cache file cannot give each role its own target. Seats on one profile share its target and wait on Cargo's lock in turn.
-3. Run `telar check` on the changed configuration. Confirm each directory is writable by the seat's user and has headroom, then compare `telar status --json` disk readings before and after one build.
-4. When a seat reports a missing or conflicting target, provision the directory or fix the profile, then let the seat retry.
+2. In your private configuration, set `CARGO_TARGET_DIR` to the absolute path in each role's profile `cfg.env`. `{{cache}}` in `workspaceCacheFiles` expands per repo only, so a cache file cannot give each role its own target. Seats on one profile share its target and wait on Cargo's lock in turn. Leave `CARGO_BUILD_BUILD_DIR` and `build.build-dir` unset so intermediates stay in the target; to separate them, set `CARGO_BUILD_BUILD_DIR` in the same `cfg.env` to another directory under that role's reservation, for example `<roots/cache>/engine/build-builder`.
+3. Run `telar check` on the changed configuration. Confirm each directory is writable by the seat's user and has headroom. In a seat's worktree, `cargo metadata --offline --no-deps --format-version 1` shows `target_directory` and `build_directory`; both must sit under `roots/cache`. Then compare `telar status --json` disk readings before and after one build.
+4. When a seat reports a missing or conflicting target or build directory, provision the directory or fix the profile or repo Cargo config, then let the seat retry.
 
 Measurement is not disposal: a directory under `roots/cache` counts against the disk budget, and nothing in this setup deletes it. Reclaiming output that no seat uses is separate opt-in work.
 

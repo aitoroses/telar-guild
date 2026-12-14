@@ -96,7 +96,9 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
       expect(role.guide?.split(CARGO_TARGET_RULE).length ?? 1, name).toBe(worker ? 2 : 1);
     }
     const proofCheck = JSON.stringify(spec.schemas);
-    expect(proofCheck).toContain("a Cargo build keeps the running seat's target");
+    expect(proofCheck).toContain(
+      "a Cargo build keeps the running seat's target and build directories",
+    );
     const skill = readFileSync(
       path.resolve(import.meta.dirname, "../../../skills/guild/SKILL.md"),
       "utf8",

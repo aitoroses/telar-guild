@@ -93,9 +93,11 @@ describe("guild/runtime/acp/1 ends every worker turn's prefix with the Cargo tar
     );
   });
 
-  it("names the conditional Cargo case, the effective target, the stop and the operator guide", () => {
+  it("names the conditional Cargo case, both effective directories, the stop and the operator guide", () => {
     expect(CARGO_TARGET_RULE).toMatch(/^When the repo builds with Cargo, /);
     expect(CARGO_TARGET_RULE).toContain("CARGO_TARGET_DIR");
+    expect(CARGO_TARGET_RULE).toContain("CARGO_BUILD_BUILD_DIR");
+    expect(CARGO_TARGET_RULE).toContain("target_directory and build_directory");
     expect(CARGO_TARGET_RULE).toContain("stop before compiling");
     expect(CARGO_TARGET_RULE).toContain("#cargo-build-targets");
   });

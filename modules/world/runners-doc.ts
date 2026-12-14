@@ -28,7 +28,7 @@ export function renderRunnersReference(): string {
     "",
     `## \`${GUILD_BB_SURFACE_ID}\``,
     "",
-    "Surface plugin for a bb environment terminal. Its only valid settings are `{}`, under `surfaces[\"guild/surface/bb/1\"]`. Its inbox is telar's terminal inbox (`yourTurn`, `stuck`, `held` and unanswered `ask` items). Its attach runs the runtime's resume command unchanged in the foreground on the inherited terminal, so telar holds the seat until the native program exits. Choose it for a runtime role with `seating.roles.<role>.surface`, or for one call with `telar attach --surface`. It wakes no role: roles run on `guild/runtime/acp/1`.",
+    "Optional surface for a bb environment terminal. It creates no native chat thread. See [Resume a session in Rex or another terminal](../how-to/configure-your-team.md#resume-a-session-in-rex-or-another-terminal). Its only valid settings are `{}`, under `surfaces[\"guild/surface/bb/1\"]`. Its inbox is telar's terminal inbox (`yourTurn`, `stuck`, `held` and unanswered `ask` items). Its attach runs the runtime's resume command unchanged in the foreground on the inherited terminal, so telar holds the seat until the native program exits. Choose it for a runtime role with `seating.roles.<role>.surface`, or for one call with `telar attach --surface`. It wakes no role: roles run on `guild/runtime/acp/1`.",
     "",
   ].join("\n");
 }

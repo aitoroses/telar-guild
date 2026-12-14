@@ -10,6 +10,10 @@
 - **bb stays a surface.** `guild/surface/bb/1` keeps its inbox and attach, unchanged.
 - **Old trails replay.** A trail whose seats ran on the bb runner still replays.
 
+## Operator access
+
+2026-12-14. The User prefers the terminal as the primary route. A team can run and resume its seats without bb. The optional bb terminal surface above serves existing terminal users. Native bb access means a thread with history and a composer under [telar ADR 0086](https://github.com/aitoroses/telar/blob/main/docs/adr/0086-attach-opens-the-existing-conversation-in-the-chosen-interface.md). It stays pending until the client and host meet [the conversation contract](https://github.com/aitoroses/telar/blob/main/docs/adr/0087-native-conversation-surface-contract.md).
+
 ## Why
 
 The runtime carries the seat's environment (worktree, preface, end), so the runner's only remaining job was driving `bb` threads, which no role uses. A named refusal tells a stale team configuration exactly what to change. A silent default would instead route every unseated role through a runtime the team never configured.

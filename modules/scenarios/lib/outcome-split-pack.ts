@@ -20,6 +20,7 @@ import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 import { PART_ONE_REVIEW, startDesignSplit } from "./outcome-split-helpers.ts";
+import { deliveryReviews } from "../../queries/index.ts";
 import { buildOutcomeSplitRecheckScenarios } from "./outcome-split-recheck-pack.ts";
 import { buildOutcomeSplitReplaceScenarios } from "./outcome-split-replace-pack.ts";
 
@@ -624,6 +625,17 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     {
       fileName: "85-story-21-selective-recheck-on-reopen.scenario.json",
       scenario: recheck.selectiveRecheckOnReopen,
+    },
+    {
+      fileName: "85b-story-21-redesign-from-reading.scenario.json",
+      scenario: recheck.redesignFromReading,
+      queryProofs: [
+        {
+          view: deliveryReviews,
+          args: { case: "c-000001" },
+          rows: [{ part: "c-000001", attempts: 1, rounds: 2, rejected: 2, interrupted: 0 }],
+        },
+      ],
     },
     ...buildOutcomeSplitReplaceScenarios(cfg),
   ];

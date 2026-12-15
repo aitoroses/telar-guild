@@ -236,13 +236,27 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
 
     const proveBeforeBuild = outcome.steps.find((s) => s.name === "prove-before-build");
     expect(proveBeforeBuild?.needs).toContainEqual({
-      kind: "check",
-      check: "guild.compare-string",
-      args: {
-        left: { $field: "changeKind" },
-        op: { $literal: "eq" },
-        right: { $literal: "new-shape" },
-      },
+      kind: "any",
+      of: [
+        {
+          kind: "check",
+          check: "guild.compare-string",
+          args: {
+            left: { $field: "changeKind" },
+            op: { $literal: "eq" },
+            right: { $literal: "new-shape" },
+          },
+        },
+        {
+          kind: "check",
+          check: "guild.compare-string",
+          args: {
+            left: { $field: "reviewRedesign" },
+            op: { $literal: "ne" },
+            right: { $literal: "none" },
+          },
+        },
+      ],
     });
 
     const reopenStep = outcome.steps.find((s) => s.name === "reopen");

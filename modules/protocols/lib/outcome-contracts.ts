@@ -584,6 +584,7 @@ interface OutcomeFields extends FieldTable, OutcomeStackFields {
   readonly metBy: FieldRef<"metBy", StdTypedRef | undefined>;
   readonly resultKind: FieldRef<"resultKind", "built" | "already-met">;
   readonly round: FieldRef<"round", string | undefined>;
+  readonly reviewRedesign: FieldRef<"reviewRedesign", string>;
   readonly reviewExtended: FieldRef<"reviewExtended", string>;
   readonly interruptedRound: FieldRef<"interruptedRound", string>;
   readonly interruptedHead: FieldRef<"interruptedHead", string | undefined>;
@@ -603,6 +604,7 @@ interface OutcomeFields extends FieldTable, OutcomeStackFields {
 
 const reviewRoundFields = {
   round: engine(t.optional(text)),
+  reviewRedesign: engine(text, { default: "none" }),
   reviewExtended: engine(text, { default: "none" }),
   interruptedRound: engine(text, { default: "none" }),
   interruptedHead: engine(t.optional(text)),

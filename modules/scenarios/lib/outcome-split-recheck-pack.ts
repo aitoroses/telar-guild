@@ -27,6 +27,7 @@ export function buildOutcomeSplitRecheckScenarios(
   Record<
     | "splitPartAfterOrdering"
     | "orderedChildInvalidAfterRecovery"
+    | "redesignFromReading"
     | "largeDesignReopen"
     | "splitPartSkipsRecursiveSize"
     | "selectiveRecheckOnReopen"
@@ -191,6 +192,89 @@ export function buildOutcomeSplitRecheckScenarios(
           data: { $o1: { abandonedReason: "Deadlocked split child abandoned" } },
         },
       },
+    )
+    .build();
+
+  const redesign = { _tag: "ReopenDesign", findings: [FINDING], decisions: [] } as const;
+  const redesignFromReading = driveToFullReading({
+    id: "guild/story-21-redesign-from-reading",
+    title:
+      "Story 21: a rejected result returns to design in the same outcome and spends the reading reopen",
+    stories: ["story-21"],
+    config: cfg,
+    project: "full",
+  })
+    .bindSeat("$arch1", { binding: "case", role: "architect", case: "$r_arch" })
+    .bindSeat("$ver1", { binding: "case", role: "verifier", case: "$r_ver" })
+    .bindSeat("$rev1", { binding: "case", role: "reviewer", case: "$r_rev" })
+    .answer({ case: "$r_rev", seat: "$rev1", payload: REOPEN_BREAK })
+    .answer({ case: "$r_arch", seat: "$arch1", payload: READY_SHAPE })
+    .answer({ case: "$r_ver", seat: "$ver1", payload: READY_PROOF })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: redesign },
+      {
+        expect: {
+          states: { $o1: "designing" },
+          data: { $o1: { priorFindings: [FINDING], readingScope: "full" } },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$architect",
+        payload: { _tag: "Design", ...SMALL_DESIGN, changeKind: "same-shape" },
+      },
+      { expect: { states: { $o1: "shaped" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { expect: { states: { $o1: "proving" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$ver_proof", payload: PROOF_ANSWER },
+      { expect: { states: { $o1: "building" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-redesigned") },
+      {
+        bind: {
+          $a2: bindChild("reading", "architect"),
+          $v2: bindChild("reading", "verifier"),
+          $r2: bindChild("reading", "reviewer"),
+        },
+        expect: {
+          states: {
+            $o1: "reading",
+            $a2: "reading-architect",
+            $v2: "reading-verifier",
+            $r2: "reading-reviewer",
+          },
+          data: { $r2: { priorFindings: [FINDING], head: "head-redesigned" } },
+        },
+      },
+    )
+    .bindSeat("$arch2", { binding: "case", role: "architect", case: "$a2" })
+    .bindSeat("$ver2", { binding: "case", role: "verifier", case: "$v2" })
+    .bindSeat("$rev2", { binding: "case", role: "reviewer", case: "$r2" })
+    .answer({ case: "$a2", seat: "$arch2", payload: READY_SHAPE })
+    .answer({ case: "$v2", seat: "$ver2", payload: READY_PROOF })
+    .answer({ case: "$r2", seat: "$rev2", payload: REOPEN_BREAK_STILL_OPEN })
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "Reopen", findings: [FINDING], decisions: [], recheck: "full" },
+      },
+      { expect: { result: { ok: false, code: "BOUND_REACHED" }, states: { $o1: "reading" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "LoopEscalation", question: "Which design assumption still fails?" },
+      },
+      { expect: { states: { $o1: "escalated" } } },
     )
     .build();
 
@@ -549,6 +633,7 @@ export function buildOutcomeSplitRecheckScenarios(
   return {
     splitPartAfterOrdering,
     orderedChildInvalidAfterRecovery,
+    redesignFromReading,
     largeDesignReopen,
     splitPartSkipsRecursiveSize,
     selectiveRecheckOnReopen,

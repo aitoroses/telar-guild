@@ -223,7 +223,7 @@ SELECT c.id AS "case", c.project, c.repo, COALESCE(json_extract(c.data, '$.title
        c.protocol, c.state, COALESCE(c.closed_at, c.at_ms) AS at, c.closed_at - c.at_ms AS elapsedMs,
        (SELECT COUNT(*) FROM facts f WHERE f.case_id = c.id AND f.kind = 'step-taken'
           AND json_extract(f.payload, '$.from') = 'reading'
-          AND json_extract(f.payload, '$.to') IN ('building', 'reopening')) AS reopens,
+          AND json_extract(f.payload, '$.to') IN ('building', 'reopening', 'designing')) AS reopens,
        (SELECT COUNT(DISTINCT json_extract(r.data, '$.round')) FROM cases r
           WHERE r.protocol = 'reading' AND r.parent = c.id) AS reviewRounds,
        (SELECT json_group_array(json_object('case', r.id, 'title', json_extract(f.value, '$.title')) ORDER BY r.id, f.key)

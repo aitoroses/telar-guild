@@ -86,6 +86,7 @@ describe("guild/upcaster/outcome/1", () => {
       partReplacements: [],
       interruptedRound: "none",
       reviewExtended: "none",
+      reviewRedesign: "none",
       ...emptyStackDefaults("abc"),
     });
   });
@@ -110,6 +111,7 @@ describe("guild/upcaster/outcome/1", () => {
       partReplacements: [],
       interruptedRound: "none",
       reviewExtended: "none",
+      reviewRedesign: "none",
       ...emptyStackDefaults(
         "abc",
         "missing recorded repo, head, or round on merge-requested Built outcome",
@@ -123,6 +125,7 @@ describe("guild/upcaster/outcome/1", () => {
       partReplacements: [{ part: "c-000010", by: "c-000020" }],
       interruptedRound: "f-000019",
       reviewExtended: "f-000018",
+      reviewRedesign: "f-000020",
       originalPrNumber: "723",
       originalPrUrl: "https://github.com/acme/core/pull/723",
       originalPrHead: "c52bc0f960c64f6eed219aff5671c4c16232eae7",

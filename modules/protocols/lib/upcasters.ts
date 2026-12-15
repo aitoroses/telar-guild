@@ -46,10 +46,16 @@ function stripFields(data: UpcastData, names: readonly string[]): UpcastData {
 }
 
 function withReviewDefaults(data: UpcastData): UpcastData {
-  if (data["interruptedRound"] !== undefined && data["reviewExtended"] !== undefined) return data;
+  if (
+    data["interruptedRound"] !== undefined &&
+    data["reviewExtended"] !== undefined &&
+    data["reviewRedesign"] !== undefined
+  )
+    return data;
   return {
     ...data,
     ...(data["interruptedRound"] === undefined ? { interruptedRound: "none" } : {}),
+    ...(data["reviewRedesign"] === undefined ? { reviewRedesign: "none" } : {}),
     ...(data["reviewExtended"] === undefined ? { reviewExtended: "none" } : {}),
   };
 }

@@ -252,12 +252,12 @@ function buildMeasuresRegressedScenarios(
               title: "Reworked outcome",
               health: [
                 {
-                  fact: "f-000189",
+                  fact: "f-000191",
                   ok: 0,
                   readings: { "lint-warnings": 6, "test-duration": 1000 },
                 },
                 {
-                  fact: "f-000286",
+                  fact: "f-000289",
                   ok: 1,
                   readings: { "lint-warnings": 3, "test-duration": 1000 },
                 },
@@ -269,7 +269,7 @@ function buildMeasuresRegressedScenarios(
               title: "Third outcome",
               health: [
                 {
-                  fact: "f-000280",
+                  fact: "f-000283",
                   ok: 1,
                   readings: { "lint-warnings": 5, "test-duration": 900, coverage: 10 },
                 },
@@ -281,7 +281,7 @@ function buildMeasuresRegressedScenarios(
               title: "First outcome",
               health: [
                 {
-                  fact: "f-000093",
+                  fact: "f-000094",
                   ok: 1,
                   readings: { "lint-warnings": 3, "test-duration": 1000 },
                 },
@@ -514,7 +514,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
               usd: 0.5,
               turns: [
                 {
-                  fact: "f-000255",
+                  fact: "f-000257",
                   seat: "s-000002",
                   role: "builder",
                   profile: null,
@@ -553,7 +553,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
               usd: 0.25,
               turns: [
                 {
-                  fact: "f-000257",
+                  fact: "f-000259",
                   seat: "s-000005",
                   role: "lead",
                   profile: null,

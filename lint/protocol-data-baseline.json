@@ -85,6 +85,7 @@
       "releaseAttempt",
       "resultKind",
       "reviewExtended",
+      "reviewRedesign",
       "specRef",
       "stackFinalHead",
       "stackRequest",

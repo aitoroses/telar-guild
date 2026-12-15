@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.66.1](https://github.com/aitoroses/telar-guild/compare/v0.66.0...v0.66.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **review:** let the chief request missing readings on the submitted head ([#373](https://github.com/aitoroses/telar-guild/issues/373)) ([22bd257](https://github.com/aitoroses/telar-guild/commit/22bd25789e2830097eb8ea1d1691ce6605fccaba))
+
 ## [0.66.0](https://github.com/aitoroses/telar-guild/compare/v0.65.4...v0.66.0) (2026-12-15)
 
 

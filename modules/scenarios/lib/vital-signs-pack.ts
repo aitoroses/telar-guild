@@ -514,7 +514,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
               usd: 0.5,
               turns: [
                 {
-                  fact: "f-000211",
+                  fact: "f-000212",
                   seat: "s-000002",
                   role: "builder",
                   profile: null,
@@ -553,7 +553,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
               usd: 0.25,
               turns: [
                 {
-                  fact: "f-000213",
+                  fact: "f-000214",
                   seat: "s-000005",
                   role: "lead",
                   profile: null,

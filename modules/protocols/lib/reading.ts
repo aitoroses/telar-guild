@@ -11,6 +11,7 @@ import {
   fromAnswer,
   guide,
   literal,
+  parentField,
   set,
   step,
   t,
@@ -327,6 +328,18 @@ const unresolvedExhausted = guildCheck("guild.unresolved-verdicts-exhausted", {
   guide: guide`End the reading only after its reviewer returned ${exhaustedInput.fields.max} unresolved verdicts.`,
 })({ verdicts: readingData.unresolvedVerdicts, max: UNRESOLVED_VERDICTS_MAX });
 const ABANDONED = "abandoned";
+// Only the parent can record the interruption, after a sibling rejected this round.
+const interruptions = [architect, verifier, reviewer].map((reader) =>
+  step(`interrupt-${reader.name}`, {
+    from: `reading-${reader.name}`,
+    to: "interrupted",
+    needs: [
+      parentField({ parentField: "interruptedRound", op: "eq", childField: readingData.round }),
+      parentField({ parentField: "interruptedHead", op: "eq", childField: readingData.head }),
+      parentField({ parentField: "interruptedReader", op: "eq", childField: readingData.reader }),
+    ],
+  }),
+);
 const abandonReading = contract("reading-abandon", {
   reason: engineeringText(
     2000,
@@ -392,15 +405,17 @@ export const readingProtocol: AnyProtocol = {
     ...stdReading.states,
     ...Object.values(verdictToState).map(resolving),
     ABANDONED,
+    "interrupted",
     "consulting-verifier",
     "consulting-reviewer",
   ],
-  final: [...stdReading.final, ABANDONED],
+  final: [...stdReading.final, ABANDONED, "interrupted"],
   children: [...stdReading.children, consultRef],
   steps: [
     throughResolving(stdReading.steps[0]),
     ...stdReading.steps.slice(1).map(throughResolving),
     ...resolutionSteps,
+    ...interruptions,
     ...consultingSteps,
   ],
 };

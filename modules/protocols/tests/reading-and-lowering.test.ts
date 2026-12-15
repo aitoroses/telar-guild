@@ -42,6 +42,9 @@ function buildSpec(cfg: AdmittedGuildConfig): TelarSpecV1 {
   const data = fields({
     project: nonEmpty,
     round: nonEmpty,
+    interruptedRound: engine(t.optional(nonEmpty)),
+    interruptedHead: engine(t.optional(nonEmpty)),
+    interruptedReader: engine(t.optional(nonEmpty)),
     seenBy: engine.byField(t.enum(["check", "judgment", "none"]), {
       field: "project",
       values: proj.seenBy,

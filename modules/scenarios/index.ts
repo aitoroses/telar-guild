@@ -46,6 +46,7 @@ export { buildOutcomeConsultScenarios } from "./lib/outcome-consult-pack.ts";
 export { buildOutcomeReproveProofScenarios } from "./lib/outcome-reprove-proof-pack.ts";
 export { buildOutcomeReproveScenarios } from "./lib/outcome-reprove-pack.ts";
 export { buildOutcomeExhaustedReadingProofScenarios } from "./lib/outcome-exhausted-reading-proof-pack.ts";
+export { interruptedReadings } from "./lib/interrupted-readings.ts";
 export { buildOutcomeMainCheckingProofScenarios } from "./lib/outcome-main-checking-proof-pack.ts";
 export { buildOutcomeReleasePublishedProofScenarios } from "./lib/outcome-release-published-proof-pack.ts";
 export { buildOutcomeMergeRequestedProofScenarios } from "./lib/outcome-merge-requested-proof-pack.ts";

@@ -69,7 +69,7 @@
       "waivedRound",
       "waiverUsed"
     ],
-    "upcasted": ["partReplacements", "releaseAttempt", "resultKind", "specRef"]
+    "upcasted": ["interruptedRound", "partReplacements", "releaseAttempt", "resultKind", "specRef"]
   },
   "reading": {
     "required": [

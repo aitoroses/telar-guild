@@ -45,6 +45,15 @@ function stripFields(data: UpcastData, names: readonly string[]): UpcastData {
   return out;
 }
 
+function withReviewDefaults(data: UpcastData): UpcastData {
+  if (data["interruptedRound"] !== undefined && data["reviewExtended"] !== undefined) return data;
+  return {
+    ...data,
+    ...(data["interruptedRound"] === undefined ? { interruptedRound: "none" } : {}),
+    ...(data["reviewExtended"] === undefined ? { reviewExtended: "none" } : {}),
+  };
+}
+
 const AWAIT_DATA_FIELDS = ["awaits", "awaitReason"] as const;
 const ESCALATION_RETIRED_DATA_FIELDS = ["awaits", "awaitReason", "orderedProject"] as const;
 const OUTCOME_RETIRED_FIELDS = [
@@ -69,12 +78,11 @@ const OUTCOME_STACK_BINDING_FIELDS = [
 export const outcomeUpcaster: Upcaster<"guild/upcaster/outcome/1"> = defineUpcaster({
   id: "guild/upcaster/outcome/1",
   upcast: ({ state, data, facts }) => {
-    const cleaned = stripFields(data, OUTCOME_RETIRED_FIELDS);
+    const cleaned = withReviewDefaults(stripFields(data, OUTCOME_RETIRED_FIELDS));
     const needsResultKind = cleaned["resultKind"] === undefined;
     const needsReleaseAttempt = cleaned["releaseAttempt"] === undefined;
     const needsSpecRef = cleaned["specRef"] === undefined;
     const needsPartReplacements = cleaned["partReplacements"] === undefined;
-    const needsInterruption = cleaned["interruptedRound"] === undefined;
     const needsPrBinding = OUTCOME_STACK_BINDING_FIELDS.some((key) => cleaned[key] === undefined);
     const needsStackRequest = cleaned["stackRequest"] === undefined;
     const needsStackFinalHead = cleaned["stackFinalHead"] === undefined;
@@ -88,7 +96,6 @@ export const outcomeUpcaster: Upcaster<"guild/upcaster/outcome/1"> = defineUpcas
       !needsResultKind &&
       !needsReleaseAttempt &&
       !needsPartReplacements &&
-      !needsInterruption &&
       !needsPrBinding &&
       !needsStackRequest &&
       !needsStackFinalHead &&
@@ -134,7 +141,6 @@ export const outcomeUpcaster: Upcaster<"guild/upcaster/outcome/1"> = defineUpcas
         ...(needsSpecRef ? { specRef: "" } : {}),
         ...(needsReleaseAttempt ? { releaseAttempt: "" } : {}),
         ...(needsPartReplacements ? { partReplacements: [] } : {}),
-        ...(needsInterruption ? { interruptedRound: "none" } : {}),
         ...(binding !== undefined
           ? {
               ...(cleaned["originalPrNumber"] === undefined

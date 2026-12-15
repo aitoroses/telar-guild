@@ -204,8 +204,8 @@ importers:
         specifier: 1.3.4
         version: 1.3.4
       telar:
-        specifier: npm:@aitoroses/telar@6.49.1
-        version: '@aitoroses/telar@6.49.1(rolldown@1.3.4)'
+        specifier: npm:@aitoroses/telar@6.50.0
+        version: '@aitoroses/telar@6.50.0(rolldown@1.3.4)'
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
@@ -218,8 +218,8 @@ importers:
 
 packages:
 
-  '@aitoroses/telar@6.49.1':
-    resolution: {integrity: sha512-uM09sCxvQbX0FxNk7X8jycvOP6Q/IXH3n2JfEqQCuNLwnli86zzuNsWbkhQP2WFUJd6ywo7ep0cn+PsZH6wUIA==}
+  '@aitoroses/telar@6.50.0':
+    resolution: {integrity: sha512-WLiUMHCgxYCEp05W7h1/l7dg5s3olK93BGuq87SOYO+1w8jJ4qkCaJodyBMptTF8TkiT6ggedTXpJHgc7oYiGA==}
     hasBin: true
     peerDependencies:
       rolldown: ^1.3.4
@@ -1768,7 +1768,7 @@ packages:
 
 snapshots:
 
-  '@aitoroses/telar@6.49.1(rolldown@1.3.4)':
+  '@aitoroses/telar@6.50.0(rolldown@1.3.4)':
     optionalDependencies:
       rolldown: 1.3.4
 

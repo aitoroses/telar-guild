@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.66.3](https://github.com/aitoroses/telar-guild/compare/v0.66.2...v0.66.3) (2026-12-15)
+
+
+### Bug Fixes
+
+* **review:** return rejected designs to the architect within the reading limit ([#378](https://github.com/aitoroses/telar-guild/issues/378)) ([118571e](https://github.com/aitoroses/telar-guild/commit/118571e33e0661aa42a5473ed630102fc1f20af7))
+
 ## [0.66.2](https://github.com/aitoroses/telar-guild/compare/v0.66.1...v0.66.2) (2026-12-15)
 
 

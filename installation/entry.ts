@@ -20,15 +20,7 @@ import {
   type SendVerdict as SendVerdictWire,
   type TelarSpecV1,
 } from "telar/spec";
-import {
-  commandObserver,
-  githubChecksObserver,
-  githubPullObserver,
-  httpStatusObserver,
-  instanceCaseObserver,
-  judgmentAccuracy,
-  workViews,
-} from "telar/std";
+import { judgmentAccuracy, workViews } from "telar/std";
 import {
   AccountConfigSchema,
   AreaConfigSchema,
@@ -102,6 +94,7 @@ import {
   buildOutcomeMainCheckingProofScenarios,
   buildOutcomeReleasePublishedProofScenarios,
   buildOutcomeMergeRequestedProofScenarios,
+  buildOutcomeStackedMergeProofScenarios,
   buildStandingStepsProofScenarios,
   buildUserZeroDebtProofScenarios,
   buildLeadOptionalDebtsProofScenarios,
@@ -144,8 +137,6 @@ import {
   guildAcpRuntime,
   guildBbSurface,
   githubCloseOutcomePrs,
-  githubPrProdSizeObserver,
-  githubReleaseContainsObserver,
   guildWorld,
   outcomeWithdrawTargets,
   pendingFindings,
@@ -155,6 +146,7 @@ import {
 } from "../modules/world/index.ts";
 import { restrictBetaToLead } from "../scenarios/config/lead-only-send-hook.ts";
 
+import { GUILD_REGISTERED_OBSERVERS } from "./observers.ts";
 import { MachineSchema, expandMachine, routeProfiles, admitProfileRoutes } from "./profiles.ts";
 
 export interface GuildHostConfigInput extends ImprovementSettings {
@@ -338,6 +330,7 @@ export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
   buildOutcomeMainCheckingProofScenarios,
   buildOutcomeReleasePublishedProofScenarios,
   buildOutcomeMergeRequestedProofScenarios,
+  buildOutcomeStackedMergeProofScenarios,
   buildStandingStepsProofScenarios,
   buildUserZeroDebtProofScenarios,
   buildLeadOptionalDebtsProofScenarios,
@@ -849,15 +842,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
   runners: GUILD_RUNNERS,
   runtimes: [guildAcpRuntime],
   surfaces: [guildBbSurface],
-  observers: [
-    commandObserver,
-    githubChecksObserver,
-    githubPrProdSizeObserver,
-    githubPullObserver,
-    githubReleaseContainsObserver,
-    httpStatusObserver,
-    instanceCaseObserver,
-  ],
+  observers: GUILD_REGISTERED_OBSERVERS,
   actions: [githubCloseOutcomePrs],
   config: normalizeHostConfig,
   spec: teamSpec,

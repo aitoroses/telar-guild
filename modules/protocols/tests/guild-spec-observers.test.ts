@@ -211,7 +211,7 @@ describe("guildInstallation observers and GitHub remote classification", () => {
     expect(judgmentSpec.checks["production.seen"]?.observe).toBeUndefined();
   });
 
-  it("wires github.merged via github-pull/1, guides Merge, gates released on merge-requested, and drops PUT from the GitHub API grant", () => {
+  it("wires github.merged via guild/observe/github-merged/1, guides Merge, gates released on merge-requested, and drops PUT from the GitHub API grant", () => {
     const base = testConfigInput();
     const baseRepo = base.projects[0]?.repos[0];
     if (baseRepo === undefined) throw new Error("missing fixture repo");
@@ -252,7 +252,7 @@ describe("guildInstallation observers and GitHub remote classification", () => {
     });
     const spec = guildInstallation(cfg);
     expect(spec.checks["github.merged"]?.observe).toEqual({
-      observer: "telar.std/observe/github-pull/1",
+      observer: "guild/observe/github-merged/1",
       params: {
         repo: { $check: "repo" },
         head: { $check: "head" },
@@ -291,9 +291,9 @@ describe("guildInstallation observers and GitHub remote classification", () => {
         check: "ci.green",
         args: {
           repo: { $field: "repo" },
-          head: { $field: "head" },
+          head: { $field: "mainTarget" },
           after: { $field: "ciAfter" },
-          at: { $literal: "merge-commit" },
+          at: { $field: "mainAt" },
         },
       });
     }
@@ -406,7 +406,7 @@ describe("guildInstallation observers and GitHub remote classification", () => {
     });
     const spec = guildInstallation(cfg);
     expect(spec.checks["github.merged"]?.observe).toEqual({
-      observer: "telar.std/observe/github-pull/1",
+      observer: "guild/observe/github-merged/1",
       params: {
         repo: { $check: "repo" },
         head: { $check: "head" },
@@ -520,7 +520,7 @@ describe("guildInstallation observers and GitHub remote classification", () => {
         if (Result.isFailure(noCi)) return;
         const spec = guildInstallation(noCi.success);
         expect(spec.checks["github.merged"]?.observe).toEqual({
-          observer: "telar.std/observe/github-pull/1",
+          observer: "guild/observe/github-merged/1",
           params: {
             repo: { $check: "repo" },
             head: { $check: "head" },

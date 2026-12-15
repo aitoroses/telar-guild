@@ -162,6 +162,12 @@ interface GithubEndpointRequirement {
 
 const GITHUB_OBSERVER_ENDPOINTS: Readonly<Record<string, readonly GithubEndpointRequirement[]>> =
   Object.freeze({
+    "guild/observe/github-merged/1": Object.freeze([
+      { method: "GET" as const, suffix: "/commits/" },
+      { method: "GET" as const, suffix: "/pulls/" },
+      { method: "GET" as const, suffix: "/branches/" },
+      { method: "GET" as const, suffix: "/compare/" },
+    ]),
     "guild/observe/github-pr-prod-size/1": Object.freeze([
       { method: "GET" as const, suffix: "/commits/" },
       { method: "GET" as const, suffix: "/pulls/" },

@@ -69,7 +69,26 @@
       "waivedRound",
       "waiverUsed"
     ],
-    "upcasted": ["interruptedRound", "partReplacements", "releaseAttempt", "resultKind", "specRef"]
+    "upcasted": [
+      "extraStackReconcileUsed",
+      "interruptedRound",
+      "mainAt",
+      "mainTarget",
+      "mergeMode",
+      "originalPrDiagnostic",
+      "originalPrFact",
+      "originalPrHead",
+      "originalPrNumber",
+      "originalPrRound",
+      "originalPrUrl",
+      "partReplacements",
+      "releaseAttempt",
+      "resultKind",
+      "specRef",
+      "stackFinalHead",
+      "stackRequest",
+      "stackSquash"
+    ]
   },
   "reading": {
     "required": [

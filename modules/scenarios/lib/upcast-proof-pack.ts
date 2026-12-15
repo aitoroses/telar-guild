@@ -69,11 +69,26 @@ function legacyOutcome(spec: Rec): void {
   const outcome = rec(protocols["outcome"]);
   delete outcome["upcaster"];
   delete outcome["withdraw"];
-  const gone = new Set(["already-met-released", "already-met-merge-requested-released"]);
+  const gone = new Set([
+    "already-met-released",
+    "already-met-merge-requested-released",
+    "reconcile-stack",
+    "grant-extra-stack-reconcile",
+  ]);
   outcome["steps"] = list(outcome["steps"])
     .filter((s) => !gone.has(String(s["name"])))
     .map((s) => {
       if (s["name"] === "to-merge") return { ...s, needs: [] };
+      const needs =
+        s["name"] === "merge-requested-loop-escalation" && Array.isArray(s["needs"])
+          ? s["needs"].map((n: unknown): unknown => {
+              if (isRec(n) && n["kind"] === "any" && Array.isArray(n["of"])) {
+                const first: unknown = n["of"][0];
+                return first;
+              }
+              return n;
+            })
+          : s["needs"];
       const then = list(s["then"] ?? []).filter(
         (t) => !OUTCOME_ONLY_FIELDS.includes(String(t["targetField"])),
       );
@@ -83,7 +98,7 @@ function legacyOutcome(spec: Rec): void {
           ? t
           : { ...t, dataMap: { ...map, resultKind: { $literal: "already-met" } } };
       });
-      return { ...s, then: mapped };
+      return { ...s, ...(needs !== undefined ? { needs } : {}), then: mapped };
     });
   const schemas = rec(spec["schemas"]);
   const fields = rec(rec(schemas["outcome-data"])["fields"]);

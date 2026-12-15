@@ -537,11 +537,13 @@ describe("guildInstallation display, briefs, federation, and repo gates", () => 
     const perEndpointGetPrefixes = [
       "/repos/team/api-service/commits",
       "/repos/team/api-service/pulls",
+      "/repos/team/api-service/branches",
       "/repos/team/api-service/contents",
       "/repos/team/api-service/releases/latest",
       "/repos/team/api-service/compare",
       "/repos/team/shared-lib/commits",
       "/repos/team/shared-lib/pulls",
+      "/repos/team/shared-lib/branches",
       "/repos/team/shared-lib/contents",
       "/repos/team/shared-lib/releases/latest",
       "/repos/team/shared-lib/compare",

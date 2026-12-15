@@ -10,6 +10,7 @@ import type { GithubPullEntry, GithubPullParams } from "telar/std";
 import { GITHUB_TOKEN_SECRET_REF } from "../grants.ts";
 
 export const SLUG_RE: RegExp = /^[^\s/?#]+$/;
+export const SHA40_RE: RegExp = /^[0-9a-f]{40}$/i;
 export const GITHUB_PAGE_SIZE = 100;
 export const GITHUB_HEADERS: Readonly<Record<string, string>> = Object.freeze({
   Accept: "application/vnd.github+json",
@@ -21,6 +22,72 @@ export const isRec = (value: unknown): value is Rec =>
   Predicate.isObject(value) && !Array.isArray(value);
 export const nonEmpty = (value: unknown): string | undefined =>
   typeof value === "string" && value.length > 0 ? value : undefined;
+
+const ISO_TS_RE =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3})\d*)?(Z|[+-]\d{2}:\d{2})$/;
+
+/** QuickJS-pure ISO-8601 timestamp parser (QuickJS sandboxes omit wall-clock `Date`). */
+export function parseIsoMs(iso: string): number | undefined {
+  const m = ISO_TS_RE.exec(iso);
+  if (m === null) return undefined;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const hour = Number(m[4]);
+  const minute = Number(m[5]);
+  const second = Number(m[6]);
+  const ms = m[7] === undefined ? 0 : Number(m[7].padEnd(3, "0"));
+  const tz = m[8] ?? "Z";
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
+    return undefined;
+  }
+  const y = month <= 2 ? year - 1 : year;
+  const era = Math.floor(y / 400);
+  const yoe = y - era * 400;
+  const doy = Math.floor((153 * (month + (month > 2 ? -3 : 9)) + 2) / 5) + day - 1;
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  const days = era * 146097 + doe - 719468;
+  let offsetMin = 0;
+  if (tz !== "Z") {
+    const sign = tz[0] === "-" ? -1 : 1;
+    offsetMin = sign * (Number(tz.slice(1, 3)) * 60 + Number(tz.slice(4, 6)));
+  }
+  return (((days * 24 + hour) * 60 + minute - offsetMin) * 60 + second) * 1000 + ms;
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+/** QuickJS-pure canonical `YYYY-MM-DDTHH:MM:SS.sssZ` formatter for `evidence.at`. */
+function formatIsoUtcMs(ms: number): string {
+  const totalSec = Math.floor(ms / 1000);
+  const frac = ((ms % 1000) + 1000) % 1000;
+  const days = Math.floor(totalSec / 86400);
+  const rem = totalSec - days * 86400;
+  const hour = Math.floor(rem / 3600);
+  const minute = Math.floor((rem % 3600) / 60);
+  const second = rem % 60;
+  const z = days + 719468;
+  const era = Math.floor((z >= 0 ? z : z - 146096) / 146097);
+  const doe = z - era * 146097;
+  const yoe = Math.floor(
+    (doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365,
+  );
+  const y = yoe + era * 400;
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const day = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  const month = mp + (mp < 10 ? 3 : -9);
+  const year = month <= 2 ? y + 1 : y;
+  return `${String(year).padStart(4, "0")}-${pad2(month)}-${pad2(day)}T${pad2(hour)}:${pad2(minute)}:${pad2(second)}.${String(frac).padStart(3, "0")}Z`;
+}
+
+export function normalizeEvidenceAt(iso: string | undefined): string | undefined {
+  if (iso === undefined) return undefined;
+  const ms = parseIsoMs(iso);
+  return ms === undefined ? undefined : formatIsoUtcMs(ms);
+}
 
 export const GithubSlugSchema: Schema.Decoder<string> = Schema.String.check(
   Schema.isPattern(SLUG_RE),

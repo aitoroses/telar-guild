@@ -48,6 +48,22 @@ const openedWithParent = (parent: string): UpcastFact => ({
   payload: { case_id: "c-000502", protocol: "reading", parent },
 });
 
+const emptyStackDefaults = (head: string, diagnostic = "") => ({
+  originalPrNumber: "none",
+  originalPrUrl: "none",
+  originalPrHead: "none",
+  originalPrFact: "none",
+  originalPrRound: "none",
+  originalPrDiagnostic: diagnostic,
+  stackRequest: "",
+  stackFinalHead: "",
+  stackSquash: "",
+  extraStackReconcileUsed: "none",
+  mainTarget: head,
+  mainAt: "merge-commit",
+  mergeMode: "ordinary",
+});
+
 describe("guild/upcaster/outcome/1", () => {
   const data = { project: "telar-guild", head: "abc", round: "f-018000" };
 
@@ -69,6 +85,7 @@ describe("guild/upcaster/outcome/1", () => {
       releaseAttempt: "",
       partReplacements: [],
       interruptedRound: "none",
+      ...emptyStackDefaults("abc"),
     });
   });
 
@@ -81,7 +98,7 @@ describe("guild/upcaster/outcome/1", () => {
     expect(outcomeUpcaster.upcast(input("outcome", data, [])).data["resultKind"]).toBe("built");
   });
 
-  it("leaves resultKind and attempt values alone when present while backfilling missing attempt fields and stripping retired await fields", () => {
+  it("leaves resultKind and attempt values alone when present while backfilling missing fields and preserving verified stacked selections", () => {
     const current = { ...data, awaits: ["c-1"], awaitFrom: "shaped", resultKind: "built" };
     const facts = [answer("f-1", "b-1", "builder", { _tag: "AlreadyMet" })];
     expect(outcomeUpcaster.upcast(input("outcome", current, facts)).data).toEqual({
@@ -91,24 +108,145 @@ describe("guild/upcaster/outcome/1", () => {
       releaseAttempt: "",
       partReplacements: [],
       interruptedRound: "none",
+      ...emptyStackDefaults(
+        "abc",
+        "missing recorded repo, head, or round on merge-requested Built outcome",
+      ),
     });
-    const withAttempts = {
+    const withAll = {
       ...data,
       resultKind: "built",
       specRef: "example/project#1",
       releaseAttempt: "f-000020",
       partReplacements: [{ part: "c-000010", by: "c-000020" }],
       interruptedRound: "f-000019",
+      originalPrNumber: "723",
+      originalPrUrl: "https://github.com/acme/core/pull/723",
+      originalPrHead: "c52bc0f960c64f6eed219aff5671c4c16232eae7",
+      originalPrFact: "f-000015",
+      originalPrRound: "f-018000",
+      originalPrDiagnostic: "",
+      stackRequest: "f-000030",
+      stackFinalHead: "857dfb7875d9952cb395ec0e697308f47c06151f",
+      stackSquash: "91effc850a8d99cf81308c93a4c5c997d2fe1504",
+      extraStackReconcileUsed: "none",
+      mainTarget: "91effc850a8d99cf81308c93a4c5c997d2fe1504",
+      mainAt: "head",
+      mergeMode: "stacked",
     };
     expect(
       outcomeUpcaster.upcast(
         input(
           "outcome",
-          { ...withAttempts, sizeAttempt: "f-000010", approvedDesignSize: 1000, sizeFindings: [] },
+          { ...withAll, sizeAttempt: "f-000010", approvedDesignSize: 1000, sizeFindings: [] },
           facts,
         ),
       ).data,
-    ).toEqual(withAttempts);
+    ).toEqual(withAll);
+  });
+
+  it("recovers fact-derived original PR binding from result.diff or legacy result.prod-size before Merge and rejects missing, post-Merge, or contradictory evidence", () => {
+    const H = "c52bc0f960c64f6eed219aff5671c4c16232eae7";
+    const PR_URL = "https://github.com/acme/core/pull/723";
+    const baseData = {
+      project: "core-proj",
+      repo: "core",
+      head: H,
+      round: "f-000100",
+      resultKind: "built",
+      specRef: "",
+      releaseAttempt: "",
+      partReplacements: [],
+    };
+    const checkFact = (
+      id: string,
+      check: "result.diff" | "result.prod-size",
+      prNum: string,
+      url: string,
+      commitSha: string,
+      ok = true,
+    ): UpcastFact => ({
+      id,
+      batch: `b-${id}`,
+      kind: "check-observed",
+      payload: {
+        check,
+        args: { repo: "core", head: H },
+        ok,
+        evidence: {
+          refs: [
+            { kind: "pull-request", id: prNum, url },
+            { kind: "commit", id: commitSha },
+          ],
+        },
+      },
+    });
+    const builtFact = answer("f-000100", "b-100", "builder", {
+      _tag: "Built",
+      repo: "core",
+      head: H,
+    });
+    const mergeFact = answer("f-000120", "b-120", "lead", { _tag: "Merge", decisions: [] });
+
+    // Valid result.diff before Merge
+    const fromDiff = outcomeUpcaster.upcast(
+      input("outcome", baseData, [
+        builtFact,
+        checkFact("f-000105", "result.diff", "723", PR_URL, H),
+        mergeFact,
+      ]),
+    ).data;
+    expect(fromDiff).toMatchObject({
+      originalPrNumber: "723",
+      originalPrUrl: PR_URL,
+      originalPrHead: H,
+      originalPrFact: "f-000105",
+      originalPrRound: "f-000100",
+      originalPrDiagnostic: "",
+      mainTarget: H,
+      mainAt: "merge-commit",
+      mergeMode: "ordinary",
+    });
+
+    // Legacy result.prod-size before Merge
+    const fromLegacy = outcomeUpcaster.upcast(
+      input("outcome", baseData, [
+        builtFact,
+        checkFact("f-000106", "result.prod-size", "723", PR_URL, H),
+        mergeFact,
+      ]),
+    ).data;
+    expect(fromLegacy["originalPrFact"]).toBe("f-000106");
+    expect(fromLegacy["originalPrNumber"]).toBe("723");
+
+    // Evidence after Merge is ignored -> unavailable with diagnostic
+    const postMergeOnly = outcomeUpcaster.upcast(
+      input("outcome", baseData, [
+        builtFact,
+        mergeFact,
+        checkFact("f-000125", "result.diff", "723", PR_URL, H),
+      ]),
+    ).data;
+    expect(postMergeOnly["originalPrNumber"]).toBe("none");
+    expect(String(postMergeOnly["originalPrDiagnostic"])).toContain("no successful result.diff");
+
+    // Contradictory PR numbers in the same round -> unavailable with diagnostic
+    const contradictory = outcomeUpcaster.upcast(
+      input("outcome", baseData, [
+        builtFact,
+        checkFact("f-000105", "result.diff", "723", PR_URL, H),
+        checkFact(
+          "f-000107",
+          "result.prod-size",
+          "724",
+          "https://github.com/acme/core/pull/724",
+          H,
+        ),
+        mergeFact,
+      ]),
+    ).data;
+    expect(contradictory["originalPrNumber"]).toBe("none");
+    expect(String(contradictory["originalPrDiagnostic"])).toContain("contradictory");
   });
 });
 

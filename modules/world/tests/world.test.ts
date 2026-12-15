@@ -60,7 +60,7 @@ describe("guildWorld", () => {
     const world = guildWorld(admitted.success);
     expect(world.observers).toEqual(guildObservers(admitted.success));
     expect(world.observers.ciObserve?.observer).toBe("telar.std/observe/github-checks/1");
-    expect(world.observers.mergedObserve?.observer).toBe("telar.std/observe/github-pull/1");
+    expect(world.observers.mergedObserve?.observer).toBe("guild/observe/github-merged/1");
     expect(world.observers.releaseObserve?.observer).toBe(
       "guild/observe/github-release-contains/1",
     );

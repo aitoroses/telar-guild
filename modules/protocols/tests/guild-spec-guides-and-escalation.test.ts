@@ -539,6 +539,7 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
       "grant-extra-design-reopen",
       "grant-extra-ci-retry",
       "end-escalation",
+      "grant-extra-stack-reconcile",
     ]);
     for (const s of resSteps) {
       const ansNeed = s.needs.find((n) => n.kind === "answer");
@@ -610,6 +611,7 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
         "GrantExtraReopen",
         "GrantExtraDesignReopen",
         "GrantExtraCiRetry",
+        "GrantExtraStackReconcile",
         "EndEscalation",
       ]);
       const ciRetryVariant = resSchema.variants["GrantExtraCiRetry"];
@@ -669,6 +671,7 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
       ["already-met-merge-requested-released", "merge-requested"],
       ["main-green-no-code", "main-checking"],
       ["released", "release-waiting"],
+      ["released-stacked", "release-waiting"],
     ]);
     // Only an AlreadyMet outcome leaves merge-requested without github.merged.
     expect(

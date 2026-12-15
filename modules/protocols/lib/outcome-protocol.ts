@@ -19,6 +19,11 @@ import { consultRef, consultSteps } from "./consult.ts";
 import type { GatePromotion } from "./checks.ts";
 import { ESCALATION_PROTOCOL_NAME } from "./conversation.ts";
 import { DECISIONS_SECTION, recordDecisions } from "./decisions.ts";
+import {
+  clearAllStackStateEffects,
+  releaseGateSteps,
+  stackReconcileSteps,
+} from "./outcome-stack-steps.ts";
 import { openJudgment, outcomeCompare, outcomeJudgments } from "./sizing.ts";
 import type { Turn } from "./turns.ts";
 import { outcomeUpcaster } from "./upcasters.ts";
@@ -44,7 +49,7 @@ const escalationAnswered = (variant: VariantsOf<typeof escalationResolutionAnswe
 // oxfmt-ignore
 const OUTCOME_STATES = [
   "ordered", "closed", "designing", "shaped", "going", "reopening", "proving", "building", "consulting", "submitted", "reading", "accepted", "merging", "ci-failed", "merge-requested",
-  "main-checking", "main-failed", "release-waiting", "release-blocked", "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
+  "stack-verifying", "stack-ci-failed", "stack-cancelling", "main-checking", "main-failed", "release-waiting", "release-blocked", "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
   "escalated", "reopen-granted", "ci-retry-granted", "escalation-closed", "parts-open", "waiting-parts", "abandoned",
 ] as const;
 const OUTCOME_FINAL = ["closed", "abandoned", "escalation-closed"] as const;
@@ -59,11 +64,11 @@ type OutcomeState = Exclude<(typeof OUTCOME_STATES)[number], (typeof OUTCOME_FIN
 export const OUTCOME_TURNS: Readonly<Record<OutcomeState | "suspended", Turn>> = {
   ordered: "system", going: "system",
   suspended: "system", reopening: "system", consulting: "system",
-  "submitted": "system", accepted: "system", "main-checking": "system", "release-waiting": "system", "seen-checking": "system",
+  "submitted": "system", accepted: "system", "stack-verifying": "system", "stack-cancelling": "system", "main-checking": "system", "release-waiting": "system", "seen-checking": "system",
   "seen-judging": "system", seen: "system", "reopen-granted": "system", "ci-retry-granted": "system",
   designing: ["architect"], proving: ["verifier"], building: ["builder"], escalated: ["chief-of-staff"],
   shaped: ["lead"], reading: ["lead"], merging: ["lead"], "ci-failed": ["lead"], "merge-requested": ["lead"],
-  "main-failed": ["lead"], "release-blocked": ["lead"], released: ["lead"], "seen-waiting": ["lead"], closing: ["lead"],
+  "stack-ci-failed": ["lead"], "main-failed": ["lead"], "release-blocked": ["lead"], released: ["lead"], "seen-waiting": ["lead"], closing: ["lead"],
   "parts-open": ["lead"], "waiting-parts": ["lead"],
 };
 
@@ -152,7 +157,8 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     head, repo, docsPaths, changeKind, estimatedLines, prodChangedLines, totalChangedLines, outcomeTier,
     readingScope, grantedRecheck, ciAfter, releaseAttempt, escalatedFrom, waivedRound, waiverUsed, extraReopenUsed,
     extraDesignReopenUsed, extraCiRetryUsed, seenBy, readers, regressionClass, invariants, outOfScope,
-    priorFindings, proofScenarios, proofChecks, proofFindings } = data;
+    priorFindings, proofScenarios, proofChecks, proofFindings,
+    mainTarget, mainAt, mergeMode } = data;
   const escalation = protocolRef(ESCALATION_PROTOCOL_NAME);
   const noOpenEscalation = childrenEnded({ protocol: escalation, allowEmpty: true });
   const review = roundReview(data, noOpenEscalation, options.defaultMaxExchanges);
@@ -161,7 +167,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
 
   const thisSeen = { where: { childField: "subject", parentField: seenAttempt }, allowEmpty: false };
   const readingApproved = anyOf(readingReady, compareString({ left: waivedRound, op: "eq", right: round }));
-  const escalatedFromIs = (origin: "shaped" | "building" | "result-sizing" | "size-refused" | "reading" | "ci-failed" | "merging" | "merge-requested" | "main-failed" | "release-waiting" | "release-blocked") =>
+  const escalatedFromIs = (origin: "shaped" | "building" | "result-sizing" | "size-refused" | "reading" | "ci-failed" | "merging" | "merge-requested" | "stack-ci-failed" | "main-failed" | "release-waiting" | "release-blocked") =>
     compareString({ left: escalatedFrom, op: "eq", right: origin });
   // Origins whose GrantExtraReopen grants a fix round on a result already read.
   const fixRoundOrigin = anyOf(escalatedFromIs("reading"), escalatedFromIs("ci-failed"),
@@ -196,7 +202,6 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const reopen = projectBound(options.projection.defaultMaxReopenRounds, options.projection.maxReopenRounds);
   const readingReopens = bound("reopens", reopen);
   const mergeReopens = bound("merge-reopens", reopen);
-  const releaseRetries = bound("release-retries", { max: 3, onLimit: lead });
   const escalations = bound("escalations", projectBound(options.defaultMaxExchanges, options.projectMaxExchanges));
   const splitParts = bound("max-split-parts", { max: 10, onLimit: lead });
   const escalateFrom = <const S extends string>(from: S, opts: { readonly guide?: Guide; readonly optional?: true } = {}) =>
@@ -228,26 +233,31 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       } }), decided],
     });
 
-  // CI on the reviewed head gates the merge; CI on its merge commit gates release.
-  const ciNeeds = (at: "head" | "merge-commit") => ({
-    green: repoCheckNeed(repo, ciGreen({ repo, head, after: ciAfter, at }), ciNotApplicableRepos),
+  // CI on the reviewed head gates the merge; CI on mainTarget at mainAt gates release.
+  const headCi = {
+    green: repoCheckNeed(repo, ciGreen({ repo, head, after: ciAfter, at: literal("head") }), ciNotApplicableRepos),
     failed: [
-      checkFailed(ciGreen({ repo, head, after: ciAfter, at })),
+      checkFailed(ciGreen({ repo, head, after: ciAfter, at: literal("head") })),
       ...ciNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo })),
     ],
-  });
-  const headCi = ciNeeds("head");
-  const mainCi = ciNeeds("merge-commit");
+  };
+  const mainCi = {
+    green: repoCheckNeed(repo, ciGreen({ repo, head: mainTarget, after: ciAfter, at: mainAt }), ciNotApplicableRepos),
+    failed: [
+      checkFailed(ciGreen({ repo, head: mainTarget, after: ciAfter, at: mainAt })),
+      ...ciNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo })),
+    ],
+  };
+  const ordinaryMerge = compareString({ left: mergeMode, op: "eq", right: "ordinary" });
+  const stackedMerge = compareString({ left: mergeMode, op: "eq", right: "stacked" });
   const mergedNeed = repoCheckNeed(repo, githubMerged({ repo, head }), mergeNotApplicableRepos);
-  const releasedNeed = repoCheckNeed(repo, releasePublished({ repo, head, attempt: releaseAttempt }), releaseNotApplicableRepos);
+  const clearAllStackState = clearAllStackStateEffects(data);
   // A result with no production lines, as GitHub's real diff confirms, ships nothing to wait a release for.
   const noCodeSize = resultProdSize({ repo, head, maxLines: literal(0), attempt: literal("") });
   const noCode = compareNumber({ left: prodChangedLines, op: "eq", right: literal(0) });
   const githubRepo = mergeNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo }));
-  const releaseFailedNeeds = [
-    checkFailed(releasePublished({ repo, head, attempt: releaseAttempt })),
-    ...releaseNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo })),
-  ];
+  const ciEnabledRepo = ciNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo }));
+  const releaseEnabledRepo = releaseNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo }));
   const closeHealthNeed = repoCheckNeed(repo, noRegression({ repo, head }), healthNotApplicableRepos);
   const [firstHealthNa, secondHealthNa, ...restHealthNa] = healthNotApplicableRepos.map((naRepo) =>
     compareString({ left: repo, op: "eq", right: naRepo }),
@@ -379,13 +389,15 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
 
       step("result", { from: "building", to: "submitted",
         needs: [answer(builder, resultAnswer, ["Built"])],
-        then: [set(repo, fromAnswer("repo")), set(head, fromAnswer("head")),
+        then: [set(repo, fromAnswer("repo")), set(head, fromAnswer("head")), set(mainTarget, fromAnswer("head")),
+          ...clearAllStackState,
           set(prodChangedLines, fromAnswer("prodChangedLines")), set(totalChangedLines, fromAnswer("totalChangedLines")),
           set(data.realStartCheck, fromAnswer("realStartCheck")), set(data.resultKind, literal("built")), set(ciAfter, literal("")),
           set(releaseAttempt, literal("")), set(round, cause.fact), decided] }),
       step("already-met", { from: "building", to: "submitted",
         needs: [answer(builder, resultAnswer, ["AlreadyMet"])],
-        then: [set(repo, fromAnswer("repo")), set(head, fromAnswer("head")),
+        then: [set(repo, fromAnswer("repo")), set(head, fromAnswer("head")), set(mainTarget, fromAnswer("head")),
+          ...clearAllStackState,
           set(prodChangedLines, 0), set(totalChangedLines, 0), set(data.realStartCheck, literal(NO_REAL_START_CHECK)),
           set(data.metBy, fromAnswer("metBy")), set(data.resultKind, literal("already-met")), set(ciAfter, literal("")),
           set(releaseAttempt, literal("")), set(round, cause.fact)] }),
@@ -446,12 +458,13 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         guide: guide`Only when escalatedFrom is "shaped", "building", "result-sizing", or "size-refused" and extraDesignReopenUsed is "none" (one-shot). Grant one final architect redesign round with explicit blocking findings.` }),
       // One answer has one step per state, so the granted rerun goes back to where CI failed.
       step("grant-extra-ci-retry", { from: "escalated", to: "ci-retry-granted",
-        needs: [escalationAnswered("GrantExtraCiRetry"), anyOf(escalatedFromIs("ci-failed"), escalatedFromIs("main-failed")), unusedGuard(extraCiRetryUsed), noOpenEscalation],
+        needs: [escalationAnswered("GrantExtraCiRetry"), anyOf(escalatedFromIs("ci-failed"), escalatedFromIs("main-failed"), escalatedFromIs("stack-ci-failed")), unusedGuard(extraCiRetryUsed), noOpenEscalation],
         then: [set(ciAfter, fromAnswer("after")), set(extraCiRetryUsed, cause.fact)],
         bound: bound("extra-ci-retries", { max: 2, onLimit: chiefOfStaff }),
-        guide: guide`Only when escalatedFrom is "ci-failed" or "main-failed" and extraCiRetryUsed is "none" (one-shot). Grant one final CI rerun on the same head or its merge commit, passing a UTC ISO-8601 timestamp captured right before triggering the rerun in after.` }),
+        guide: guide`Only when escalatedFrom is "ci-failed", "main-failed", or "stack-ci-failed" and extraCiRetryUsed is "none" (one-shot). Grant one final CI rerun on the same head, merge commit, or stacked reconciliation heads, passing a UTC ISO-8601 timestamp captured right before triggering the rerun in after.` }),
       step("extra-ci-retry-head", { from: "ci-retry-granted", to: "merging", needs: [escalatedFromIs("ci-failed")] }),
       step("extra-ci-retry-main", { from: "ci-retry-granted", to: "main-checking", needs: [escalatedFromIs("main-failed")] }),
+      step("extra-ci-retry-stack", { from: "ci-retry-granted", to: "stack-verifying", needs: [escalatedFromIs("stack-ci-failed")] }),
       step("end-escalation", { from: "escalated", to: "escalation-closed",
         needs: [escalationAnswered("EndEscalation"), noOpenEscalation],
         then: [set(data.abandonedReason, fromAnswer("reason"))],
@@ -486,6 +499,10 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         guide: guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
       escalateFrom("ci-failed", { guide: guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
       step("merged", { from: "merge-requested", to: "main-checking", needs: [mergedNeed] }),
+      ...stackReconcileSteps({
+        data, ciGreen, githubMerged, readingApproved, noOpenEscalation,
+        githubRepo, ciEnabledRepo, releaseEnabledRepo, decided, escalateReopens, escalateFrom,
+      }),
       // An AlreadyMet outcome that recorded Merge before already-met-released existed has no pull request to merge.
       step("already-met-merge-requested-released", { from: "merge-requested", to: "released",
         needs: [compareString({ left: data.resultKind, op: "eq", right: "already-met" })] }),
@@ -495,38 +512,21 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         bound: mergeReopens,
         guide: guide`When GitHub refused the merge (for example a conflict with the default branch) and the pull request is not merged, answer Reopen with the refusal as a finding and recheck "reviewer", so the builder rebases and pushes a new head.` }),
       step("merge-requested-loop-escalation", { from: "merge-requested", to: "escalated",
-        needs: [leadAnswers("LoopEscalation"), boundReached("reopen-merge-requested"), checkFailed(githubMerged({ repo, head })), noOpenEscalation],
+        needs: [leadAnswers("LoopEscalation"), anyOf(boundReached("reopen-merge-requested"), boundReached("reconcile-stack")), anyOf(checkFailed(githubMerged({ repo, head })), boundReached("reconcile-stack")), noOpenEscalation],
         then: [set(escalatedFrom, literal("merge-requested")), escalateReopens],
-        guide: guide`When the merge reopen bound (shared by merging, ci-failed, merge-requested and main-failed) is reached while merge-requested, GitHub reports the pull request not merged, and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly with GrantExtraReopen or EndEscalation.` }),
+        guide: guide`When the merge reopen bound is reached with GitHub reporting the PR not merged, or the stack-reconciles bound is reached, always use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly with GrantExtraReopen, GrantExtraStackReconcile, or EndEscalation.` }),
       escalateFrom("merge-requested"),
-      step("main-green", { from: "main-checking", to: "release-waiting", needs: [mainCi.green, compareNumber({ left: prodChangedLines, op: "gt", right: literal(0) })] }),
-      step("main-green-no-code", { from: "main-checking", to: "released", needs: [mainCi.green, noCode, ...githubRepo, noCodeSize] }),
+      step("main-green", { from: "main-checking", to: "release-waiting", needs: [mainCi.green, anyOf(compareNumber({ left: prodChangedLines, op: "gt", right: literal(0) }), stackedMerge)] }),
+      step("main-green-no-code", { from: "main-checking", to: "released", needs: [mainCi.green, ordinaryMerge, noCode, ...githubRepo, noCodeSize] }),
       ...(nonGithubRepoNeed === undefined ? []
-        : [step("main-green-no-code-na", { from: "main-checking", to: "released", needs: [mainCi.green, noCode, nonGithubRepoNeed] })]),
-      step("main-green-code-observed", { from: "main-checking", to: "release-waiting", needs: [mainCi.green, noCode, ...githubRepo, checkFailed(noCodeSize)] }),
+        : [step("main-green-no-code-na", { from: "main-checking", to: "released", needs: [mainCi.green, ordinaryMerge, noCode, nonGithubRepoNeed] })]),
+      step("main-green-code-observed", { from: "main-checking", to: "release-waiting", needs: [mainCi.green, ordinaryMerge, noCode, ...githubRepo, checkFailed(noCodeSize)] }),
       step("main-failed", { from: "main-checking", to: "main-failed", needs: mainCi.failed }),
       escalateFrom("main-checking", { optional: true }),
-      step("released", { from: "release-waiting", to: "released", needs: [releasedNeed] }),
-      step("release-check-failed", { from: "release-waiting", to: "release-blocked", needs: releaseFailedNeeds }),
-      step("stop-release-waiting", { from: "release-waiting", to: "escalated", optional: true,
-        needs: [leadAnswers("Stop"), noOpenEscalation],
-        then: [set(escalatedFrom, literal("release-waiting")), escalateReopens],
-        guide: guide`While release-waiting waits on an outside service that cannot complete, answer Stop with a question for the chief of staff to escalate the outcome.` }),
-      escalateFrom("release-waiting", { optional: true }),
-      step("retry-release", { from: "release-blocked", to: "release-waiting",
-        needs: [leadAnswers("RetryRelease"), noOpenEscalation],
-        then: [set(releaseAttempt, cause.fact), decided],
-        bound: releaseRetries,
-        guide: guide`When release.published failed because GitHub auth or a rate limit blocked the observer (check telar case links for observer-error), restore access or wait for the rate limit to reset and answer RetryRelease to observe the release gate again without bypassing it.` }),
-      step("release-blocked-loop-escalation", { from: "release-blocked", to: "escalated",
-        needs: [leadAnswers("LoopEscalation"), boundReached("retry-release"), noOpenEscalation],
-        then: [set(escalatedFrom, literal("release-blocked")), escalateReopens],
-        guide: guide`When the release-retries bound is reached and GitHub still refuses release.published, use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly with EndEscalation.` }),
-      step("stop-release-blocked", { from: "release-blocked", to: "escalated",
-        needs: [leadAnswers("Stop"), noOpenEscalation],
-        then: [set(escalatedFrom, literal("release-blocked")), escalateReopens],
-        guide: guide`Stop an outcome whose release gate GitHub keeps refusing and escalate to the chief of staff.` }),
-      escalateFrom("release-blocked", { guide: guide`When the release-retries bound is reached and no further retry is possible, use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly.` }),
+      ...releaseGateSteps({
+        data, releasePublished, releaseNotApplicableRepos, repoCheckNeed,
+        ordinaryMerge, stackedMerge, releaseEnabledRepo, noOpenEscalation, decided, escalateReopens, escalateFrom,
+      }),
       step("retry-main-ci", { from: "main-failed", to: "main-checking",
         needs: [leadAnswers("RetryCi"), noOpenEscalation],
         then: [set(ciAfter, fromAnswer("after"))],

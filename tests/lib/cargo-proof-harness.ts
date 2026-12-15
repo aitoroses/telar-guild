@@ -318,7 +318,7 @@ export function initRustFixtureOrigin(dir: string): RustFixtureRevs {
 }
 
 /** Resolves the real toolchain directory containing `cargo` and `rustc` (bypassing shims that depend on $HOME). */
-export function cargoBinDir(): string {
+function cargoBinDir(): string {
   try {
     const direct = execFileSync("rustup", ["which", "cargo"], { encoding: "utf8" }).trim();
     if (direct.length > 0 && existsSync(direct)) return path.dirname(direct);
@@ -330,10 +330,21 @@ export function cargoBinDir(): string {
 }
 
 /**
- * Compiles and deletes a tiny probe inside assigned measured storage so the OS page cache
- * already holds `rustc`, `libstd`, and the system linker before timed test cases begin.
+ * Load the compiler and standard library separately from code generation and linking.
+ * On a cold runner the combined work can exceed the setup hook budget. Both stages
+ * use the same toolchain as the actual fixture and clean up even on failure.
  */
-export function warmRustToolchain(measuredScratch: string, cargoDir: string): void {
+export function loadRustToolchain(measuredScratch: string): string {
+  const cargoDir = cargoBinDir();
+  compileProbe(measuredScratch, cargoDir, "metadata");
+  return cargoDir;
+}
+
+export function linkRustProbe(measuredScratch: string, cargoDir: string): void {
+  compileProbe(measuredScratch, cargoDir, "link");
+}
+
+function compileProbe(measuredScratch: string, cargoDir: string, emit: "metadata" | "link"): void {
   const dir = path.join(measuredScratch, ".rust-warmup");
   mkdirSync(dir, { recursive: true });
   try {
@@ -342,7 +353,7 @@ export function warmRustToolchain(measuredScratch: string, cargoDir: string): vo
     writeFileSync(src, "fn main() {}\n", "utf8");
     execFileSync(
       path.join(cargoDir, "rustc"),
-      ["-C", "debuginfo=0", "-C", "codegen-units=1", src, "-o", out],
+      [`--emit=${emit}`, "-C", "debuginfo=0", "-C", "codegen-units=1", src, "-o", out],
       {
         cwd: dir,
         env: { PATH: `${cargoDir}:/usr/bin:/bin`, TMPDIR: dir },

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.65.3](https://github.com/aitoroses/telar-guild/compare/v0.65.2...v0.65.3) (2026-12-15)
+
+
+### Bug Fixes
+
+* **review:** return rejected rounds after a reader stops without a verdict ([#367](https://github.com/aitoroses/telar-guild/issues/367)) ([c0cd105](https://github.com/aitoroses/telar-guild/commit/c0cd105bb2ab023d38241fd1f00f54b9a64308f0))
+
 ## [0.65.2](https://github.com/aitoroses/telar-guild/compare/v0.65.1...v0.65.2) (2026-12-14)
 
 

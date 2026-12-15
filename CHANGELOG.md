@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.66.0](https://github.com/aitoroses/telar-guild/compare/v0.65.4...v0.66.0) (2026-12-15)
+
+
+### Features
+
+* **outcome:** reconcile verified no-content stacked PR merge ([#363](https://github.com/aitoroses/telar-guild/issues/363)) ([6c5b840](https://github.com/aitoroses/telar-guild/commit/6c5b84096029584654b93be24bdc467f0c6fee03))
+
 ## [0.65.4](https://github.com/aitoroses/telar-guild/compare/v0.65.3...v0.65.4) (2026-12-15)
 
 

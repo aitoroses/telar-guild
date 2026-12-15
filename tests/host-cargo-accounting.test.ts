@@ -13,11 +13,11 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { CACHEDIR_TAG_SIGNATURE, cargoCacheDirTag } from "../modules/world/index.ts";
 import {
-  cargoBinDir,
+  linkRustProbe,
+  loadRustToolchain,
   initRustFixtureOrigin,
   resolveMeasuredFixtureBase,
   sumTreeBytes,
-  warmRustToolchain,
   writeEnvAcp,
 } from "./lib/cargo-proof-harness.ts";
 import {
@@ -36,7 +36,11 @@ import { parseStatusView } from "./lib/trail-seats.ts";
 
 const { assignedBase, fixtureDir } = resolveMeasuredFixtureBase(process.env);
 const fixtureScratch = mkdtempSync(path.join(fixtureDir, "cargo-accounting-"));
-beforeAll(() => warmRustToolchain(fixtureScratch, cargoBinDir()));
+let cargoDir: string;
+beforeAll(() => {
+  cargoDir = loadRustToolchain(fixtureScratch);
+});
+beforeAll(() => linkRustProbe(fixtureScratch, cargoDir));
 afterAll(() => rmSync(fixtureScratch, { recursive: true, force: true }));
 
 const StatusDiskSchema = Schema.fromJsonString(
@@ -98,7 +102,6 @@ describe("cargo accounting hand-off and inactive reclamation", () => {
     const binPath = inject("telarBin");
     const world = copyCheckedWorld("accounting-measured", inject("checkedRoot"));
     const rustRepo = initRustFixtureOrigin(path.join(world.root, "rust-origin"));
-    const cargoDir = cargoBinDir();
     const env = {
       PATH: `${world.binDir}:${cargoDir}:/usr/bin:/bin`,
       TMPDIR: fixtureScratch,

@@ -17,10 +17,10 @@ import {
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import {
-  cargoBinDir,
+  linkRustProbe,
+  loadRustToolchain,
   initRustFixtureOrigin,
   resolveMeasuredFixtureBase,
-  warmRustToolchain,
   writeEnvAcp,
 } from "./lib/cargo-proof-harness.ts";
 import {
@@ -38,7 +38,11 @@ import { parseStatusView } from "./lib/trail-seats.ts";
 
 const { assignedBase, fixtureDir } = resolveMeasuredFixtureBase(process.env);
 const fixtureScratch = mkdtempSync(path.join(fixtureDir, "cargo-concurrent-"));
-beforeAll(() => warmRustToolchain(fixtureScratch, cargoBinDir()));
+let cargoDir: string;
+beforeAll(() => {
+  cargoDir = loadRustToolchain(fixtureScratch);
+});
+beforeAll(() => linkRustProbe(fixtureScratch, cargoDir));
 afterAll(() => rmSync(fixtureScratch, { recursive: true, force: true }));
 
 const DESIGN = {
@@ -251,7 +255,6 @@ describe("cargo seats concurrent", () => {
     mkdirSync(reportDir, { recursive: true });
 
     const rustRepo = initRustFixtureOrigin(path.join(root, "rust-origin"));
-    const cargoDir = cargoBinDir();
     const env = {
       PATH: `${binDir}:${cargoDir}:/usr/bin:/bin`,
       TMPDIR: fixtureScratch,

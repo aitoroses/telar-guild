@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { gardenContext, retroWindow } from "../index.ts";
+import { deliveryReviews, gardenContext, retroWindow } from "../index.ts";
 
 type Fields = Readonly<Record<string, unknown>>;
 
@@ -39,7 +39,10 @@ function trail() {
   };
   const retro = (outcome = "all") => db.prepare(retroWindow.sql).all({ project: "alpha", outcome });
   const garden = () => db.prepare(gardenContext.sql).all({ project: "alpha", repo: "service" });
-  return { fact, open, close, retro, garden };
+  const delivery = (id: string) => db.prepare(deliveryReviews.sql).all({ case: id });
+  const verdict = (id: string, state: string) =>
+    db.prepare("UPDATE cases SET state=? WHERE id=?").run(state, id);
+  return { fact, open, close, retro, garden, delivery, verdict };
 }
 
 const service = { project: "alpha", repo: "service", title: "Repair startup" };
@@ -203,4 +206,42 @@ describe("garden-context", () => {
       value: { decisions: [{ ...findings[1], ...choices[0] }] },
     });
   });
+});
+
+it("counts each round once per linked attempt and keeps unrelated outcomes separate", () => {
+  const { open, delivery, verdict } = trail();
+  const link = { part: "item", by: "retry" };
+  open("split", "outcome", {
+    ...service,
+    partReplacements: [
+      link,
+      link,
+      { part: "sibling", by: "other" },
+      { part: "item", by: "foreign" },
+    ],
+  });
+  open("item", "outcome", service, "split");
+  open("sibling", "outcome", service, "split");
+  open("retry", "outcome", service);
+  open("other", "outcome", service);
+  open("foreign", "outcome", { ...service, project: "beta" });
+  for (const id of ["item", "retry", "other", "foreign"]) {
+    for (const reader of ["architect", "reviewer", "verifier"]) {
+      open(id + reader, "reading", { round: "first", reader }, id);
+      verdict(id + reader, reader === "verifier" ? "interrupted" : "reopen");
+    }
+  }
+  open("fresh", "reading", { round: "second" }, "retry");
+  verdict("fresh", "approved");
+  const expected = [{ part: "item", attempts: 2, rounds: 3, rejected: 2, interrupted: 2 }];
+  expect(delivery("item")).toEqual(expected);
+  expect(delivery("retry")).toEqual(expected);
+  expect(delivery("sibling")).toEqual([
+    { part: "sibling", attempts: 2, rounds: 1, rejected: 1, interrupted: 1 },
+  ]);
+  expect(delivery("split")).toEqual([
+    { part: "split", attempts: 1, rounds: 0, rejected: 0, interrupted: 0 },
+  ]);
+  expect(delivery("fresh")).toEqual([]);
+  expect(delivery("missing")).toEqual([]);
 });

@@ -132,7 +132,8 @@ function resultReadings(data: ReturnType<typeof outcomeFields>, review: ReturnTy
   const compareString = outcomeCompare.string;
   const full = compareString({ left: readers, op: "eq", right: "full" });
   const notExtended = compareString({ left: data.reviewExtended, op: "eq", right: "none" });
-  const extraReaders = anyOf(compareString({ left: changeKind, op: "eq", right: "new-shape" }),
+  const originalDesign = compareString({ left: data.reviewRedesign, op: "eq", right: "none" });
+  const extraReaders = anyOf(compareString({ left: data.reviewRedesign, op: "ne", right: "none" }), compareString({ left: changeKind, op: "eq", right: "new-shape" }),
     compareString({ left: data.reviewExtended, op: "ne", right: "none" }));
   const onlyReviewer = anyOf(compareString({ left: readers, op: "eq", right: "reviewer" }),
     compareString({ left: readingScope, op: "eq", right: "reviewer" }));
@@ -144,7 +145,7 @@ function resultReadings(data: ReturnType<typeof outcomeFields>, review: ReturnTy
     });
   return [
     step("open-reviewer-reading", { from: "submitted", to: "reading",
-      needs: [anyOf(onlyReviewer, compareString({ left: changeKind, op: "ne", right: "new-shape" })), anyOf(onlyReviewer, notExtended)],
+      needs: [anyOf(onlyReviewer, compareString({ left: changeKind, op: "ne", right: "new-shape" })), anyOf(onlyReviewer, notExtended), anyOf(onlyReviewer, originalDesign)],
       then: [resultReading(reviewer)] }),
     step("open-verifier-reviewer-readings", { from: "submitted", to: "reading",
       needs: [full, extraReaders,
@@ -158,7 +159,7 @@ function resultReadings(data: ReturnType<typeof outcomeFields>, review: ReturnTy
       needs: [answer(chiefOfStaff, reviewAction, ["CompleteReview"]), full, readingReady,
         compareString({ left: changeKind, op: "eq", right: "same-shape" }),
         compareString({ left: readingScope, op: "eq", right: "full" }),
-        notExtended, uninterrupted, noOpenEscalation],
+        notExtended, originalDesign, uninterrupted, noOpenEscalation],
       then: [set(data.reviewExtended, cause.fact), resultReading(architect), resultReading(verifier)],
       bound: bound("review-extensions", { max: 2, onLimit: chiefOfStaff }),
       guide: guide`When the submitted result needs independent architecture and proof readings beyond the approved design, explain why. Keep the reviewer's Ready and open both readings on this exact head and round. Use once, before acceptance.` }),
@@ -176,7 +177,7 @@ function roundReview(data: ReturnType<typeof outcomeFields>, noOpenEscalation: N
   const uninterrupted = outcomeCompare.string({left:data.interruptedRound,op:"eq",right:"none"});
   const requireFull = [set(readingScope, literal("full")),set(data.interruptedRound, literal("none"))];
   return {
-    reading, uninterrupted,
+    reading, uninterrupted, rejected: anyChildEndedIn(reading, "reopen", thisReading),
     extraReopenInterrupted: (origin: Need) => step("extra-reopen-interrupted", { from: "reopen-granted", to: "building",
       needs: [origin, interrupted, slot("build")], then: requireFull }),
     readingReady: childrenEndedIn(reading, "ready", thisReading),
@@ -190,6 +191,29 @@ function roundReview(data: ReturnType<typeof outcomeFields>, noOpenEscalation: N
     resumeInterrupted: step("resume-interrupted", { from: "reopening", to: "building", needs: [interrupted, slot("build")],
       then: requireFull }),
   };
+}
+
+function outcomeBounds(
+  { project }: ReturnType<typeof outcomeFields>,
+  options: OutcomeProtocolOptions,
+) {
+  const projectBound = (max: number, values: Readonly<Record<string, number>>) => ({
+    max,
+    onLimit: lead,
+    ...(Object.keys(values).length > 0 ? { byField: { field: project, values } } : {}),
+  });
+  const reopen = projectBound(
+    options.projection.defaultMaxReopenRounds,
+    options.projection.maxReopenRounds,
+  );
+  const readingReopens = bound("reopens", reopen);
+  const mergeReopens = bound("merge-reopens", reopen);
+  const escalations = bound(
+    "escalations",
+    projectBound(options.defaultMaxExchanges, options.projectMaxExchanges),
+  );
+  const splitParts = bound("max-split-parts", { max: 10, onLimit: lead });
+  return { reopen, readingReopens, mergeReopens, escalations, splitParts };
 }
 
 // oxfmt-ignore
@@ -224,27 +248,19 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const allChildrenEnded = childrenEnded({ allowEmpty: true });
   const readersAre = (value: "reviewer" | "full") => compareString({ left: readers, op: "eq", right: value });
   // Go enters proving exactly here, so only here does a building outcome carry a proof to send back.
-  const proves = [readersAre("full"), compareString({ left: changeKind, op: "eq", right: "new-shape" })];
+  const proves = [readersAre("full"), anyOf(compareString({ left: changeKind, op: "eq", right: "new-shape" }),
+    compareString({ left: data.reviewRedesign, op: "ne", right: "none" }))];
   const judgeSeen = (attempt: ArgInput<string>) => [
     set(seenAttempt, attempt),
     openJudgment(seen, reviewer, head, attempt, project),
   ];
 
-  const projectBound = (max: number, values: Readonly<Record<string, number>>) => ({
-    max,
-    onLimit: lead,
-    ...(Object.keys(values).length > 0 ? { byField: { field: project, values } } : {}),
-  });
   const consult = (from: "building" | "proving", asker: typeof builder | typeof verifier,
     owner: typeof architect | typeof lead, shape: typeof resultAnswer | typeof proofAnswer) =>
     consultSteps({ from, consulting: "consulting", asker, owner, contract: shape, project,
       consultAsk: data.consultAsk, consultResolution: data.consultResolution, consultFrom: data.consultFrom,
       withdrawGuards: [noOpenEscalation] });
-  const reopen = projectBound(options.projection.defaultMaxReopenRounds, options.projection.maxReopenRounds);
-  const readingReopens = bound("reopens", reopen);
-  const mergeReopens = bound("merge-reopens", reopen);
-  const escalations = bound("escalations", projectBound(options.defaultMaxExchanges, options.projectMaxExchanges));
-  const splitParts = bound("max-split-parts", { max: 10, onLimit: lead });
+  const {reopen, readingReopens, mergeReopens, escalations, splitParts} = outcomeBounds(data, options);
   const escalateFrom = <const S extends string>(from: S, opts: { readonly guide?: Guide; readonly optional?: true } = {}) =>
     step(`escalate-${from}`, {
       from, to: from, needs: [leadAnswers("LeadEscalation"), noOpenEscalation], bound: escalations,
@@ -394,7 +410,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("go", { from: "shaped", to: "going", needs: [leadAnswers("Go"), authorize(go), noOpenEscalation], then: [decided],
         guide: guide`Answer Go once a case is shaped and you accept the design: telar's build slot holds it in going until a slot frees, so never count slots or hold Go back with telar wait for the build limit.` }),
       step("build", { from: "going", to: "building",
-        needs: [slot("build"), anyOf(readersAre("reviewer"), compareString({ left: changeKind, op: "ne", right: "new-shape" }))] }),
+        needs: [slot("build"), anyOf(readersAre("reviewer"), compareString({ left: changeKind, op: "ne", right: "new-shape" })), anyOf(readersAre("reviewer"), unusedGuard(data.reviewRedesign))] }),
       step("prove-before-build", { from: "going", to: "proving", needs: [slot("build"), ...proves] }),
       ...(options.allowSuspension ? [
         step("suspend", { from: "building", to: "suspended", optional: true,
@@ -451,6 +467,11 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings, decided],
         bound: readingReopens,
         guide: guide`Reserve Reopen for blocking defects or a Reopen reading; do not spend Reopen on non-blocking polish. Set recheck to "reviewer" for a local fix preserving shape and spec behavior, "verifier-and-reviewer" when verifier reopened or behavior/proofs changed, or "full" when architect reopened or boundaries/APIs/contracts changed.` }),
+      step("redesign-from-reading", { from: "reading", to: "designing",
+        needs: [leadAnswers("ReopenDesign"), readingsEnded, review.rejected, uninterrupted, noOpenEscalation],
+        then: [recordPriorFindings, set(readingScope, literal("full")), set(data.reviewRedesign, cause.fact), decided],
+        bound: readingReopens,
+        guide: guide`When a rejected result exposes a wrong design assumption, use ReopenDesign on this outcome. Record the failed assumption, a reproducer and the observable result the revised design must achieve. Preserve the existing work and the original order. This spends one reading reopen, shared with Reopen.` }),
       step("loop-escalation", { from: "reading", to: "escalated",
         needs: [leadAnswers("LoopEscalation"), boundReached("reopen"), readingsEnded, noOpenEscalation],
         then: [set(escalatedFrom, literal("reading")), escalateReopens],

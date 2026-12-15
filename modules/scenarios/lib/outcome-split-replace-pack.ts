@@ -1,4 +1,5 @@
 import type { ScenarioBuilder, TelarScenarioV1 } from "telar/scenario";
+import { deliveryReviews } from "../../queries/index.ts";
 import { bindChild, driveOutcome, type outcomeConfig } from "./outcome-template.ts";
 import { PART_ONE_REVIEW, startDesignSplit } from "./outcome-split-helpers.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -131,7 +132,7 @@ export function buildOutcomeSplitReplaceScenarios(cfg: Cfg): readonly NamedScena
               { fact: "f-000020", role: "lead", decisions: [] },
               { fact: "f-000026", role: "lead", decisions: [] },
               {
-                fact: "f-000232",
+                fact: "f-000234",
                 role: "lead",
                 decisions: [REPLACED],
                 replacement: { part: "$p2", by: "$r" },
@@ -180,6 +181,13 @@ export function buildOutcomeSplitReplaceScenarios(cfg: Cfg): readonly NamedScena
     {
       fileName: "756-story-23-withdrawn-part-replaced-by-closed-outcome.scenario.json",
       scenario: replacedByClosed,
+      queryProofs: [
+        {
+          view: deliveryReviews,
+          args: { case: "c-000003" },
+          rows: [{ part: "c-000003", attempts: 2, rounds: 1, rejected: 0, interrupted: 0 }],
+        },
+      ],
     },
     {
       fileName: "757-story-23-withdrawn-part-without-replacement.scenario.json",

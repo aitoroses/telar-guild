@@ -374,7 +374,7 @@ export function driveToProving(
 /** For a project whose readers are `full`, with a design that changes shape: three readings. */
 export function driveToFullReading(
   o: DriveOutcomeOptions,
-): ScenarioBuilder<FullReadingCases, OutcomeSeats> {
+): ScenarioBuilder<FullReadingCases, OutcomeSeats & { readonly $ver_proof: "verifier" }> {
   const repo = o.repo ?? `${o.project}-svc`;
   const head = o.head ?? "head-a";
   const built = driveToProving(o)

@@ -60,6 +60,7 @@ export {
   WORKS_MEASURE_SQLS,
 } from "./lib/works.ts";
 export * from "./lib/decisions.ts";
+export { deliveryReviews } from "./lib/delivery-reviews.ts";
 export { vitalSigns } from "./lib/vital-signs.ts";
 export { gardenContext, retroWindow } from "./lib/contexts.ts";
 export { improvements, improvementHistory } from "./lib/improvements.ts";

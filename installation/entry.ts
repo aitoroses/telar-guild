@@ -122,6 +122,7 @@ import {
 } from "../modules/scenarios/index.ts";
 import {
   decisions,
+  deliveryReviews,
   vitalSigns,
   retroWindow,
   gardenContext,
@@ -856,6 +857,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
     ...workViews,
     judgmentAccuracy,
     decisions,
+    deliveryReviews,
     vitalSigns,
     retroWindow,
     gardenContext,

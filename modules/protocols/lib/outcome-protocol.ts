@@ -78,9 +78,16 @@ const reason = t.string({
   description: "Why the reviewed build should stop or continue",
 });
 const reviewAnswer = contract("build-review", t.union({ Suspend: { reason }, Resume: { reason } }));
-const reviewInterruption = contract(
+const reviewAction = contract(
   "review-interruption",
   t.union({
+    CompleteReview: {
+      reason: t.string({
+        nonEmpty: true,
+        audience: "agent",
+        description: "Why the submitted result requires both additional readings",
+      }),
+    },
     RecordInterruption: {
       head: t.string({
         nonEmpty: true,
@@ -119,6 +126,46 @@ function repoCheckNeed(
 }
 
 // oxfmt-ignore
+function resultReadings(data: ReturnType<typeof outcomeFields>, review: ReturnType<typeof roundReview>, noOpenEscalation: Need) {
+  const { reading, uninterrupted, readingReady } = review;
+  const { title, project, round, head, repo, docsPaths, changeKind, readingScope, readers, invariants, outOfScope, priorFindings, proofScenarios, proofChecks, proofFindings } = data;
+  const compareString = outcomeCompare.string;
+  const full = compareString({ left: readers, op: "eq", right: "full" });
+  const notExtended = compareString({ left: data.reviewExtended, op: "eq", right: "none" });
+  const extraReaders = anyOf(compareString({ left: changeKind, op: "eq", right: "new-shape" }),
+    compareString({ left: data.reviewExtended, op: "ne", right: "none" }));
+  const onlyReviewer = anyOf(compareString({ left: readers, op: "eq", right: "reviewer" }),
+    compareString({ left: readingScope, op: "eq", right: "reviewer" }));
+  const resultReading = (reader: typeof architect | typeof verifier | typeof reviewer) =>
+    openChild(reading, {
+      for: reader,
+      data: { outcome: currentCase.id, outcomeTitle: title, project, reader: reader.name, round, head, changeKind, resultKind: data.resultKind, repo, docsPaths, invariants,
+        outOfScope, priorFindings, proofScenarios, proofChecks, proofFindings },
+    });
+  return [
+    step("open-reviewer-reading", { from: "submitted", to: "reading",
+      needs: [anyOf(onlyReviewer, compareString({ left: changeKind, op: "ne", right: "new-shape" })), anyOf(onlyReviewer, notExtended)],
+      then: [resultReading(reviewer)] }),
+    step("open-verifier-reviewer-readings", { from: "submitted", to: "reading",
+      needs: [full, extraReaders,
+        compareString({ left: readingScope, op: "eq", right: "verifier-and-reviewer" })],
+      then: [resultReading(verifier), resultReading(reviewer)] }),
+    step("open-full-readings", { from: "submitted", to: "reading",
+      needs: [full, extraReaders,
+        compareString({ left: readingScope, op: "eq", right: "full" })],
+      then: [resultReading(architect), resultReading(verifier), resultReading(reviewer)] }),
+    step("complete-review", { from: "reading", to: "reading", optional: true,
+      needs: [answer(chiefOfStaff, reviewAction, ["CompleteReview"]), full, readingReady,
+        compareString({ left: changeKind, op: "eq", right: "same-shape" }),
+        compareString({ left: readingScope, op: "eq", right: "full" }),
+        notExtended, uninterrupted, noOpenEscalation],
+      then: [set(data.reviewExtended, cause.fact), resultReading(architect), resultReading(verifier)],
+      bound: bound("review-extensions", { max: 2, onLimit: chiefOfStaff }),
+      guide: guide`When the submitted result needs independent architecture and proof readings beyond the approved design, explain why. Keep the reviewer's Ready and open both readings on this exact head and round. Use once, before acceptance.` }),
+  ];
+}
+
+// oxfmt-ignore
 function roundReview(data: ReturnType<typeof outcomeFields>, noOpenEscalation: Need, max: number) {
   const reading = protocolRef("reading");
   const { round, readingScope } = data;
@@ -135,7 +182,7 @@ function roundReview(data: ReturnType<typeof outcomeFields>, noOpenEscalation: N
     readingReady: childrenEndedIn(reading, "ready", thisReading),
     readingsEnded: childrenEnded({ protocol: reading, ...thisReading }),
     recordInterruption: step("record-interruption", { from: "reading", to: "reading", optional: true,
-      needs: [answer(chiefOfStaff, reviewInterruption, ["RecordInterruption"]), anyChildEndedIn(reading, "reopen", thisReading), noOpenEscalation],
+      needs: [answer(chiefOfStaff, reviewAction, ["RecordInterruption"]), anyChildEndedIn(reading, "reopen", thisReading), noOpenEscalation],
       bound: bound("reading-interruptions", { max, onLimit: chiefOfStaff }),
       then: [set(data.interruptedReader, fromAnswer("reader")), set(data.interruptedHead, fromAnswer("head")), set(data.interruptedRound, round)],
       guide: guide`Only after another reader formally requested changes on this round, confirm the named reader has stopped without a verdict. Record the evidence. Never interrupt active work or infer a verdict. The rejected round cannot be waived. Any fix requires full review.` }),
@@ -154,9 +201,9 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { ciNotApplicableRepos, mergeNotApplicableRepos, releaseNotApplicableRepos, healthNotApplicableRepos } = options.projection;
   const data = outcomeFields(options.projection);
   const { project, title, doneWhen, subtraction, after, area, round, seenAttempt,
-    head, repo, docsPaths, changeKind, estimatedLines, prodChangedLines, totalChangedLines, outcomeTier,
+    head, repo, changeKind, estimatedLines, prodChangedLines, totalChangedLines, outcomeTier,
     readingScope, grantedRecheck, ciAfter, releaseAttempt, escalatedFrom, waivedRound, waiverUsed, extraReopenUsed,
-    extraDesignReopenUsed, extraCiRetryUsed, seenBy, readers, regressionClass, invariants, outOfScope,
+    extraDesignReopenUsed, extraCiRetryUsed, seenBy, readers, regressionClass,
     priorFindings, proofScenarios, proofChecks, proofFindings,
     mainTarget, mainAt, mergeMode } = data;
   const escalation = protocolRef(ESCALATION_PROTOCOL_NAME);
@@ -178,12 +225,6 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const readersAre = (value: "reviewer" | "full") => compareString({ left: readers, op: "eq", right: value });
   // Go enters proving exactly here, so only here does a building outcome carry a proof to send back.
   const proves = [readersAre("full"), compareString({ left: changeKind, op: "eq", right: "new-shape" })];
-  const resultReading = (reader: typeof architect | typeof verifier | typeof reviewer) =>
-    openChild(reading, {
-      for: reader,
-      data: { outcome: currentCase.id, outcomeTitle: title, project, reader: reader.name, round, head, changeKind, resultKind: data.resultKind, repo, docsPaths, invariants,
-        outOfScope, priorFindings, proofScenarios, proofChecks, proofFindings },
-    });
   const judgeSeen = (attempt: ArgInput<string>) => [
     set(seenAttempt, attempt),
     openJudgment(seen, reviewer, head, attempt, project),
@@ -401,18 +442,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
           set(prodChangedLines, 0), set(totalChangedLines, 0), set(data.realStartCheck, literal(NO_REAL_START_CHECK)),
           set(data.metBy, fromAnswer("metBy")), set(data.resultKind, literal("already-met")), set(ciAfter, literal("")),
           set(releaseAttempt, literal("")), set(round, cause.fact)] }),
-      step("open-reviewer-reading", { from: "submitted", to: "reading",
-        needs: [anyOf(readersAre("reviewer"), compareString({ left: changeKind, op: "ne", right: "new-shape" }),
-          compareString({ left: readingScope, op: "eq", right: "reviewer" }))],
-        then: [resultReading(reviewer)] }),
-      step("open-verifier-reviewer-readings", { from: "submitted", to: "reading",
-        needs: [readersAre("full"), compareString({ left: changeKind, op: "eq", right: "new-shape" }),
-          compareString({ left: readingScope, op: "eq", right: "verifier-and-reviewer" })],
-        then: [resultReading(verifier), resultReading(reviewer)] }),
-      step("open-full-readings", { from: "submitted", to: "reading",
-        needs: [readersAre("full"), compareString({ left: changeKind, op: "eq", right: "new-shape" }),
-          compareString({ left: readingScope, op: "eq", right: "full" })],
-        then: [resultReading(architect), resultReading(verifier), resultReading(reviewer)] }),
+      ...resultReadings(data, review, noOpenEscalation),
       review.recordInterruption,
       step("accept", { from: "reading", to: "accepted", needs: [leadAnswers("Accept"), resultDiff({ repo, head }), readingReady, noOpenEscalation], then: [decided],
         guide: guide`If the required readings answered Ready with only non-blocking notes, answer Accept; do not spend Reopen on non-blocking polish.` }),

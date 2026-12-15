@@ -4,13 +4,17 @@ import type { GithubPullParams } from "telar/std";
 import {
   GITHUB_PAGE_SIZE,
   GithubPullParamsSchema,
+  SHA40_RE,
   createGithubFetcher,
   fetchPages,
   isRec,
   nonEmpty,
+  normalizeEvidenceAt,
+  parseIsoMs,
   parseJson,
   resolveGithubPullTarget,
   withGithubGateErrors,
+  type GhFetch,
 } from "./github-http.ts";
 
 export const GITHUB_RELEASE_CONTAINS_OBSERVER_ID =
@@ -19,72 +23,6 @@ export const GITHUB_RELEASE_CONTAINS_OBSERVER_ID =
 export type GithubReleaseContainsParams = GithubPullParams;
 
 const MAX_PULL_PAGES = 10;
-const SHA40_RE = /^[0-9a-f]{40}$/i;
-const ISO_TS_RE =
-  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3})\d*)?(Z|[+-]\d{2}:\d{2})$/;
-
-/** QuickJS-pure ISO-8601 timestamp parser (QuickJS sandboxes omit wall-clock `Date`). */
-function parseIsoMs(iso: string): number | undefined {
-  const m = ISO_TS_RE.exec(iso);
-  if (m === null) return undefined;
-  const year = Number(m[1]);
-  const month = Number(m[2]);
-  const day = Number(m[3]);
-  const hour = Number(m[4]);
-  const minute = Number(m[5]);
-  const second = Number(m[6]);
-  const ms = m[7] === undefined ? 0 : Number(m[7].padEnd(3, "0"));
-  const tz = m[8] ?? "Z";
-  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
-    return undefined;
-  }
-  const y = month <= 2 ? year - 1 : year;
-  const era = Math.floor(y / 400);
-  const yoe = y - era * 400;
-  const doy = Math.floor((153 * (month + (month > 2 ? -3 : 9)) + 2) / 5) + day - 1;
-  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
-  const days = era * 146097 + doe - 719468;
-  let offsetMin = 0;
-  if (tz !== "Z") {
-    const sign = tz[0] === "-" ? -1 : 1;
-    offsetMin = sign * (Number(tz.slice(1, 3)) * 60 + Number(tz.slice(4, 6)));
-  }
-  return (((days * 24 + hour) * 60 + minute - offsetMin) * 60 + second) * 1000 + ms;
-}
-
-function pad2(n: number): string {
-  return String(n).padStart(2, "0");
-}
-
-/** QuickJS-pure canonical `YYYY-MM-DDTHH:MM:SS.sssZ` formatter for `evidence.at`. */
-function formatIsoUtcMs(ms: number): string {
-  const totalSec = Math.floor(ms / 1000);
-  const frac = ((ms % 1000) + 1000) % 1000;
-  const days = Math.floor(totalSec / 86400);
-  const rem = totalSec - days * 86400;
-  const hour = Math.floor(rem / 3600);
-  const minute = Math.floor((rem % 3600) / 60);
-  const second = rem % 60;
-  const z = days + 719468;
-  const era = Math.floor((z >= 0 ? z : z - 146096) / 146097);
-  const doe = z - era * 146097;
-  const yoe = Math.floor(
-    (doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365,
-  );
-  const y = yoe + era * 400;
-  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
-  const mp = Math.floor((5 * doy + 2) / 153);
-  const day = doy - Math.floor((153 * mp + 2) / 5) + 1;
-  const month = mp + (mp < 10 ? 3 : -9);
-  const year = month <= 2 ? y + 1 : y;
-  return `${String(year).padStart(4, "0")}-${pad2(month)}-${pad2(day)}T${pad2(hour)}:${pad2(minute)}:${pad2(second)}.${String(frac).padStart(3, "0")}Z`;
-}
-
-function normalizeEvidenceAt(iso: string | undefined): string | undefined {
-  if (iso === undefined) return undefined;
-  const ms = parseIsoMs(iso);
-  return ms === undefined ? undefined : formatIsoUtcMs(ms);
-}
 
 interface MergedPull {
   readonly number: number;
@@ -94,10 +32,19 @@ interface MergedPull {
   readonly mergeCommitSha: string;
 }
 
+interface ReleaseAsset {
+  readonly name: string;
+  readonly downloadUrl: string;
+  readonly size?: number;
+  readonly digest?: string;
+  readonly isBuildArtifact: boolean;
+}
+
 interface PublishedRelease {
   readonly tagName: string;
   readonly publishedAt?: string;
   readonly url?: string;
+  readonly assets: readonly ReleaseAsset[];
 }
 
 function parseMergedPull(item: unknown): MergedPull | undefined {
@@ -156,24 +103,270 @@ function selectMergedPull(
   });
 }
 
-function parsePublishedRelease(item: unknown): PublishedRelease | undefined {
+const SOURCE_URL_RE = /\/(?:archive\/refs\/|tarball\/|zipball\/)/i;
+const SOURCE_NAME_RE = /^source(?:[\s_-]+code)?(?:\.(?:zip|tar\.gz|tgz))?$/i;
+const CHECKSUM_OR_SIG_RE =
+  /(?:^|[-_.])(?:checksums?|sha256sums?|sha512sums?|shasums?|manifest)(?:\.[^.]+)?$|\.(?:sha256|sha512|md5|sig|asc|pem|sbom|spdx(?:\.json)?|cdx\.json|in-?toto\.jsonl)$/i;
+const INSTALLER_SCRIPT_RE =
+  /(?:^|[-_.])install(?:er)?\.(?:sh|ps1|bash|zsh|cmd|bat)$|\.(?:sh|ps1)$/i;
+
+function isReleaseDownloadUrlForTag(downloadUrl: string, tagName: string): boolean {
+  const marker = "/releases/download/";
+  const idx = downloadUrl.indexOf(marker);
+  if (idx === -1) return true;
+  const rest = downloadUrl.slice(idx + marker.length);
+  const slash = rest.indexOf("/");
+  if (slash <= 0) return false;
+  const rawTag = rest.slice(0, slash);
+  return rawTag === tagName || rawTag === encodeURIComponent(tagName);
+}
+
+function isStrictReleaseDownloadUrl(
+  downloadUrl: string,
+  repoSlug: string,
+  tagName: string,
+  assetName: string,
+): boolean {
+  const prefix = "https://github.com/";
+  if (!downloadUrl.startsWith(prefix)) return false;
+  const rest = downloadUrl.slice(prefix.length);
+  if (rest.includes("?") || rest.includes("#")) return false;
+  const parts = rest.split("/");
+  if (parts.length !== 6) return false;
+  const [owner, name, releasesSeg, downloadSeg, rawTag, rawAsset] = parts;
+  if (
+    owner === undefined ||
+    name === undefined ||
+    releasesSeg !== "releases" ||
+    downloadSeg !== "download" ||
+    rawTag === undefined ||
+    rawAsset === undefined
+  ) {
+    return false;
+  }
+  if (`${owner}/${name}`.toLowerCase() !== repoSlug.toLowerCase()) return false;
+  if (rawTag !== tagName && rawTag !== encodeURIComponent(tagName)) return false;
+  return rawAsset === assetName || rawAsset === encodeURIComponent(assetName);
+}
+
+function parseReleaseAssets(
+  rawAssets: unknown,
+  tagName: string,
+  repoSlug: string,
+  requireStrictProof: boolean,
+): readonly ReleaseAsset[] {
+  if (!Array.isArray(rawAssets)) return [];
+  const parsed: ReleaseAsset[] = [];
+  for (const item of rawAssets) {
+    if (!isRec(item)) continue;
+    const state = nonEmpty(item["state"]);
+    if (requireStrictProof ? state !== "uploaded" : state !== undefined && state !== "uploaded") {
+      continue;
+    }
+    const name = nonEmpty(item["name"]);
+    const downloadUrl = nonEmpty(item["browser_download_url"]);
+    if (name === undefined || downloadUrl === undefined) continue;
+    if (!downloadUrl.startsWith("https://") && !downloadUrl.startsWith("http://")) continue;
+    if (SOURCE_URL_RE.test(downloadUrl) || SOURCE_NAME_RE.test(name)) continue;
+    if (requireStrictProof) {
+      if (!isStrictReleaseDownloadUrl(downloadUrl, repoSlug, tagName, name)) continue;
+    } else if (!isReleaseDownloadUrlForTag(downloadUrl, tagName)) {
+      continue;
+    }
+    const rawSize = item["size"];
+    if (requireStrictProof) {
+      if (typeof rawSize !== "number" || !Number.isSafeInteger(rawSize) || rawSize <= 0) continue;
+    } else if (
+      rawSize !== undefined &&
+      (typeof rawSize !== "number" || !Number.isSafeInteger(rawSize) || rawSize <= 0)
+    ) {
+      continue;
+    }
+    const digest = nonEmpty(item["digest"]);
+    const isBuildArtifact = !CHECKSUM_OR_SIG_RE.test(name) && !INSTALLER_SCRIPT_RE.test(name);
+    parsed.push({
+      name,
+      downloadUrl,
+      ...(typeof rawSize === "number" ? { size: rawSize } : {}),
+      ...(digest !== undefined ? { digest } : {}),
+      isBuildArtifact,
+    });
+  }
+  return parsed;
+}
+
+function parsePublishedRelease(
+  item: unknown,
+  repoSlug: string,
+  requireStrictProof: boolean,
+): PublishedRelease | undefined {
   if (!isRec(item)) return undefined;
   if (item["draft"] === true || item["prerelease"] === true) return undefined;
   const tagName = nonEmpty(item["tag_name"]);
   if (tagName === undefined) return undefined;
   const publishedAt = nonEmpty(item["published_at"]);
   const url = nonEmpty(item["html_url"]);
+  const assets = parseReleaseAssets(item["assets"], tagName, repoSlug, requireStrictProof);
   return {
     tagName,
     ...(publishedAt !== undefined ? { publishedAt } : {}),
     ...(url !== undefined ? { url } : {}),
+    assets,
+  };
+}
+
+function formatArtifactRefId(asset: ReleaseAsset): string {
+  const parts = [asset.name];
+  if (asset.size !== undefined) parts.push(`size=${String(asset.size)}`);
+  if (asset.digest !== undefined) parts.push(`digest=${asset.digest}`);
+  return parts.join(";");
+}
+
+function fetchLatestPublishedRelease(
+  fetchGh: GhFetch,
+  repoBase: string,
+  repoSlug: string,
+  shortSha: string,
+  requireStrictProof: boolean,
+): PublishedRelease | { readonly ok: null; readonly unobservable: string } {
+  const latestResp = fetchGh(`${repoBase}/releases/latest`);
+  if (latestResp.status === 404) {
+    return {
+      ok: null,
+      unobservable: `merge commit ${shortSha} is waiting for a published release: ${repoSlug} has no published latest release`,
+    };
+  }
+  if (latestResp.status < 200 || latestResp.status >= 300) {
+    throw new ObserverError(
+      "GITHUB_API_ERROR",
+      `GitHub latest release API error (status ${String(latestResp.status)}): ${latestResp.body}`,
+    );
+  }
+  const latestJson = parseJson(latestResp.body);
+  if (!isRec(latestJson)) {
+    throw new ObserverError(
+      "INVALID_OBSERVER_RESPONSE",
+      "GitHub latest release response must be a JSON object",
+    );
+  }
+  const latest = parsePublishedRelease(latestJson, repoSlug, requireStrictProof);
+  if (latest === undefined) {
+    return {
+      ok: null,
+      unobservable: `merge commit ${shortSha} is waiting for a published release: latest release of ${repoSlug} is not a published release`,
+    };
+  }
+  return latest;
+}
+
+function verifyLatestReleaseContainsCommit(input: {
+  readonly fetchGh: GhFetch;
+  readonly repoBase: string;
+  readonly repoSlug: string;
+  readonly commitSha: string;
+  readonly requireStrictProof: boolean;
+}) {
+  const { fetchGh, repoBase, repoSlug, commitSha, requireStrictProof } = input;
+  const shortSha = commitSha.slice(0, 7);
+
+  const latest = fetchLatestPublishedRelease(
+    fetchGh,
+    repoBase,
+    repoSlug,
+    shortSha,
+    requireStrictProof,
+  );
+  if ("ok" in latest) return latest;
+
+  const compareResp = fetchGh(
+    `${repoBase}/compare/${commitSha}...${encodeURIComponent(latest.tagName)}`,
+  );
+  if (compareResp.status === 404) {
+    return {
+      ok: null,
+      unobservable: `merge commit ${shortSha} could not be compared against latest published release ${latest.tagName} of ${repoSlug}`,
+    };
+  }
+  if (compareResp.status < 200 || compareResp.status >= 300) {
+    throw new ObserverError(
+      "GITHUB_API_ERROR",
+      `GitHub compare API error for ${latest.tagName} (status ${String(compareResp.status)}): ${compareResp.body}`,
+    );
+  }
+  const compareJson = parseJson(compareResp.body);
+  if (!isRec(compareJson)) {
+    throw new ObserverError(
+      "INVALID_OBSERVER_RESPONSE",
+      `GitHub compare response for ${latest.tagName} must be a JSON object`,
+    );
+  }
+  const status = nonEmpty(compareJson["status"]);
+  if (status !== "identical" && status !== "ahead") {
+    return {
+      ok: null,
+      unobservable: `merge commit ${shortSha} is not contained in latest published release ${latest.tagName} of ${repoSlug} (compare status: ${status ?? "unknown"})`,
+    };
+  }
+  const mergeBaseObj = isRec(compareJson["merge_base_commit"])
+    ? compareJson["merge_base_commit"]
+    : undefined;
+  const mergeBaseSha = mergeBaseObj !== undefined ? nonEmpty(mergeBaseObj["sha"]) : undefined;
+  if (requireStrictProof) {
+    if (
+      mergeBaseSha === undefined ||
+      !SHA40_RE.test(mergeBaseSha) ||
+      mergeBaseSha.toLowerCase() !== commitSha.toLowerCase()
+    ) {
+      return {
+        ok: null,
+        unobservable: `merge commit ${shortSha} is not confirmed as merge base of latest published release ${latest.tagName} of ${repoSlug}`,
+      };
+    }
+    const buildArtifacts = latest.assets.filter((asset) => asset.isBuildArtifact);
+    if (buildArtifacts.length === 0) {
+      return {
+        ok: null,
+        unobservable: `latest published release ${latest.tagName} of ${repoSlug} has no uploaded build artifacts yet`,
+      };
+    }
+  } else if (
+    mergeBaseSha !== undefined &&
+    SHA40_RE.test(mergeBaseSha) &&
+    mergeBaseSha.toLowerCase() !== commitSha.toLowerCase()
+  ) {
+    return {
+      ok: null,
+      unobservable: `merge commit ${shortSha} is not the merge base of latest published release ${latest.tagName} of ${repoSlug}`,
+    };
+  }
+
+  const refs: EvidenceRef[] = [
+    {
+      kind: "release",
+      id: latest.tagName,
+      ...(latest.url !== undefined ? { url: latest.url } : {}),
+    },
+    { kind: "commit", id: commitSha },
+    ...latest.assets.map((asset) => ({
+      kind: "release-artifact",
+      id: formatArtifactRefId(asset),
+      url: asset.downloadUrl,
+    })),
+  ];
+  const evidenceAt = normalizeEvidenceAt(latest.publishedAt);
+  return {
+    ok: true,
+    evidence: {
+      ...(evidenceAt !== undefined ? { at: evidenceAt } : {}),
+      refs,
+    },
   };
 }
 
 /**
  * Observes whether the repository's latest published GitHub release (`GET /releases/latest`,
- * which excludes drafts and prereleases) contains the merged pull request's merge commit via
- * GitHub's `/compare/{mergeCommitSha}...{tag}` API.
+ * which excludes drafts and prereleases) contains the merged pull request's merge commit (or an
+ * explicitly verified stacked-merge squash commit) via GitHub's `/compare/{commit}...{tag}` API.
  */
 export const githubReleaseContainsObserver: Observer<
   typeof GITHUB_RELEASE_CONTAINS_OBSERVER_ID,
@@ -184,6 +377,24 @@ export const githubReleaseContainsObserver: Observer<
   observe: withGithubGateErrors(({ args, params: p }, powers) => {
     const { entry, head, scheme, repoBase } = resolveGithubPullTarget(p, args);
     const fetchGh = createGithubFetcher(powers, scheme);
+    const repoSlug = `${entry.owner}/${entry.name}`;
+    const directSquash = args["squash"];
+    if (directSquash !== undefined) {
+      if (typeof directSquash !== "string" || !SHA40_RE.test(directSquash)) {
+        throw new ObserverError(
+          "INVALID_OBSERVER_PARAMS",
+          `invalid release squash SHA ${JSON.stringify(directSquash)}`,
+        );
+      }
+      return verifyLatestReleaseContainsCommit({
+        fetchGh,
+        repoBase,
+        repoSlug,
+        commitSha: directSquash.toLowerCase(),
+        requireStrictProof: true,
+      });
+    }
+
     const rawPulls = fetchPages(
       fetchGh,
       (page) =>
@@ -207,82 +418,12 @@ export const githubReleaseContainsObserver: Observer<
       };
     }
 
-    const shortSha = mergedPr.mergeCommitSha.slice(0, 7);
-    const repoSlug = `${entry.owner}/${entry.name}`;
-
-    const latestResp = fetchGh(`${repoBase}/releases/latest`);
-    if (latestResp.status === 404) {
-      return {
-        ok: null,
-        unobservable: `merge commit ${shortSha} is waiting for a published release: ${repoSlug} has no published latest release`,
-      };
-    }
-    if (latestResp.status < 200 || latestResp.status >= 300) {
-      throw new ObserverError(
-        "GITHUB_API_ERROR",
-        `GitHub latest release API error (status ${String(latestResp.status)}): ${latestResp.body}`,
-      );
-    }
-    const latestJson = parseJson(latestResp.body);
-    if (!isRec(latestJson)) {
-      throw new ObserverError(
-        "INVALID_OBSERVER_RESPONSE",
-        "GitHub latest release response must be a JSON object",
-      );
-    }
-    const latest = parsePublishedRelease(latestJson);
-    if (latest === undefined) {
-      return {
-        ok: null,
-        unobservable: `merge commit ${shortSha} is waiting for a published release: latest release of ${repoSlug} is not a published release`,
-      };
-    }
-
-    const compareResp = fetchGh(
-      `${repoBase}/compare/${mergedPr.mergeCommitSha}...${encodeURIComponent(latest.tagName)}`,
-    );
-    if (compareResp.status === 404) {
-      return {
-        ok: null,
-        unobservable: `merge commit ${shortSha} could not be compared against latest published release ${latest.tagName} of ${repoSlug}`,
-      };
-    }
-    if (compareResp.status < 200 || compareResp.status >= 300) {
-      throw new ObserverError(
-        "GITHUB_API_ERROR",
-        `GitHub compare API error for ${latest.tagName} (status ${String(compareResp.status)}): ${compareResp.body}`,
-      );
-    }
-    const compareJson = parseJson(compareResp.body);
-    if (!isRec(compareJson)) {
-      throw new ObserverError(
-        "INVALID_OBSERVER_RESPONSE",
-        `GitHub compare response for ${latest.tagName} must be a JSON object`,
-      );
-    }
-    const status = nonEmpty(compareJson["status"]);
-    if (status === "identical" || status === "ahead") {
-      const refs: EvidenceRef[] = [
-        {
-          kind: "release",
-          id: latest.tagName,
-          ...(latest.url !== undefined ? { url: latest.url } : {}),
-        },
-        { kind: "commit", id: mergedPr.mergeCommitSha },
-      ];
-      const evidenceAt = normalizeEvidenceAt(latest.publishedAt);
-      return {
-        ok: true,
-        evidence: {
-          ...(evidenceAt !== undefined ? { at: evidenceAt } : {}),
-          refs,
-        },
-      };
-    }
-
-    return {
-      ok: null,
-      unobservable: `merge commit ${shortSha} is not contained in latest published release ${latest.tagName} of ${repoSlug} (compare status: ${status ?? "unknown"})`,
-    };
+    return verifyLatestReleaseContainsCommit({
+      fetchGh,
+      repoBase,
+      repoSlug,
+      commitSha: mergedPr.mergeCommitSha,
+      requireStrictProof: false,
+    });
   }),
 });

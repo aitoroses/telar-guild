@@ -4,6 +4,7 @@ import {
   isAdmittedGuildConfig,
   type AdmittedGuildConfig,
 } from "../config/index.ts";
+import { GITHUB_MERGED_OBSERVER_ID } from "./observers/github-merged.ts";
 import { GITHUB_PR_PROD_SIZE_OBSERVER_ID } from "./observers/github-pr-prod-size.ts";
 import { GITHUB_RELEASE_CONTAINS_OBSERVER_ID } from "./observers/github-release-contains.ts";
 
@@ -151,7 +152,7 @@ export function guildObservers(
   const mergedObserve: CheckObserveDecl | undefined =
     Object.keys(mergedByRepo).length > 0
       ? Object.freeze({
-          observer: "telar.std/observe/github-pull/1",
+          observer: GITHUB_MERGED_OBSERVER_ID,
           params: Object.freeze({
             repo: Object.freeze({ $check: "repo" }),
             head: Object.freeze({ $check: "head" }),

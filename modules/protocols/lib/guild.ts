@@ -230,7 +230,7 @@ function guildRules(config: AdmittedGuildConfig): JsonObject {
   };
 }
 
-const DEFAULT_SPEC_CACHE_LIMIT = 64;
+const DEFAULT_SPEC_CACHE_LIMIT = 8;
 const defaultSpecByConfigRef = new WeakMap<AdmittedGuildConfig, TelarSpecV1>();
 const defaultSpecByConfigJson = new Map<string, TelarSpecV1>();
 
@@ -247,6 +247,8 @@ export function guildInstallation(
     const key = JSON.stringify(config.raw);
     const byJson = defaultSpecByConfigJson.get(key);
     if (byJson !== undefined) {
+      defaultSpecByConfigJson.delete(key);
+      defaultSpecByConfigJson.set(key, byJson);
       defaultSpecByConfigRef.set(config, byJson);
       return byJson;
     }

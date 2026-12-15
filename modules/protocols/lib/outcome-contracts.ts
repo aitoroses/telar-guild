@@ -9,12 +9,10 @@ import {
   type AnyTypeDef,
   type Brand,
   type CaseRef,
-  type Check,
   type CheckObserveDecl,
   type Contract,
   type FieldRef,
   type FieldTable,
-  type StructContract,
   type TypeDef,
 } from "telar/spec";
 import {
@@ -34,7 +32,13 @@ import {
   type SeenPath,
 } from "../../config/index.ts";
 import { guildObservers, type GuildObservers } from "../../world/index.ts";
-import { guildCheck, type GatePromotion } from "./checks.ts";
+import { outcomeChecks, type OutcomeChecks } from "./outcome-checks.ts";
+import {
+  outcomeStackFieldDecls,
+  stackReconcileEscalationVariants,
+  stackReconcileLeadVariants,
+  type OutcomeStackFields,
+} from "./outcome-stack-fields.ts";
 import type {
   ChangeKind,
   DesignPlanItem,
@@ -359,6 +363,7 @@ const leadVariants = {
       guide: guide`On a GitHub repo, run the merge yourself pinned to the reviewed head SHA (e.g. \`gh pr merge <pr> --repo <repo> --squash --delete-branch --match-head-commit <head>\`) and record Merge; on a non-GitHub repo, land the reviewed commit on the default branch directly and record Merge. telar only observes github.merged where applicable and does not merge PRs automatically. Answer Merge only after the merge command succeeded; if GitHub refuses it, do not answer Merge: answer Reopen from merging with the refusal as a finding.`,
     },
   ),
+  ...stackReconcileLeadVariants,
   RetryCi: t.struct(
     {
       after: isoUtcTimestamp({
@@ -470,6 +475,7 @@ const escalationResolutionVariants = {
       description: "UTC ISO-8601 timestamp captured right before triggering one final CI rerun",
     }),
   },
+  ...stackReconcileEscalationVariants,
   EndEscalation: {
     reason: engineeringText(
       ENGINEERING_TEXT_MAX,
@@ -531,7 +537,7 @@ export interface OutcomeConfigProjection {
   readonly healthObserve?: CheckObserveDecl;
 }
 
-interface OutcomeFields extends FieldTable {
+interface OutcomeFields extends FieldTable, OutcomeStackFields {
   readonly project: FieldRef<"project", string>;
   readonly title: FieldRef<"title", string>;
   readonly doneWhen: FieldRef<"doneWhen", string>;
@@ -605,6 +611,22 @@ const reviewRoundFields = {
   }),
 };
 
+const ESCALATED_FROM_VALUES = [
+  "none",
+  "shaped",
+  "building",
+  "result-sizing",
+  "size-refused",
+  "reading",
+  "ci-failed",
+  "merging",
+  "merge-requested",
+  "stack-ci-failed",
+  "main-failed",
+  "release-waiting",
+  "release-blocked",
+] as const;
+
 export function outcomeFields(projection: OutcomeConfigProjection): OutcomeFields {
   return fields({
     project: text,
@@ -649,25 +671,7 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     ...reviewRoundFields,
     ciAfter: engine(t.string(), { default: "" }),
     releaseAttempt: engine(t.string(), { default: "" }),
-    escalatedFrom: engine(
-      t.enum([
-        "none",
-        "shaped",
-        "building",
-        "result-sizing",
-        "size-refused",
-        "reading",
-        "ci-failed",
-        "merging",
-        "merge-requested",
-        "main-failed",
-        "release-waiting",
-        "release-blocked",
-      ]),
-      {
-        default: "none",
-      },
-    ),
+    escalatedFrom: engine(t.enum(ESCALATED_FROM_VALUES), { default: "none" }),
     waivedRound: engine(t.string(), { default: "none" }),
     waivedReason: engine(t.optional(engineeringText())),
     waivedFollowUp: engine(t.optional(engineeringText())),
@@ -705,144 +709,11 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     partReplacements: engine(t.array(partReplacement), { default: [] }),
     ...consultFields,
     consultFrom: engine(t.optional(t.enum(["building", "proving"]))),
+    ...outcomeStackFieldDecls,
   });
 }
 
-type HeadCheck<Key extends string> = StructContract<
-  string,
-  { readonly [K in Key | "head"]: TypeDef<string> }
->;
-type CiHeadCheck = StructContract<
-  string,
-  {
-    readonly repo: TypeDef<string>;
-    readonly head: TypeDef<string>;
-    readonly after: TypeDef<string>;
-    readonly at: TypeDef<"head" | "merge-commit">;
-  }
->;
-type ProdSizeCheck = StructContract<
-  string,
-  {
-    readonly repo: TypeDef<string>;
-    readonly head: TypeDef<string>;
-    readonly maxLines: TypeDef<number>;
-    readonly attempt: TypeDef<string>;
-  }
->;
-type ReleasePublishedCheck = StructContract<
-  string,
-  {
-    readonly repo: TypeDef<string>;
-    readonly head: TypeDef<string>;
-    readonly attempt: TypeDef<string>;
-  }
->;
-const projectHead = contract("project-head-check", { project: text, head: text });
-
-export interface OutcomeChecks {
-  readonly ciGreen: Check<"ci.green", CiHeadCheck>;
-  readonly githubMerged: Check<"github.merged", HeadCheck<"repo">>;
-  readonly releasePublished: Check<"release.published", ReleasePublishedCheck>;
-  readonly resultDiff: Check<"result.diff", HeadCheck<"repo">>;
-  readonly resultProdSize: Check<"result.prod-size", ProdSizeCheck>;
-  readonly productionSeen: Check<"production.seen", HeadCheck<"project">>;
-  readonly noRegression: Check<"health.no-regression", HeadCheck<"repo">>;
-}
-
-export function outcomeChecks(
-  projection: OutcomeConfigProjection,
-  promotedChecks?: Readonly<Record<string, GatePromotion>>,
-): OutcomeChecks {
-  const checkOpts = promotedChecks !== undefined ? { promotedChecks } : undefined;
-  const repo = repoIdType(projection.repoIds, "Configured repository id");
-  const repoHead = contract("repo-head-check", { repo, head: text });
-  const repoHeadRelease = contract("repo-head-release-check", {
-    repo,
-    head: text,
-    attempt: t.string(),
-  });
-  const repoHeadProdSize = contract("repo-head-prod-size-check", {
-    repo,
-    head: text,
-    maxLines: lines,
-    attempt: t.string(),
-  });
-  const repoHeadCi = contract("repo-head-ci-check", {
-    repo,
-    head: text,
-    after: t.string(),
-    at: t.enum(["head", "merge-commit"]),
-  });
-  const gCheck = <
-    const Id extends string,
-    InName extends string,
-    F extends Record<string, AnyTypeDef>,
-  >(
-    id: Id,
-    def: Parameters<typeof guildCheck<Id, InName, F>>[1],
-  ) => guildCheck(id, def, checkOpts);
-  const ci = gCheck("ci.green", {
-    input: repoHeadCi,
-    ...(projection.ciObserve !== undefined
-      ? {
-          observe: projection.ciObserve,
-          guide: guide`Wait for all required CI checks to pass on ${repoHeadCi.fields.repo} at ${repoHeadCi.fields.head} before merging.`,
-        }
-      : {}),
-  });
-  const merged = gCheck("github.merged", {
-    input: repoHead,
-    ...(projection.mergedObserve !== undefined
-      ? {
-          observe: projection.mergedObserve,
-          guide: guide`Wait for GitHub to report the pull request for ${repoHead.fields.repo} at ${repoHead.fields.head} as merged.`,
-        }
-      : {}),
-  });
-  const release = gCheck("release.published", {
-    input: repoHeadRelease,
-    ...(projection.releaseObserve !== undefined
-      ? {
-          observe: projection.releaseObserve,
-          guide: guide`Wait for a published GitHub release of ${repoHeadRelease.fields.repo} whose tag contains the merge commit for ${repoHeadRelease.fields.head}.`,
-        }
-      : {}),
-  });
-  const diff = gCheck("result.diff", {
-    input: repoHead,
-    ...(projection.prodSizeObserve !== undefined ? { observe: projection.prodSizeObserve } : {}),
-    guide: guide`Record the production and total lines for review. A missing measurement or a large change never blocks a reading.`,
-  });
-  const prodSize = gCheck("result.prod-size", {
-    input: repoHeadProdSize,
-    ...(projection.prodSizeObserve !== undefined
-      ? {
-          observe: projection.prodSizeObserve,
-          guide: guide`Confirm zero production changes before skipping release verification.`,
-        }
-      : {}),
-  });
-  const prod = gCheck("production.seen", {
-    input: projectHead,
-    ...(projection.productionObserve !== undefined
-      ? { observe: projection.productionObserve }
-      : {}),
-  });
-  const health = gCheck("health.no-regression", {
-    input: repoHead,
-    ...(projection.healthObserve !== undefined ? { observe: projection.healthObserve } : {}),
-  });
-  return Object.freeze({
-    ciGreen: ci,
-    githubMerged: merged,
-    releasePublished: release,
-    resultDiff: diff,
-    resultProdSize: prodSize,
-    productionSeen: prod,
-    noRegression: health,
-  });
-}
+export { outcomeChecks, type OutcomeChecks };
 
 export function projectOutcomeConfig(
   config: AdmittedGuildConfig,

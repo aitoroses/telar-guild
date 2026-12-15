@@ -16,6 +16,7 @@ export type EscalationOrigin =
   | "ci-failed"
   | "merging"
   | "merge-requested"
+  | "stack-ci-failed"
   | "main-failed"
   | "release-waiting"
   | "release-blocked";
@@ -199,6 +200,17 @@ export type LeadAnswer =
   | { readonly _tag: "Stop"; readonly question: string }
   | { readonly _tag: "Go"; readonly decisions: Decisions }
   | { readonly _tag: "Merge"; readonly decisions: Decisions }
+  | {
+      readonly _tag: "ReconcileStack";
+      readonly finalHead: Head;
+      readonly squash: Head;
+      readonly decisions: readonly [Decision, ...Decision[]];
+    }
+  | {
+      readonly _tag: "CancelReconcileStack";
+      readonly reason: string;
+      readonly decisions: Decisions;
+    }
   | { readonly _tag: "Decide"; readonly decisions: readonly [Decision, ...Decision[]] }
   | { readonly _tag: "RetryCi"; readonly after: string }
   | { readonly _tag: "RetryRelease"; readonly decisions: Decisions }
@@ -243,6 +255,12 @@ export type EscalationResolutionAnswer =
       readonly findings: readonly [Finding, ...Finding[]];
     }
   | { readonly _tag: "GrantExtraCiRetry"; readonly after: string }
+  | {
+      readonly _tag: "GrantExtraStackReconcile";
+      readonly finalHead: Head;
+      readonly squash: Head;
+      readonly decisions: readonly [Decision, ...Decision[]];
+    }
   | { readonly _tag: "EndEscalation"; readonly reason: string };
 
 /** The owner's answer to one question: chosen option labels, free text, or both. */

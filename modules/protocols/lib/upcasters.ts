@@ -6,6 +6,7 @@ import {
   type UpcastFact,
   type Upcaster,
 } from "telar/spec";
+import { extractOriginalPrBinding } from "./upcast-pr-binding.ts";
 
 // Upcasters move an open case written under an older guild spec to the adopted one (ADR 0100).
 // Each fills only the fields the adopted schema rejects, from the case's own data and facts.
@@ -55,24 +56,50 @@ const OUTCOME_RETIRED_FIELDS = [
   "sizeFindings",
 ] as const;
 
-/** An outcome written before specRef, resultKind, releaseAttempt, partReplacements, or with retired per-shape await fields: strips awaits/awaitReason/awaitFrom and backfills missing fields. */
+const OUTCOME_STACK_BINDING_FIELDS = [
+  "originalPrNumber",
+  "originalPrUrl",
+  "originalPrHead",
+  "originalPrFact",
+  "originalPrRound",
+  "originalPrDiagnostic",
+] as const;
+
+/** An outcome written before specRef, resultKind, releaseAttempt, partReplacements, stack reconciliation fields, or with retired per-shape await fields: strips retired fields and backfills missing fields. */
 export const outcomeUpcaster: Upcaster<"guild/upcaster/outcome/1"> = defineUpcaster({
   id: "guild/upcaster/outcome/1",
-  upcast: ({ data, facts }) => {
+  upcast: ({ state, data, facts }) => {
     const cleaned = stripFields(data, OUTCOME_RETIRED_FIELDS);
     const needsResultKind = cleaned["resultKind"] === undefined;
     const needsReleaseAttempt = cleaned["releaseAttempt"] === undefined;
     const needsSpecRef = cleaned["specRef"] === undefined;
     const needsPartReplacements = cleaned["partReplacements"] === undefined;
     const needsInterruption = cleaned["interruptedRound"] === undefined;
+    const needsPrBinding = OUTCOME_STACK_BINDING_FIELDS.some((key) => cleaned[key] === undefined);
+    const needsStackRequest = cleaned["stackRequest"] === undefined;
+    const needsStackFinalHead = cleaned["stackFinalHead"] === undefined;
+    const needsStackSquash = cleaned["stackSquash"] === undefined;
+    const needsExtraStackReconcileUsed = cleaned["extraStackReconcileUsed"] === undefined;
+    const needsMainTarget = cleaned["mainTarget"] === undefined;
+    const needsMainAt = cleaned["mainAt"] === undefined;
+    const needsMergeMode = cleaned["mergeMode"] === undefined;
     if (
       !needsSpecRef &&
       !needsResultKind &&
       !needsReleaseAttempt &&
       !needsPartReplacements &&
-      !needsInterruption
-    )
+      !needsInterruption &&
+      !needsPrBinding &&
+      !needsStackRequest &&
+      !needsStackFinalHead &&
+      !needsStackSquash &&
+      !needsExtraStackReconcileUsed &&
+      !needsMainTarget &&
+      !needsMainAt &&
+      !needsMergeMode
+    ) {
       return { data: cleaned };
+    }
     const resultTag = needsResultKind
       ? facts
           .filter(
@@ -84,16 +111,59 @@ export const outcomeUpcaster: Upcaster<"guild/upcaster/outcome/1"> = defineUpcas
           .map((f) => field(field(f.payload, "payload"), "_tag"))
           .at(-1)
       : undefined;
+    const effectiveResultKind: "built" | "already-met" = needsResultKind
+      ? resultTag === "AlreadyMet"
+        ? "already-met"
+        : "built"
+      : cleaned["resultKind"] === "already-met"
+        ? "already-met"
+        : "built";
+    const binding = needsPrBinding
+      ? extractOriginalPrBinding({
+          state,
+          data: cleaned,
+          facts,
+          resultKind: effectiveResultKind,
+        })
+      : undefined;
+    const headValue = nonEmptyString(cleaned["head"]) ?? "";
     return {
       data: {
         ...cleaned,
-        ...(needsResultKind
-          ? { resultKind: resultTag === "AlreadyMet" ? "already-met" : "built" }
-          : {}),
+        ...(needsResultKind ? { resultKind: effectiveResultKind } : {}),
         ...(needsSpecRef ? { specRef: "" } : {}),
         ...(needsReleaseAttempt ? { releaseAttempt: "" } : {}),
         ...(needsPartReplacements ? { partReplacements: [] } : {}),
         ...(needsInterruption ? { interruptedRound: "none" } : {}),
+        ...(binding !== undefined
+          ? {
+              ...(cleaned["originalPrNumber"] === undefined
+                ? { originalPrNumber: binding.originalPrNumber }
+                : {}),
+              ...(cleaned["originalPrUrl"] === undefined
+                ? { originalPrUrl: binding.originalPrUrl }
+                : {}),
+              ...(cleaned["originalPrHead"] === undefined
+                ? { originalPrHead: binding.originalPrHead }
+                : {}),
+              ...(cleaned["originalPrFact"] === undefined
+                ? { originalPrFact: binding.originalPrFact }
+                : {}),
+              ...(cleaned["originalPrRound"] === undefined
+                ? { originalPrRound: binding.originalPrRound }
+                : {}),
+              ...(cleaned["originalPrDiagnostic"] === undefined
+                ? { originalPrDiagnostic: binding.originalPrDiagnostic }
+                : {}),
+            }
+          : {}),
+        ...(needsStackRequest ? { stackRequest: "" } : {}),
+        ...(needsStackFinalHead ? { stackFinalHead: "" } : {}),
+        ...(needsStackSquash ? { stackSquash: "" } : {}),
+        ...(needsExtraStackReconcileUsed ? { extraStackReconcileUsed: "none" } : {}),
+        ...(needsMainTarget ? { mainTarget: headValue } : {}),
+        ...(needsMainAt ? { mainAt: "merge-commit" } : {}),
+        ...(needsMergeMode ? { mergeMode: "ordinary" } : {}),
       },
     };
   },

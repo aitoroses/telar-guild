@@ -46,6 +46,7 @@ export {
   type PrProdSizeOptions,
   type PrProdSizeResult,
 } from "./prod-diff.ts";
+export { githubMergedObserver } from "./observers/github-merged.ts";
 export {
   GITHUB_PR_PROD_SIZE_OBSERVER_ID,
   decodeBase64Utf8,

@@ -311,4 +311,227 @@ describe("githubReleaseContainsObserver", () => {
       },
     });
   });
+
+  it("verifies a directly pinned stacked-merge squash without resolving PRs and enforces merge base plus uploaded build artifacts", () => {
+    const SQUASH = "91effc850a8d99cf81308c93a4c5c997d2fe1504";
+    const OTHER_SHA = "452c39296eb3a63dedc3e9a7c99eaa5e2d0d8bc6";
+    const observeSquash = (handler: (req: WorldNetworkRequest) => WorldNetworkResponse) =>
+      githubReleaseContainsObserver.observe(
+        {
+          check: "release.published",
+          args: { repo: "api", head: HEAD, attempt: "", squash: SQUASH },
+          params: DEFAULT_PARAMS,
+        },
+        fakePowers(handler),
+      );
+
+    // 1. Empty assets, source archive link, checksums-only, and lone installer all keep waiting.
+    const incompleteAssetSets: readonly [string, readonly unknown[]][] = [
+      ["empty assets", []],
+      [
+        "checksums only",
+        [
+          {
+            name: "SHA256SUMS",
+            state: "uploaded",
+            size: 512,
+            browser_download_url:
+              "https://github.com/acme/api/releases/download/v6.49.0/SHA256SUMS",
+          },
+        ],
+      ],
+      [
+        "lone installer script",
+        [
+          {
+            name: "install.sh",
+            state: "uploaded",
+            size: 4096,
+            browser_download_url:
+              "https://github.com/acme/api/releases/download/v6.49.0/install.sh",
+          },
+        ],
+      ],
+      [
+        "source archive link",
+        [
+          {
+            name: "source-code.tar.gz",
+            state: "uploaded",
+            size: 10240,
+            browser_download_url: "https://github.com/acme/api/archive/refs/tags/v6.49.0.tar.gz",
+          },
+        ],
+      ],
+      [
+        "non-uploaded starter asset",
+        [
+          {
+            name: "api-linux-x86_64.tar.gz",
+            state: "starter",
+            size: 10240,
+            browser_download_url:
+              "https://github.com/acme/api/releases/download/v6.49.0/api-linux-x86_64.tar.gz",
+          },
+        ],
+      ],
+      [
+        "missing upload state",
+        [
+          {
+            name: "api-linux-x86_64.tar.gz",
+            size: 10240,
+            browser_download_url:
+              "https://github.com/acme/api/releases/download/v6.49.0/api-linux-x86_64.tar.gz",
+          },
+        ],
+      ],
+      [
+        "wrong repository in browser_download_url with same tag",
+        [
+          {
+            name: "api-linux-x86_64.tar.gz",
+            state: "uploaded",
+            size: 10240,
+            browser_download_url:
+              "https://github.com/other/repo/releases/download/v6.49.0/api-linux-x86_64.tar.gz",
+          },
+        ],
+      ],
+      [
+        "non-github download URL without releases/download path",
+        [
+          {
+            name: "other.tgz",
+            state: "uploaded",
+            size: 10240,
+            browser_download_url: "https://example.org/other.tgz",
+          },
+        ],
+      ],
+      [
+        "mismatched asset name in browser_download_url",
+        [
+          {
+            name: "api-linux-x86_64.tar.gz",
+            state: "uploaded",
+            size: 10240,
+            browser_download_url:
+              "https://github.com/acme/api/releases/download/v6.49.0/other.tar.gz",
+          },
+        ],
+      ],
+      [
+        "missing positive asset size",
+        [
+          {
+            name: "api-linux-x86_64.tar.gz",
+            state: "uploaded",
+            browser_download_url:
+              "https://github.com/acme/api/releases/download/v6.49.0/api-linux-x86_64.tar.gz",
+          },
+        ],
+      ],
+    ];
+    for (const [label, assets] of incompleteAssetSets) {
+      const urls: string[] = [];
+      const res = observeSquash((req) => {
+        urls.push(req.url);
+        if (req.url.endsWith("/releases/latest")) {
+          return jsonResp(200, releaseItem("v6.49.0", "2026-12-14T17:00:00Z", { assets }));
+        }
+        if (req.url.includes(`/compare/${SQUASH}...v6.49.0`)) {
+          return jsonResp(200, { status: "ahead", merge_base_commit: { sha: SQUASH } });
+        }
+        throw new Error(`unexpected URL ${req.url}`);
+      });
+      expect(res.ok, label).toBeNull();
+      expect(
+        urls.some((u) => u.includes("/pulls")),
+        label,
+      ).toBe(false);
+    }
+
+    // 2. Wrong merge base stays waiting even with valid artifacts.
+    const wrongMergeBase = observeSquash((req) => {
+      if (req.url.endsWith("/releases/latest")) {
+        return jsonResp(
+          200,
+          releaseItem("v6.49.0", "2026-12-14T17:00:00Z", {
+            assets: [
+              {
+                name: "api-linux-x86_64.tar.gz",
+                state: "uploaded",
+                size: 1048576,
+                digest: "sha256:abcdef0123456789",
+                browser_download_url:
+                  "https://github.com/acme/api/releases/download/v6.49.0/api-linux-x86_64.tar.gz",
+              },
+            ],
+          }),
+        );
+      }
+      return jsonResp(200, { status: "ahead", merge_base_commit: { sha: OTHER_SHA } });
+    });
+    expect(wrongMergeBase.ok).toBeNull();
+
+    // 3. Valid published release with uploaded build artifact + checksum passes and records artifact refs.
+    const seenUrls: string[] = [];
+    const okRes = observeSquash((req) => {
+      seenUrls.push(req.url);
+      if (req.url.endsWith("/releases/latest")) {
+        return jsonResp(
+          200,
+          releaseItem("v6.49.0", "2026-12-14T17:05:00Z", {
+            assets: [
+              {
+                name: "api-linux-x86_64.tar.gz",
+                state: "uploaded",
+                size: 1048576,
+                digest: "sha256:abcdef0123456789",
+                browser_download_url:
+                  "https://github.com/acme/api/releases/download/v6.49.0/api-linux-x86_64.tar.gz",
+              },
+              {
+                name: "checksums.txt",
+                state: "uploaded",
+                size: 256,
+                browser_download_url:
+                  "https://github.com/acme/api/releases/download/v6.49.0/checksums.txt",
+              },
+            ],
+          }),
+        );
+      }
+      if (req.url.includes(`/compare/${SQUASH}...v6.49.0`)) {
+        return jsonResp(200, { status: "ahead", merge_base_commit: { sha: SQUASH } });
+      }
+      throw new Error(`unexpected URL ${req.url}`);
+    });
+    expect(seenUrls.some((u) => u.includes("/pulls"))).toBe(false);
+    expect(okRes).toEqual({
+      ok: true,
+      evidence: {
+        at: "2026-12-14T17:05:00.000Z",
+        refs: [
+          {
+            kind: "release",
+            id: "v6.49.0",
+            url: "https://github.com/acme/api/releases/tag/v6.49.0",
+          },
+          { kind: "commit", id: SQUASH },
+          {
+            kind: "release-artifact",
+            id: "api-linux-x86_64.tar.gz;size=1048576;digest=sha256:abcdef0123456789",
+            url: "https://github.com/acme/api/releases/download/v6.49.0/api-linux-x86_64.tar.gz",
+          },
+          {
+            kind: "release-artifact",
+            id: "checksums.txt;size=256",
+            url: "https://github.com/acme/api/releases/download/v6.49.0/checksums.txt",
+          },
+        ],
+      },
+    });
+  });
 });

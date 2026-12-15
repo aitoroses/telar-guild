@@ -68,6 +68,7 @@ describe("guild/upcaster/outcome/1", () => {
       specRef: "",
       releaseAttempt: "",
       partReplacements: [],
+      interruptedRound: "none",
     });
   });
 
@@ -89,6 +90,7 @@ describe("guild/upcaster/outcome/1", () => {
       specRef: "",
       releaseAttempt: "",
       partReplacements: [],
+      interruptedRound: "none",
     });
     const withAttempts = {
       ...data,
@@ -96,6 +98,7 @@ describe("guild/upcaster/outcome/1", () => {
       specRef: "example/project#1",
       releaseAttempt: "f-000020",
       partReplacements: [{ part: "c-000010", by: "c-000020" }],
+      interruptedRound: "f-000019",
     };
     expect(
       outcomeUpcaster.upcast(

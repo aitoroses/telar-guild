@@ -578,6 +578,9 @@ interface OutcomeFields extends FieldTable {
   readonly metBy: FieldRef<"metBy", StdTypedRef | undefined>;
   readonly resultKind: FieldRef<"resultKind", "built" | "already-met">;
   readonly round: FieldRef<"round", string | undefined>;
+  readonly interruptedRound: FieldRef<"interruptedRound", string>;
+  readonly interruptedHead: FieldRef<"interruptedHead", string | undefined>;
+  readonly interruptedReader: FieldRef<"interruptedReader", string | undefined>;
   readonly seenAttempt: FieldRef<"seenAttempt", string | undefined>;
   readonly endAtReleasedReason: FieldRef<"endAtReleasedReason", string | undefined>;
   readonly prune: FieldRef<"prune", string | undefined>;
@@ -590,6 +593,17 @@ interface OutcomeFields extends FieldTable {
   readonly consultFrom: FieldRef<"consultFrom", "building" | "proving" | undefined>;
   readonly consultResolution: FieldRef<"consultResolution", string | undefined>;
 }
+
+const reviewRoundFields = {
+  round: engine(t.optional(text)),
+  interruptedRound: engine(text, { default: "none" }),
+  interruptedHead: engine(t.optional(text)),
+  interruptedReader: engine(t.optional(t.enum(["architect", "verifier", "reviewer"]))),
+  readingScope: engine(t.enum(["full", "verifier-and-reviewer", "reviewer"]), { default: "full" }),
+  grantedRecheck: engine(t.enum(["full", "verifier-and-reviewer", "reviewer"]), {
+    default: "full",
+  }),
+};
 
 export function outcomeFields(projection: OutcomeConfigProjection): OutcomeFields {
   return fields({
@@ -632,12 +646,7 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
       default: "root",
       allowFromParentEffect: true,
     }),
-    readingScope: engine(t.enum(["full", "verifier-and-reviewer", "reviewer"]), {
-      default: "full",
-    }),
-    grantedRecheck: engine(t.enum(["full", "verifier-and-reviewer", "reviewer"]), {
-      default: "full",
-    }),
+    ...reviewRoundFields,
     ciAfter: engine(t.string(), { default: "" }),
     releaseAttempt: engine(t.string(), { default: "" }),
     escalatedFrom: engine(
@@ -686,7 +695,6 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     priorFindings: engine(t.array(t.ref<Finding>("finding")), { default: [] }),
     metBy: engine(t.optional(typedRef)),
     resultKind: engine(t.enum(["built", "already-met"]), { default: "built" }),
-    round: engine(t.optional(text)),
     seenAttempt: engine(t.optional(text)),
     endAtReleasedReason: engine(t.optional(engineeringText())),
     prune: engine(t.optional(engineeringText())),

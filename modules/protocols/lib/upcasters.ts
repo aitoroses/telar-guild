@@ -64,7 +64,14 @@ export const outcomeUpcaster: Upcaster<"guild/upcaster/outcome/1"> = defineUpcas
     const needsReleaseAttempt = cleaned["releaseAttempt"] === undefined;
     const needsSpecRef = cleaned["specRef"] === undefined;
     const needsPartReplacements = cleaned["partReplacements"] === undefined;
-    if (!needsSpecRef && !needsResultKind && !needsReleaseAttempt && !needsPartReplacements)
+    const needsInterruption = cleaned["interruptedRound"] === undefined;
+    if (
+      !needsSpecRef &&
+      !needsResultKind &&
+      !needsReleaseAttempt &&
+      !needsPartReplacements &&
+      !needsInterruption
+    )
       return { data: cleaned };
     const resultTag = needsResultKind
       ? facts
@@ -86,6 +93,7 @@ export const outcomeUpcaster: Upcaster<"guild/upcaster/outcome/1"> = defineUpcas
         ...(needsSpecRef ? { specRef: "" } : {}),
         ...(needsReleaseAttempt ? { releaseAttempt: "" } : {}),
         ...(needsPartReplacements ? { partReplacements: [] } : {}),
+        ...(needsInterruption ? { interruptedRound: "none" } : {}),
       },
     };
   },

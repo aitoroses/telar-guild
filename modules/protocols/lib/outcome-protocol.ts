@@ -1,6 +1,6 @@
 // oxfmt-ignore
 import {
-  answer, anyOf, append, authorize, bound, boundReached, casesEnded, cause, checkFailed, contract, t,
+  answer, anyChildEndedIn, anyOf, append, authorize, bound, boundReached, casesEnded, cause, checkFailed, contract, t,
   childrenEnded, childrenEndedIn, currentCase, fromAnswer, guide, literal, openChild, protocol, protocolRef, set,
   slot, step, type AnyProtocol, type ArgInput, type FieldRef, type Guide, type Need, type VariantsOf,
 } from "telar/spec";
@@ -73,6 +73,27 @@ const reason = t.string({
   description: "Why the reviewed build should stop or continue",
 });
 const reviewAnswer = contract("build-review", t.union({ Suspend: { reason }, Resume: { reason } }));
+const reviewInterruption = contract(
+  "review-interruption",
+  t.union({
+    RecordInterruption: {
+      head: t.string({
+        nonEmpty: true,
+        audience: "agent",
+        description: "Exact commit reviewed by the interrupted reader",
+      }),
+      reader: t.enum(["architect", "verifier", "reviewer"], {
+        audience: "agent",
+        description: "The reader confirmed to have stopped without a verdict",
+      }),
+      reason: t.string({
+        nonEmpty: true,
+        audience: "agent",
+        description: "Evidence that the reader stopped without a verdict",
+      }),
+    },
+  }),
+);
 
 // A check need that a repo the check does not apply to passes by its id.
 function repoCheckNeed(
@@ -93,6 +114,33 @@ function repoCheckNeed(
 }
 
 // oxfmt-ignore
+function roundReview(data: ReturnType<typeof outcomeFields>, noOpenEscalation: Need, max: number) {
+  const reading = protocolRef("reading");
+  const { round, readingScope } = data;
+  const thisReading = { where: { childField: "round", parentField: round }, allowEmpty: false } as const;
+  // An old open child does not yet know the new final state. A parent-only marker
+  // lets the parent adopt first, then its pending children can adopt in turn.
+  const interrupted = outcomeCompare.string({left:data.interruptedRound,op:"ne",right:"none"});
+  const uninterrupted = outcomeCompare.string({left:data.interruptedRound,op:"eq",right:"none"});
+  const requireFull = [set(readingScope, literal("full")),set(data.interruptedRound, literal("none"))];
+  return {
+    reading, uninterrupted,
+    extraReopenInterrupted: (origin: Need) => step("extra-reopen-interrupted", { from: "reopen-granted", to: "building",
+      needs: [origin, interrupted, slot("build")], then: requireFull }),
+    readingReady: childrenEndedIn(reading, "ready", thisReading),
+    readingsEnded: childrenEnded({ protocol: reading, ...thisReading }),
+    recordInterruption: step("record-interruption", { from: "reading", to: "reading", optional: true,
+      needs: [answer(chiefOfStaff, reviewInterruption, ["RecordInterruption"]), anyChildEndedIn(reading, "reopen", thisReading), noOpenEscalation],
+      bound: bound("reading-interruptions", { max, onLimit: chiefOfStaff }),
+      then: [set(data.interruptedReader, fromAnswer("reader")), set(data.interruptedHead, fromAnswer("head")), set(data.interruptedRound, round)],
+      guide: guide`Only after another reader formally requested changes on this round, confirm the named reader has stopped without a verdict. Record the evidence. Never interrupt active work or infer a verdict. The rejected round cannot be waived. Any fix requires full review.` }),
+    resume: step("resume-reopened", { from: "reopening", to: "building", needs: [uninterrupted, slot("build")] }),
+    resumeInterrupted: step("resume-interrupted", { from: "reopening", to: "building", needs: [interrupted, slot("build")],
+      then: requireFull }),
+  };
+}
+
+// oxfmt-ignore
 export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { seen } = outcomeJudgments;
   const { number: compareNumber, string: compareString } = outcomeCompare;
@@ -106,13 +154,12 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     extraDesignReopenUsed, extraCiRetryUsed, seenBy, readers, regressionClass, invariants, outOfScope,
     priorFindings, proofScenarios, proofChecks, proofFindings } = data;
   const escalation = protocolRef(ESCALATION_PROTOCOL_NAME);
-  const reading = protocolRef("reading");
+  const noOpenEscalation = childrenEnded({ protocol: escalation, allowEmpty: true });
+  const review = roundReview(data, noOpenEscalation, options.defaultMaxExchanges);
+  const { reading, uninterrupted, readingReady, readingsEnded } = review;
   const outcome = protocolRef("outcome");
 
-  const thisReading = { where: { childField: "round", parentField: round }, allowEmpty: false };
   const thisSeen = { where: { childField: "subject", parentField: seenAttempt }, allowEmpty: false };
-  const readingReady = childrenEndedIn(reading, "ready", thisReading);
-  const readingsEnded = childrenEnded({ protocol: reading, ...thisReading });
   const readingApproved = anyOf(readingReady, compareString({ left: waivedRound, op: "eq", right: round }));
   const escalatedFromIs = (origin: "shaped" | "building" | "result-sizing" | "size-refused" | "reading" | "ci-failed" | "merging" | "merge-requested" | "main-failed" | "release-waiting" | "release-blocked") =>
     compareString({ left: escalatedFrom, op: "eq", right: origin });
@@ -121,7 +168,6 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     escalatedFromIs("merging"), escalatedFromIs("merge-requested"), escalatedFromIs("main-failed"));
   const unusedGuard = (field: FieldRef<string, string>) =>
     compareString({ left: field, op: "eq", right: "none" });
-  const noOpenEscalation = childrenEnded({ protocol: escalation, allowEmpty: true });
   const allChildrenEnded = childrenEnded({ allowEmpty: true });
   const readersAre = (value: "reviewer" | "full") => compareString({ left: readers, op: "eq", right: value });
   // Go enters proving exactly here, so only here does a building outcome carry a proof to send back.
@@ -308,7 +354,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
           needs: [answer(chiefOfStaff, reviewAnswer, ["Resume"])],
           guide: guide`Resume through normal build admission when the blocker is resolved.` }),
       ] : []),
-      step("resume-reopened", { from: "reopening", to: "building", needs: [slot("build")] }),
+      review.resume, review.resumeInterrupted,
       step("proof-ready", { from: "proving", to: "building", needs: [answer(verifier, proofAnswer, ["Written"])],
         then: [set(proofScenarios, fromAnswer("scenarios")), set(proofChecks, fromAnswer("checks"))] }),
       step("reprove", { from: "building", to: "proving",
@@ -355,6 +401,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [readersAre("full"), compareString({ left: changeKind, op: "eq", right: "new-shape" }),
           compareString({ left: readingScope, op: "eq", right: "full" })],
         then: [resultReading(architect), resultReading(verifier), resultReading(reviewer)] }),
+      review.recordInterruption,
       step("accept", { from: "reading", to: "accepted", needs: [leadAnswers("Accept"), resultDiff({ repo, head }), readingReady, noOpenEscalation], then: [decided],
         guide: guide`If the required readings answered Ready with only non-blocking notes, answer Accept; do not spend Reopen on non-blocking polish.` }),
       step("reopen", { from: "reading", to: "reopening",
@@ -371,7 +418,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       // to satisfy static cycle-boundedness without tripping telar's FirstHit/pending_bound trap on a
       // rejected duplicate attempt (count stays at 1 forever once `*Used` is stamped).
       step("accept-with-waiver", { from: "escalated", to: "accepted",
-        needs: [escalationAnswered("AcceptWithWaiver"), escalatedFromIs("reading"), unusedGuard(waiverUsed), noOpenEscalation],
+        needs: [escalationAnswered("AcceptWithWaiver"), escalatedFromIs("reading"), unusedGuard(waiverUsed), uninterrupted, noOpenEscalation],
         then: [set(waivedRound, round), set(data.waivedFindings, fromAnswer("waivedFindings")),
           set(data.waivedFollowUp, fromAnswer("followUp")), set(data.waivedReason, fromAnswer("reason")),
           set(waiverUsed, cause.fact)],
@@ -390,7 +437,8 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         guide: guide`Only when escalatedFrom is "building", "reading", "ci-failed", "merging", "merge-requested", or "main-failed" and extraReopenUsed is "none" (one-shot). From building, result-sizing, or size-refused it resumes the build and keeps the reading scope, so the first result gets every required reading; otherwise it grants one final builder fix round with explicit blocking findings and selective readingScope recheck.` }),
       step("extra-reopen-resume-build", { from: "reopen-granted", to: "building", needs: [anyOf(escalatedFromIs("building"), escalatedFromIs("result-sizing"), escalatedFromIs("size-refused")), slot("build")] }),
       step("extra-reopen-round", { from: "reopen-granted", to: "building",
-        needs: [fixRoundOrigin, slot("build")], then: [set(readingScope, grantedRecheck)] }),
+        needs: [fixRoundOrigin, uninterrupted, slot("build")], then: [set(readingScope, grantedRecheck)] }),
+      review.extraReopenInterrupted(escalatedFromIs("reading")),
       step("grant-extra-design-reopen", { from: "escalated", to: "designing",
         needs: [escalationAnswered("GrantExtraDesignReopen"), anyOf(escalatedFromIs("shaped"), escalatedFromIs("building"), escalatedFromIs("result-sizing"), escalatedFromIs("size-refused")), unusedGuard(extraDesignReopenUsed), noOpenEscalation],
         then: [set(extraDesignReopenUsed, cause.fact)],

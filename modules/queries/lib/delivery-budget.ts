@@ -39,9 +39,9 @@ const row: Schema.Decoder<BudgetResult> = Schema.Struct({
 export const ownership = (live: boolean): string => `
 links AS MATERIALIZED (
  SELECT DISTINCT a.id original, b.id successor
- FROM cases p JOIN json_each(p.data,'$.partReplacements') pair
- JOIN cases a ON a.id=json_extract(pair.value,'$.part') AND a.parent=p.id
- JOIN cases b ON b.id=json_extract(pair.value,'$.by')
+ FROM cases p CROSS JOIN json_each(p.data,'$.partReplacements') pair
+ CROSS JOIN cases a ON a.id=json_extract(pair.value,'$.part') AND a.parent=p.id
+ CROSS JOIN cases b ON b.id=json_extract(pair.value,'$.by')
  WHERE p.protocol='outcome' AND a.protocol='outcome' AND b.protocol='outcome'
  AND a.id<>b.id AND json_extract(a.data,'$.project')=json_extract(b.data,'$.project')
 ),
@@ -63,6 +63,7 @@ selected AS (
 
 // The same installation clock drives admission and this view. Count simultaneous
 // waits once, regardless of how many branches are waiting for the same reply.
+// Keep correlated lookups on the case index. A kind scan per root multiplies trail reads.
 const clocks = `
 lead_limits AS (
  SELECT a.case_id,MIN(json_extract(a.payload,'$.payload.budget.maxElapsedMinutes')) minutes,
@@ -72,9 +73,9 @@ lead_limits AS (
 ),
 delivery_clock AS (
  SELECT selected.root,c.state,json_extract(c.data,'$.project') project,b.value budget,json_extract(c.data,'$.deliveryExtensions') extensions,
- COALESCE((SELECT MIN(f.at_ms) FROM facts f WHERE f.case_id=selected.root AND f.kind='step-taken' AND json_extract(f.payload,'$.step')='start'),
+ COALESCE((SELECT MIN(f.at_ms) FROM facts f WHERE f.case_id=selected.root AND +f.kind='step-taken' AND json_extract(f.payload,'$.step')='start'),
  CASE WHEN c.state!='ordered' THEN o.opened_at END) started,
- COALESCE((SELECT MAX(f.at_ms) FROM facts f WHERE f.case_id=selected.root AND f.kind='case-closed'),(SELECT now_ms FROM clock)) ended
+ COALESCE((SELECT MAX(f.at_ms) FROM facts f WHERE f.case_id=selected.root AND +f.kind='case-closed'),(SELECT now_ms FROM clock)) ended
  FROM selected JOIN cases c ON c.id=selected.root JOIN case_own o ON o.case_id=selected.root
  LEFT JOIN json_each(c.data,'$.deliveryBudgets') b ON json_extract(b.value,'$.orderKind')=
  CASE WHEN COALESCE(json_extract(c.data,'$.specRef'),'')='' THEN 'Order' ELSE 'OrderPart' END
@@ -113,7 +114,7 @@ rework AS (
  FROM tree t LEFT JOIN links l ON l.successor=t.member JOIN corrections f ON f.case_id=t.member
  GROUP BY root,part
 ),
-usage AS (
+usage AS MATERIALIZED (
  SELECT root,project,state,COALESCE(json_extract(budget,'$.mode'),'unconfigured') mode,
  COALESCE(MAX(0,ended-started-COALESCE(duration,0)),0) elapsedMs,
  known knownUsd, COALESCE(missing,0) unknownTurns, COALESCE(turns,0) turns,

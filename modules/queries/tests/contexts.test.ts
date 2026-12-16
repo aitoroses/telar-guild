@@ -185,6 +185,31 @@ describe("retro-window", () => {
     });
   });
 
+  it("shares legacy activity once per case within the seat's inclusive time window", () => {
+    const { open, fact, setTime, budget, close, retro } = trail();
+    for (const id of ["one", "two", "other"]) open(id, "outcome", service);
+    fact("answered", "answer-recorded", "one", { seat_id: "shared" });
+    fact("read", "message-read", "one", { seat_id: "shared" });
+    fact("sent", "message-recorded", "two", { origin: { from_seat: "shared" } });
+    fact("late", "case-wait-recorded", "other", { by_seat: "shared" });
+    fact("early", "message-acked", "other", { seat_id: "shared" });
+    fact("foreign", "case-withdrawn", "other", { by_seat: "different" });
+    setTime("early", 999);
+    setTime("sent", 62000);
+    setTime("late", 62001);
+    fact("legacy", "work-recorded", null, {
+      seat_id: "shared",
+      started_at: "1970-01-01T00:00:01.000Z",
+      ended_at: "1970-01-01T00:00:02.000Z",
+      evidence: { readingsScope: "turn", readings: { usd: 6 } },
+    });
+    for (const id of ["one", "two", "other"]) close(id);
+    expect(budget("one")).toMatchObject([{ knownUsd: 3, turns: 1 }]);
+    expect(budget("two")).toMatchObject([{ knownUsd: 3, turns: 1 }]);
+    expect(budget("other")).toMatchObject([{ knownUsd: null, turns: 0 }]);
+    expect(retro("two")).toMatchObject([{ usd: 3 }]);
+  });
+
   it("apportions a shared turn once per outcome without assigning unscoped work", () => {
     const { open, close, fact, retro } = trail();
     open("one", "outcome", service);

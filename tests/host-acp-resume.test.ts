@@ -12,6 +12,7 @@ import {
   jsonLines,
   prepareAttachWorld,
   trailPayloads,
+  trailFile,
   workspaceDirs,
   type AcpTurn,
   type AttachWorld,
@@ -41,11 +42,12 @@ function processGone(pid: number): boolean {
   }
 }
 
-async function waitForFile(file: string): Promise<void> {
-  mkdirSync(path.dirname(file), { recursive: true });
-  const watcher = watch(path.dirname(file));
+// A running host keeps the trail open. The hold file is published before
+// the seat-bound write, so even a coalesced journal event wakes the reader.
+async function waitForHold(w: AttachWorld, seat: string): Promise<void> {
+  const watcher = watch(trailFile(w) + "-wal");
   try {
-    while (!existsSync(file)) await once(watcher, "change");
+    while (!existsSync(w.holdFile(seat))) await once(watcher, "change");
   } finally {
     watcher.close();
   }
@@ -62,8 +64,7 @@ async function runningTurnWorld(tag: string, turn: Omit<AcpTurn, "socket">) {
   const host = w.telar(["host", "--once"]);
   const prompted = await g.next();
   g.close();
-  const seat = await w.seat();
-  await w.writeResume({});
+  const seat = await w.writeResume({});
   return { w, host, prompted, seat };
 }
 
@@ -279,9 +280,12 @@ describe("guild/runtime/acp/1 attach hold on the built installation", () => {
   it("hold: attach waits for the running turn, then resumes its session", async () => {
     const { w, host, prompted, seat } = await runningTurnWorld("wait-turn", { usage: TURN_USAGE });
     const attach = w.telar(["attach", seat]);
-    await waitForFile(w.holdFile(seat));
-    expect(jsonLines(w.resumeLog)).toEqual([]);
-    prompted.end();
+    try {
+      await waitForHold(w, seat);
+      expect(jsonLines(w.resumeLog)).toEqual([]);
+    } finally {
+      prompted.end();
+    }
     expect((await host).status).toBe(0);
     const out = await attach;
     expect(out.status, out.stdout + out.stderr).toBe(0);

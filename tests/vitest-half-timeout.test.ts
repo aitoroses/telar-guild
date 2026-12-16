@@ -1,11 +1,10 @@
-import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
-import { overHalfTimeout } from "../lint/vitest-half-timeout.ts";
+import { describe, expect, it, vi } from "vitest";
+import { HalfTimeoutReporter, overHalfTimeout } from "../lint/vitest-half-timeout.ts";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "..");
+import { createVitest, type TestCase } from "vitest/node";
 
 describe("overHalfTimeout", () => {
   it("is false at exactly half the timeout", () => {
@@ -22,70 +21,47 @@ describe("overHalfTimeout", () => {
 describe("HalfTimeoutReporter in vitest watch", () => {
   it("reports a slow rerun and keeps watching, then reports a fast rerun clean", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "half-timeout-watch-"));
-    const testFile = path.join(root, "t.test.mjs");
-    const writeTest = (sleepMs: number) =>
-      writeFileSync(
-        testFile,
-        `it("t", { timeout: 1000 }, async () => { await new Promise((r) => setTimeout(r, ${sleepMs})); });\n`,
-      );
-    writeFileSync(
-      path.join(root, "vitest.config.mjs"),
-      [
-        `import { HalfTimeoutReporter } from ${JSON.stringify(path.join(REPO_ROOT, "lint/vitest-half-timeout.ts"))};`,
-        `export default { test: { globals: true, include: ["t.test.mjs"], reporters: ["default", new HalfTimeoutReporter()] } };`,
-      ].join("\n"),
-    );
-    writeTest(0);
-    const { CI: _ci, ...env } = process.env;
-    // One pipe for stdout and stderr keeps the reporter's lines before the watch banner that
-    // vitest prints after them.
-    const child = spawn(
-      "/bin/sh",
-      [
-        "-c",
-        'exec "$0" "$@" 2>&1',
-        process.execPath,
-        path.join(REPO_ROOT, "node_modules/vitest/vitest.mjs"),
-        "--watch",
-        "--root",
-        root,
-      ],
-      { cwd: root, env: { ...env, NO_COLOR: "1" }, stdio: ["ignore", "pipe", "ignore"] },
-    );
-    let output = "";
-    let wait: { readonly count: number; readonly settle: (exited?: Error) => void } | undefined;
-    const onData = (chunk: Buffer) => {
-      output += chunk.toString();
-      if (wait && output.split("Waiting for file changes").length - 1 >= wait.count) wait.settle();
-    };
-    child.stdout.on("data", onData);
-    child.on("exit", (code) => wait?.settle(new Error(`vitest watch exited ${code}:\n${output}`)));
-    const iteration = (count: number) =>
-      new Promise<void>((resolve, reject) => {
-        wait = {
-          count,
-          settle: (exited) => {
-            wait = undefined;
-            if (exited) reject(exited);
-            else resolve();
-          },
-        };
-        onData(Buffer.alloc(0));
-      });
+    writeFileSync(path.join(root, "t.test.mjs"), 'it("t", { timeout: 1000 }, () => {});');
+    const timings = [0, 600, 0];
+    class RecordedTiming extends HalfTimeoutReporter {
+      override onTestCaseResult(test: TestCase): void {
+        const diagnostic = test.diagnostic();
+        const duration = timings.shift();
+        if (!diagnostic || duration === undefined) throw new Error("Missing test timing");
+        const spy = vi.spyOn(test, "diagnostic").mockReturnValue({ ...diagnostic, duration });
+        try {
+          super.onTestCaseResult(test);
+        } finally {
+          spy.mockRestore();
+        }
+      }
+    }
+    const runner = await createVitest("test", {
+      root,
+      config: false,
+      globals: true,
+      watch: true,
+      reporters: [new RecordedTiming()],
+    });
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const previous = process.exitCode;
     try {
-      await iteration(1);
-      writeTest(600);
-      await iteration(2);
-      writeTest(0);
-      await iteration(3);
-      const [fast, slow, again] = output.split("Waiting for file changes");
-      expect(fast).not.toContain("more than half");
-      expect(slow).toMatch(/t\.test\.mjs > t: \d+ ms is more than half its 1000 ms timeout/);
+      await runner.start();
+      expect(stderr).not.toHaveBeenCalled();
+      const specs = await runner.globTestSpecifications();
+      await runner.rerunTestSpecifications(specs);
+      expect(process.exitCode).toBe(1);
+      const slow = stderr.mock.calls.flat().join("");
+      expect(slow).toContain("t.test.mjs > t: 600 ms is more than half its 1000 ms timeout");
       expect(slow).toContain("FAIL 1 passing test(s) took more than half their timeout");
-      expect(again).not.toContain("more than half");
-      expect(child.exitCode).toBeNull();
+      stderr.mockClear();
+      await runner.rerunTestSpecifications(specs);
+      expect(stderr).not.toHaveBeenCalled();
+      expect(timings).toEqual([]);
     } finally {
-      child.kill();
+      process.exitCode = previous;
+      stderr.mockRestore();
+      await runner.close();
       rmSync(root, { recursive: true, force: true });
     }
   });

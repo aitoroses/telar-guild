@@ -26,7 +26,7 @@ changed_files() {
     echo "."
     return
   fi
-  { git diff --name-only "$base"; git ls-files --others --exclude-standard; } | LC_ALL=C sort -u
+  { git -c core.fsmonitor=false diff --name-only "$base"; git -c core.fsmonitor=false ls-files --others --exclude-standard; } | LC_ALL=C sort -u
 }
 
 plan() {

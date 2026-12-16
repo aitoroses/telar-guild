@@ -19,6 +19,8 @@ Amended
 
 ## Amended
 
+Successor: [ADR 0140](0140-report-slow-checks-on-the-command-that-runs-them.md)
+
 Successor: [ADR 0111](0111-guild-pr-titles-follow-conventional-commits-as-a-required-check.md)
 
 Pin-bump and release PRs report Commit Status `pr-title` so they satisfy the required PR-title check on `main`.

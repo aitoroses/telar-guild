@@ -34,7 +34,7 @@ This example sets `manual: true` on every role the work needs, so `telar host --
 <!-- x-release-please-start-version -->
 
 ```ts
-import { "guild" as installation } from "github:aitoroses/telar-guild@v0.66.5";
+import { "guild" as installation } from "github:aitoroses/telar-guild@v0.66.6";
 
 export default installation.config({
   name: "acme",
@@ -105,7 +105,7 @@ The seat needs a session from a previous turn on [`guild/runtime/acp/1`](../refe
 <!-- x-release-please-start-version -->
 
 ```ts
-import { "guild" as installation } from "github:aitoroses/telar-guild@v0.66.5";
+import { "guild" as installation } from "github:aitoroses/telar-guild@v0.66.6";
 
 export default installation.config({
   name: "acme",

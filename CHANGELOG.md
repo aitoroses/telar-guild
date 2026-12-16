@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.66.6](https://github.com/aitoroses/telar-guild/compare/v0.66.5...v0.66.6) (2026-12-16)
+
+
+### Bug Fixes
+
+* **verifier:** check proof commands against the base revision and seat environment ([bc19941](https://github.com/aitoroses/telar-guild/commit/bc199414de0889f33200c71ca2444058c29c2d27))
+* **verifier:** check proof commands against the base revision and seat environment ([cadde82](https://github.com/aitoroses/telar-guild/commit/cadde824d05c125561ff2cca620b0ed50b4973e6))
+
 ## [0.66.5](https://github.com/aitoroses/telar-guild/compare/v0.66.4...v0.66.5) (2026-12-16)
 
 

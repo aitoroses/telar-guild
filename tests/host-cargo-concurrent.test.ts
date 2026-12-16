@@ -18,10 +18,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { afterAll, describe, expect, inject, it } from "vitest";
 import {
-  linkRustProbe,
-  loadRustToolchain,
   initRustFixtureOrigin,
   resolveMeasuredFixtureBase,
   writeEnvAcp,
@@ -41,11 +39,7 @@ import { parseStatusView } from "./lib/trail-seats.ts";
 
 const { assignedBase, fixtureDir } = resolveMeasuredFixtureBase(process.env);
 const fixtureScratch = mkdtempSync(path.join(fixtureDir, "cargo-concurrent-"));
-let cargoDir: string;
-beforeAll(() => {
-  cargoDir = loadRustToolchain(fixtureScratch);
-});
-beforeAll(() => linkRustProbe(fixtureScratch, cargoDir));
+const cargoDir = inject("cargoDir");
 let hostPass: ReturnType<typeof runTelar> | undefined;
 afterAll(async () => {
   // A filtered run can end at the ready barrier while the two builds are still running.

@@ -1,10 +1,11 @@
 import * as Schema from "effect/Schema";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -13,6 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { promisify } from "node:util";
 import { FAKE_ACP_RUNTIME } from "./fake-acp.ts";
 import { git } from "./host-harness.ts";
 
@@ -329,35 +331,27 @@ function cargoBinDir(): string {
   return path.dirname(cargoPath);
 }
 
-// Check the selected compiler before compiling anything. On a cold runner
-// loading rustc and its shared libraries can dominate fixture setup.
-export function loadRustToolchain(measuredScratch: string): string {
+// The two build proofs share a compiler, never their target or build directories.
+export async function prepareRustToolchain(): Promise<string> {
+  const { fixtureDir } = resolveMeasuredFixtureBase(process.env);
   const cargoDir = cargoBinDir();
-  execFileSync(path.join(cargoDir, "rustc"), ["--version"], {
-    cwd: measuredScratch,
-    env: { PATH: `${cargoDir}:/usr/bin:/bin`, TMPDIR: measuredScratch },
-    stdio: "pipe",
-  });
-  return cargoDir;
-}
-
-// Emit metadata and link the probe in one compiler invocation.
-export function linkRustProbe(measuredScratch: string, cargoDir: string): void {
-  const dir = path.join(measuredScratch, ".rust-warmup");
-  mkdirSync(dir, { recursive: true });
+  const rustc = path.join(cargoDir, "rustc");
+  const run = promisify(execFile);
+  const dir = mkdtempSync(path.join(fixtureDir, "cargo-probe-"));
+  const options = { cwd: dir, env: { PATH: cargoDir + ":/usr/bin:/bin", TMPDIR: dir } };
+  console.time("Cargo proof toolchain");
   try {
+    await run(rustc, ["--version"], options);
     const src = path.join(dir, "main.rs");
     writeFileSync(src, "fn main() {}\n", "utf8");
-    execFileSync(
-      path.join(cargoDir, "rustc"),
+    await run(
+      rustc,
       ["--emit=metadata,link", "-C", "debuginfo=0", "-C", "codegen-units=1", src, "--out-dir", dir],
-      {
-        cwd: dir,
-        env: { PATH: `${cargoDir}:/usr/bin:/bin`, TMPDIR: dir },
-        stdio: "pipe",
-      },
+      options,
     );
+    return cargoDir;
   } finally {
+    console.timeEnd("Cargo proof toolchain");
     rmSync(dir, { recursive: true, force: true });
   }
 }

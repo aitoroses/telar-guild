@@ -10,11 +10,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { afterAll, describe, expect, inject, it } from "vitest";
 import { CACHEDIR_TAG_SIGNATURE, cargoCacheDirTag } from "../modules/world/index.ts";
 import {
-  linkRustProbe,
-  loadRustToolchain,
   initRustFixtureOrigin,
   resolveMeasuredFixtureBase,
   sumTreeBytes,
@@ -36,11 +34,7 @@ import { parseStatusView } from "./lib/trail-seats.ts";
 
 const { assignedBase, fixtureDir } = resolveMeasuredFixtureBase(process.env);
 const fixtureScratch = mkdtempSync(path.join(fixtureDir, "cargo-accounting-"));
-let cargoDir: string;
-beforeAll(() => {
-  cargoDir = loadRustToolchain(fixtureScratch);
-});
-beforeAll(() => linkRustProbe(fixtureScratch, cargoDir));
+const cargoDir = inject("cargoDir");
 afterAll(() => rmSync(fixtureScratch, { recursive: true, force: true }));
 
 const StatusDiskSchema = Schema.fromJsonString(

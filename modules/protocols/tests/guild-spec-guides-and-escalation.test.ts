@@ -786,6 +786,21 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
     expect(spec.roles["area"]?.guide).toContain('"ritual"');
   });
 
+  it("keeps verifier commands faithful to the order and the assigned environment", () => {
+    const guide = guildInstallation(testConfig()).roles["verifier"]?.guide;
+    const skill = readFileSync(
+      path.resolve(import.meta.dirname, "../../../skills/guild/SKILL.md"),
+      "utf8",
+    );
+    for (const text of [guide, skill.split("### verifier")[1]?.split("### ")[0]]) {
+      expect(text).toContain("task definitions on the base revision");
+      expect(text).toContain("Preserve the assigned environment");
+      expect(text).toContain("empty selection");
+      expect(text).toContain("exit status before shortening output");
+      expect(text).toContain("skipped required cases");
+    }
+  });
+
   it("carries interface-as-test-surface and named companion skill guidance on technical roles and skill", () => {
     const spec = guildInstallation(testConfig());
     for (const roleName of ["architect", "builder", "verifier", "reviewer"] as const) {

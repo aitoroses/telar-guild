@@ -2,7 +2,7 @@ explore_depth := "2"
 export NODE_COMPILE_CACHE := justfile_directory() / "node_modules/.cache/node-compile"
 
 check:
-    node scripts/check.ts --local fmt-check lint typecheck test hygiene
+    bash scripts/check.sh --local fmt-check lint typecheck test hygiene
 
 fmt:
     pnpm exec oxfmt .
@@ -70,7 +70,7 @@ hygiene:
     run_bg "check-adr-status" bash scripts/check-adr-status.sh
     run_bg "check-personal" scripts/check-personal.sh
     run_bg "release-proof-reuse" bash scripts/check-release-cut-test.sh
-    run_bg "check-feedback" node --test scripts/check.test.ts
+    run_bg "check-feedback" bash scripts/check-test.sh
     run_bg "typos" typos
     run_bg "taplo" taplo check
     run_bg "actionlint" actionlint

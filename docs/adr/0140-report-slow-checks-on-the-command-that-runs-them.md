@@ -4,7 +4,7 @@
 
 ## Decision
 
-Use the same [timer](../../scripts/check.ts) around the local `just check`
+Use the same [timer](../../scripts/check.sh) around the local `just check`
 and each CI recipe. At 60 seconds it reports the active command, the delay
 it adds to every edit, and the exact flags for reproduction. Compare the
 same suite and cache state before and after removing repeated work. CI

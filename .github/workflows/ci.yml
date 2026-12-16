@@ -59,7 +59,7 @@ jobs:
           GATE_BASE: ${{ matrix.recipe == 'lint' && (github.event_name == 'workflow_dispatch' && 'origin/main' || 'HEAD^1') || '' }}
           UPCASTER_BASE: ${{ matrix.recipe == 'lint' && (github.event_name == 'workflow_dispatch' && 'origin/main' || 'HEAD^1') || '' }}
           TEST_TIME_BASE: ${{ matrix.recipe == 'lint' && (github.event_name == 'workflow_dispatch' && 'origin/main' || 'HEAD^1') || '' }}
-        run: node scripts/check.ts ${{ matrix.recipe }}
+        run: bash scripts/check.sh ${{ matrix.recipe }}
 
   telar:
     runs-on: ubuntu-latest
@@ -147,4 +147,4 @@ jobs:
         run: node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/primitives/index.ts"; resolvePinnedTelarBin();'
       - if: steps.affected.outputs.code == 'true'
         timeout-minutes: ${{ matrix.timeout }}
-        run: node scripts/check.ts ${{ matrix.run }}
+        run: bash scripts/check.sh ${{ matrix.run }}

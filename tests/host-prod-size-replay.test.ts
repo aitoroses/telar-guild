@@ -348,13 +348,13 @@ export default guild.config({
     const state = await prodSizeReplayPartReady();
     const st = await state.statusJson();
     const builders = st.seats.filter((s) => s.role === "builder");
-    const builderByCase = new Map<string, string>();
-    for (const s of builders) {
-      const sv = await state.showSeat(s.seat);
-      for (const d of sv.debts) {
-        builderByCase.set(d.case, s.seat);
-      }
-    }
+    const assignments = await Promise.all(
+      builders.map(async ({ seat }) => {
+        const { debts } = await state.showSeat(seat);
+        return debts.map((debt) => [debt.case, seat] as const);
+      }),
+    );
+    const builderByCase = new Map(assignments.flat());
 
     const builtCases = [
       { caseId: "c-000002", head: recordedHeadOf(479), reportedProd: 112, reportedTotal: 112 },

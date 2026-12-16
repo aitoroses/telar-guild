@@ -2,6 +2,7 @@ import { GO } from "./lib/delivery-decisions.ts";
 import * as Schema from "effect/Schema";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import {
   chmodSync,
   cpSync,
@@ -13,6 +14,7 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  watch,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
@@ -44,7 +46,15 @@ beforeAll(() => {
   cargoDir = loadRustToolchain(fixtureScratch);
 });
 beforeAll(() => linkRustProbe(fixtureScratch, cargoDir));
-afterAll(() => rmSync(fixtureScratch, { recursive: true, force: true }));
+let hostPass: ReturnType<typeof runTelar> | undefined;
+afterAll(async () => {
+  // A filtered run can end at the ready barrier while the two builds are still running.
+  try {
+    await hostPass;
+  } finally {
+    rmSync(fixtureScratch, { recursive: true, force: true });
+  }
+});
 
 const DESIGN = {
   _tag: "Design",
@@ -342,6 +352,7 @@ appendFileSync(${JSON.stringify(resumeLog)}, JSON.stringify({
       home,
       env,
       rustRepo,
+      barrierDir,
       reportDir,
       acpLog,
       resumeLog,
@@ -406,12 +417,38 @@ appendFileSync(${JSON.stringify(resumeLog)}, JSON.stringify({
     expect(existsSync(path.join(root, "go.json"))).toBe(true);
   });
 
-  const concurrentRun = checkpoint(async () => {
-    const { binPath, root, config, home, env, rustRepo, reportDir, acpLog, resumeLog } =
-      await preparedWorld();
+  const readySeats = checkpoint(async () => {
+    const ctx = await preparedWorld();
+    const { binPath, config, home, env, barrierDir } = ctx;
+    const ready = path.join(barrierDir, "ready");
+    writeFileSync(ready, "");
+    const arrivals = watch(ready);
+    try {
+      // Observe the workers' existing barrier. Both must validate metadata and
+      // write to their assigned directories before either can start compiling.
+      const pass = runTelar(binPath, ["host", "--once"], config, home, env);
+      hostPass = pass;
+      const seats = () => readFileSync(ready, "utf8").split("\n").filter(Boolean);
+      while (seats().length < 2) {
+        const event = await Promise.race([pass, once(arrivals, "change")]);
+        if ("status" in event) break;
+      }
+      return { ctx, pass, ids: seats() };
+    } finally {
+      arrivals.close();
+    }
+  });
 
-    // One pass spawns BOTH builder seats concurrently on rev-A and rev-B
-    const buildPass = await runTelar(binPath, ["host", "--once"], config, home, env);
+  it("reaches the writable Cargo metadata barrier in two distinct seats", async () => {
+    const { ids } = await readySeats();
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+  });
+
+  const concurrentRun = checkpoint(async () => {
+    const { ctx, pass, ids } = await readySeats();
+    const { home, reportDir, acpLog } = ctx;
+    const buildPass = await pass;
     expect(buildPass.status, buildPass.stdout + buildPass.stderr).toBe(0);
 
     const errFile = path.join(home, ".local", "state", "telar", "acme", "runner-errors.json");
@@ -428,21 +465,8 @@ appendFileSync(${JSON.stringify(resumeLog)}, JSON.stringify({
     if (reportA === undefined || reportB === undefined) {
       throw new Error(`expected rev-A and rev-B reports, got: ${JSON.stringify(reports)}`);
     }
-    const seatA = reportA.seatId;
-    const seatB = reportB.seatId;
-    return {
-      binPath,
-      root,
-      config,
-      home,
-      env,
-      rustRepo,
-      seatA,
-      seatB,
-      reportA,
-      reportB,
-      resumeLog,
-    };
+    expect(new Set([reportA.seatId, reportB.seatId])).toEqual(new Set(ids));
+    return { ...ctx, seatA: reportA.seatId, seatB: reportB.seatId, reportA, reportB };
   });
 
   it("runs two concurrent seats on different revisions with isolated metadata, builds, and unchanged binary hashes", async () => {

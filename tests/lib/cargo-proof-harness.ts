@@ -342,11 +342,23 @@ export async function prepareRustToolchain(): Promise<string> {
   console.time("Cargo proof toolchain");
   try {
     await run(rustc, ["--version"], options);
+    console.timeLog("Cargo proof toolchain", "compiler available");
     const src = path.join(dir, "main.rs");
-    writeFileSync(src, "fn main() {}\n", "utf8");
+    // Include libtest in the one probe so neither seat pays its first link at the barrier.
+    writeFileSync(src, "#[test] fn probe() {}\n", "utf8");
     await run(
       rustc,
-      ["--emit=metadata,link", "-C", "debuginfo=0", "-C", "codegen-units=1", src, "--out-dir", dir],
+      [
+        "--test",
+        "--emit=metadata,link",
+        "-C",
+        "debuginfo=0",
+        "-C",
+        "codegen-units=1",
+        src,
+        "--out-dir",
+        dir,
+      ],
       options,
     );
     return cargoDir;

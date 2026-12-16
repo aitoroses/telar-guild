@@ -500,7 +500,11 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
         {
           case: "$o2",
           seat: "$lead",
-          payload: { _tag: "LoopEscalation", question: "Waive round 2 finding" },
+          payload: {
+            _tag: "DisputeBlocker",
+            question:
+              "At head-w2-2 the request for a null header fallback goes beyond the accepted inputs. Can it be deferred?",
+          },
         },
         {
           bind: { $esc_w2a: bindChildOn("$o2", "escalation") },

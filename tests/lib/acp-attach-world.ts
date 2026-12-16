@@ -113,7 +113,7 @@ export interface AttachWorld {
   readonly workspaces: string;
   readonly telar: (args: readonly string[]) => Promise<TelarRun>;
   readonly seat: () => Promise<string>;
-  readonly writeResume: (extra: Json) => Promise<void>;
+  readonly writeResume: (extra: Json) => Promise<string>;
 }
 
 const MANUAL = { manual: true } as const;
@@ -262,11 +262,13 @@ export function prepareAttachWorld(scratch: string, o: AttachWorldOptions): Atta
     telar,
     seat,
     writeResume: async (extra) => {
-      const held = holdFile(await seat());
+      const id = await seat();
+      const held = holdFile(id);
       writeFileSync(
         resumeCfg,
         JSON.stringify({ log: resumeLog, holdFile: held, transcriptDir, ...extra }),
       );
+      return id;
     },
   };
 }
@@ -290,10 +292,13 @@ export function jsonLines(file: string): readonly Json[] {
     .filter(isJsonRecord);
 }
 
+export function trailFile(w: Pick<AttachWorld, "world">): string {
+  return path.join(w.world.home, ".local/share/telar/acme/trail.sqlite");
+}
+
 /** Payloads of one fact kind on the instance's trail, oldest first. */
 export function trailPayloads(w: Pick<AttachWorld, "world">, kind: string): readonly Json[] {
-  const trail = path.join(w.world.home, ".local/share/telar/acme/trail.sqlite");
-  const db = new DatabaseSync(trail, { readOnly: true });
+  const db = new DatabaseSync(trailFile(w), { readOnly: true });
   try {
     return db
       .prepare("SELECT payload FROM facts WHERE kind = ? ORDER BY seq ASC")

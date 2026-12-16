@@ -62,7 +62,8 @@ const DESIGN = {
 const WORKER_SCRIPT = `
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, unlinkSync, watch, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import { appendFileSync, readFileSync, realpathSync, unlinkSync, watch, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const cfg = JSON.parse(readFileSync(process.argv[2], "utf8"));
@@ -79,21 +80,19 @@ if (isRevB) {
 }
 const revision = execFileSync("git", ["rev-parse", "HEAD"], { cwd: process.cwd(), encoding: "utf8" }).trim();
 
-const waitForCount = async (suffix, count) => {
-  const done = () => readdirSync(cfg.barrierDir).filter((f) => f.endsWith(suffix)).length >= count;
-  if (done()) return;
-  await new Promise((resolve) => {
-    const w = watch(cfg.barrierDir, () => {
-      if (done()) {
-        w.close();
-        resolve();
-      }
-    });
-    if (done()) {
-      w.close();
-      resolve();
+// One append per seat. Watch the file itself so directory event batching
+// cannot hold a worker up after its peer has already arrived.
+const rendezvous = async (phase) => {
+  const file = path.join(cfg.barrierDir, phase);
+  appendFileSync(file, seatId + "\\n");
+  const arrivals = watch(file);
+  try {
+    while (new Set(readFileSync(file, "utf8").trim().split("\\n")).size < 2) {
+      await once(arrivals, "change");
     }
-  });
+  } finally {
+    arrivals.close();
+  }
 };
 
 const metaRaw = execFileSync("cargo", ["metadata", "--offline", "--no-deps", "--format-version", "1"], {
@@ -114,8 +113,7 @@ for (const dir of [physTarget, physBuild]) {
   unlinkSync(probe);
 }
 
-writeFileSync(path.join(cfg.barrierDir, \`\${seatId}.ready\`), revision, "utf8");
-await waitForCount(".ready", 2);
+await rendezvous("ready");
 
 const commands = [
   "cargo metadata --offline --no-deps --format-version 1",
@@ -132,8 +130,7 @@ const sha256 = (p) => createHash("sha256").update(readFileSync(p)).digest("hex")
 const hashBefore = sha256(binPath);
 const outputBefore = execFileSync(binPath, [], { encoding: "utf8" }).trim();
 
-writeFileSync(path.join(cfg.barrierDir, \`\${seatId}.built\`), hashBefore, "utf8");
-await waitForCount(".built", 2);
+await rendezvous("built");
 
 const hashAfter = sha256(binPath);
 const outputAfter = execFileSync(binPath, [], { encoding: "utf8" }).trim();

@@ -1,6 +1,5 @@
 import { GO } from "./lib/delivery-decisions.ts";
 import * as Schema from "effect/Schema";
-import { execFileSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -217,7 +216,6 @@ writeFileSync(
 
   const preparedAccounting = checkpoint(async () => {
     const { binPath, world, env, reportPath } = await designedAccounting();
-    execFileSync("rustc", ["--version"], { env, stdio: "pipe" });
     await runTelar(binPath, ["host", "--once"], world.config, world.home, env);
     const s1 = parseStatusView(
       await runTelar(binPath, ["status", "--json"], world.config, world.home, env),

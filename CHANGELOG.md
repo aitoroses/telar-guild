@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.67.1](https://github.com/aitoroses/telar-guild/compare/v0.67.0...v0.67.1) (2026-12-16)
+
+
+### Performance Improvements
+
+* attribute legacy work once per turn in delivery and retro queries ([#390](https://github.com/aitoroses/telar-guild/issues/390)) ([97e56c5](https://github.com/aitoroses/telar-guild/commit/97e56c5fa72d71238fc251bd5c43671624846efe))
+
 ## [0.67.0](https://github.com/aitoroses/telar-guild/compare/v0.66.7...v0.67.0) (2026-12-16)
 
 

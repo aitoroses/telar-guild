@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.67.0](https://github.com/aitoroses/telar-guild/compare/v0.66.7...v0.67.0) (2026-12-16)
+
+
+### Features
+
+* preserve acceptance and bound delivery rework across attempts ([#386](https://github.com/aitoroses/telar-guild/issues/386)) ([d94cf24](https://github.com/aitoroses/telar-guild/commit/d94cf246748191c7cd7da820605aa9b59cc217ca))
+
 ## [0.66.7](https://github.com/aitoroses/telar-guild/compare/v0.66.6...v0.66.7) (2026-12-16)
 
 

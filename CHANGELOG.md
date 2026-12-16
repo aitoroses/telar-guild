@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.67.2](https://github.com/aitoroses/telar-guild/compare/v0.67.1...v0.67.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* show prior review grants and interruptions before escalation ([#392](https://github.com/aitoroses/telar-guild/issues/392)) ([a32e355](https://github.com/aitoroses/telar-guild/commit/a32e355d41ef6ea47eb7156426fa3b5b6763b4fd))
+
 ## [0.67.1](https://github.com/aitoroses/telar-guild/compare/v0.67.0...v0.67.1) (2026-12-16)
 
 

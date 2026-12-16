@@ -185,7 +185,17 @@ export function buildOutcomeSplitReplaceScenarios(cfg: Cfg): readonly NamedScena
         {
           view: deliveryReviews,
           args: { case: "c-000003" },
-          rows: [{ part: "c-000003", attempts: 2, rounds: 1, rejected: 0, interrupted: 0 }],
+          rows: [
+            {
+              part: "c-000003",
+              attempts: 2,
+              rounds: 1,
+              rejected: 0,
+              interrupted: 0,
+              extraReopenUsed: "none",
+              interruptedRound: "none",
+            },
+          ],
         },
       ],
     },

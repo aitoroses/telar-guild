@@ -271,7 +271,7 @@ it("counts each round once per linked attempt and keeps unrelated outcomes separ
   });
   open("item", "outcome", service, "split");
   open("sibling", "outcome", service, "split");
-  open("retry", "outcome", service);
+  open("retry", "outcome", { ...service, extraReopenUsed: "f-000005", interruptedRound: "first" });
   open("other", "outcome", service);
   open("foreign", "outcome", { ...service, project: "beta" });
   for (const id of ["item", "retry", "other", "foreign"]) {
@@ -282,14 +282,17 @@ it("counts each round once per linked attempt and keeps unrelated outcomes separ
   }
   open("fresh", "reading", { round: "second" }, "retry");
   verdict("fresh", "approved");
-  const expected = [{ part: "item", attempts: 2, rounds: 3, rejected: 2, interrupted: 2 }];
-  expect(delivery("item")).toEqual(expected);
-  expect(delivery("retry")).toEqual(expected);
+  const unknown = { extraReopenUsed: "unknown", interruptedRound: "unknown" };
+  const expected = { part: "item", attempts: 2, rounds: 3, rejected: 2, interrupted: 2 };
+  expect(delivery("item")).toEqual([{ ...expected, ...unknown }]);
+  expect(delivery("retry")).toEqual([
+    { ...expected, extraReopenUsed: "f-000005", interruptedRound: "first" },
+  ]);
   expect(delivery("sibling")).toEqual([
-    { part: "sibling", attempts: 2, rounds: 1, rejected: 1, interrupted: 1 },
+    { ...unknown, part: "sibling", attempts: 2, rounds: 1, rejected: 1, interrupted: 1 },
   ]);
   expect(delivery("split")).toEqual([
-    { part: "split", attempts: 1, rounds: 0, rejected: 0, interrupted: 0 },
+    { ...unknown, part: "split", attempts: 1, rounds: 0, rejected: 0, interrupted: 0 },
   ]);
   expect(delivery("fresh")).toEqual([]);
   expect(delivery("missing")).toEqual([]);

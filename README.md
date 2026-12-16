@@ -42,6 +42,12 @@ Use `telar query delivery-contract <case> --json` to compare the original order 
 Use `telar query delivery-reviews <case>` for repeated attempts and
 `telar query delivery-budget <case> --json` for shared time and spend.
 `telar query delivery-budget all --json` includes historical deliveries.
+
+Before requesting another correction, run `telar query delivery-reviews <case> --json`.
+Counts include recorded replacements. The grant and interruption belong to the requested outcome.
+A fact in `extraReopenUsed` means the single extra correction was spent. A missing historical field
+reads `unknown`. Check `telar case <case>` for the remaining conditions.
+
 A missing price makes the reported cost a lower bound. Counts and line estimates
 are evidence for planning. The lead records the reasons for Go before work starts.
 

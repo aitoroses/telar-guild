@@ -1,18 +1,11 @@
-import { execFileSync } from "node:child_process";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { inject } from "vitest";
 import { parseStatusView } from "./trail-seats.ts";
 import {
+  initOrigin,
   isJsonRecord,
   openingWorld,
   runTelar,
@@ -129,21 +122,6 @@ const ROLES = [
 ] as const;
 export const TURN_USAGE = { inputTokens: 1000, outputTokens: 200 } as const;
 
-function gitOrigin(dir: string): void {
-  mkdirSync(dir, { recursive: true });
-  const env = {
-    ...process.env,
-    GIT_CONFIG_GLOBAL: "/dev/null",
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_AUTHOR_NAME: "Guild Test",
-    GIT_AUTHOR_EMAIL: "guild@example.com",
-    GIT_COMMITTER_NAME: "Guild Test",
-    GIT_COMMITTER_EMAIL: "guild@example.com",
-  };
-  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir, env });
-  execFileSync("git", ["commit", "-q", "--allow-empty", "-m", "initial"], { cwd: dir, env });
-}
-
 function writeExe(file: string, body: string): void {
   writeFileSync(file, `#!${process.execPath}\n${body}`);
   chmodSync(file, 0o755);
@@ -168,7 +146,10 @@ function teamConfig(
         kinds: ["service"],
         repos: repos.map((id) => ({
           id,
-          remote: path.join(world.root, "origins", id),
+          remote:
+            o.repos > 0 && id === "storefront"
+              ? world.origin
+              : path.join(world.root, "origins", id),
           defaultBranch: "main",
           idealPath: id,
           ci: { _tag: "NotApplicable", reason: "local test repo" },
@@ -210,8 +191,8 @@ function teamConfig(
 export function prepareAttachWorld(scratch: string, o: AttachWorldOptions): AttachWorld {
   const binPath = inject("telarBin");
   const world = openingWorld(scratch, o.tag, [], inject("checkedRoot"));
-  for (let i = 0; i < o.repos; i++) {
-    gitOrigin(path.join(world.root, "origins", i === 0 ? "storefront" : `storefront-${i}`));
+  for (let i = 1; i < o.repos; i++) {
+    initOrigin(path.join(world.root, "origins", `storefront-${i}`));
   }
   const sessionId = `sess-${o.tag}`;
   const acpLog = path.join(world.root, "acp.jsonl");

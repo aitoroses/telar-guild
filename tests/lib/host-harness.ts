@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -339,7 +340,9 @@ export function openingWorld(
   mkdirSync(binDir, { recursive: true });
   const origin = initOrigin(path.join(root, "origin"));
   const acp = writeFakeAcp(binDir, path.join(root, "acp.jsonl"));
-  const env = { PATH: `${binDir}:/usr/bin:/bin` };
+  const gitBin = path.join(root, "git-bin");
+  const tools = existsSync(gitBin) ? [binDir, gitBin] : [binDir];
+  const env = { PATH: [...tools, "/usr/bin", "/bin"].join(":") };
   const writeConfig = (cases: readonly object[]): void => {
     writeFileSync(
       path.join(config, "telar.config.ts"),
@@ -356,6 +359,16 @@ export function openingWorld(
 
 export async function buildCheckedRoot(binPath: string, scratch: string): Promise<string> {
   const world = openingWorld(scratch, "checked", [KICKOFF]);
+  if (process.platform === "darwin") {
+    // Resolve the system launcher once. Keep each world's fake tools ahead of Git.
+    const realGit = execFileSync("/usr/bin/xcrun", ["--find", "git"], {
+      encoding: "utf8",
+      env: { PATH: "/usr/bin:/bin" },
+    }).trim();
+    const tools = path.join(world.root, "git-bin");
+    mkdirSync(tools);
+    symlinkSync(realGit, path.join(tools, "git"));
+  }
   const updated = await runTelar(binPath, ["update"], world.config, world.home);
   if (updated.status !== 0) {
     throw new Error(`checkedRoot update failed: ${updated.stdout}\n${updated.stderr}`);

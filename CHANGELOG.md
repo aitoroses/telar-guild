@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.66.5](https://github.com/aitoroses/telar-guild/compare/v0.66.4...v0.66.5) (2026-12-16)
+
+
+### Bug Fixes
+
+* **builder:** check for new feedback before verification and delivery ([a970157](https://github.com/aitoroses/telar-guild/commit/a97015788fa35c331cf4610dc8a3fc9658760786))
+* **builder:** read new feedback before checks and delivery ([a49c99f](https://github.com/aitoroses/telar-guild/commit/a49c99f6d63c7c6f361d0fe52e7e59f0fdedf0d3))
+
 ## [0.66.4](https://github.com/aitoroses/telar-guild/compare/v0.66.3...v0.66.4) (2026-12-15)
 
 

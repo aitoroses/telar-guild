@@ -146,8 +146,10 @@ const gardenScope = `c.state IN ('released', 'closing', 'closed')`;
 // before failover. A case-bound seat owns its work. Shared seats can report a
 // list of cases. Follow Telar’s legacy activity window and ancestor fallback
 // when absent. Never sum cumulative readings or bill missing turns as zero.
+// Compute the legacy time bounds once per turn and index activity by actor.
+// Inlining a correlated window here repeats timestamp parsing for each fact.
 export const attributedWork: string = `
-  reports AS (
+  reports AS MATERIALIZED (
     SELECT w.seq, w.id, json_extract(w.payload, '$.seat_id') AS seat, s.role,
            json_extract(w.payload, '$.profile') AS profile,
            json_extract(w.payload, '$.session') AS session,
@@ -159,21 +161,30 @@ export const attributedWork: string = `
     FROM facts w LEFT JOIN seats s ON ${seatAsOf("s", "json_extract(w.payload, '$.seat_id')", "w.seq")}
     WHERE w.kind = 'work-recorded'
   ),
-  work AS (
+  legacy AS MATERIALIZED (
+    SELECT r.seq, ${isoToEpochMsSql("r.started")} AS since_ms, ${isoToEpochMsSql("r.ended")} + 60000 AS until_ms
+    FROM reports r WHERE key_kind IS NOT 'case' AND COALESCE(json_array_length(served),0)=0
+  ),
+  activity AS MATERIALIZED (
+    SELECT case_id, at_ms, CASE
+      WHEN kind = 'case-opened' THEN source
+      WHEN kind = 'message-recorded' THEN json_extract(payload,'$.origin.from_seat')
+      WHEN kind IN ('case-wait-recorded','case-withdrawn') THEN json_extract(payload,'$.by_seat')
+      ELSE json_extract(payload,'$.seat_id') END AS actor
+    FROM facts WHERE kind IN ('case-opened','message-recorded','case-wait-recorded','case-withdrawn','answer-recorded','message-read','message-acked')
+    UNION ALL SELECT case_id, at_ms, ref FROM facts WHERE kind='case-opened'
+  ),
+  work AS MATERIALIZED (
     SELECT r.*,
            CASE WHEN key_kind = 'case' THEN json_array(seat_key)
                 WHEN json_array_length(served) > 0 THEN served
                 ELSE COALESCE((
-                  SELECT json_group_array(DISTINCT a.case_id) FROM facts a
-                  WHERE a.at_ms BETWEEN ${isoToEpochMsSql("r.started")} AND ${isoToEpochMsSql("r.ended")} + 60000
-                    AND ((a.kind IN ('answer-recorded','message-read','message-acked') AND json_extract(a.payload, '$.seat_id') = r.seat)
-                      OR (a.kind = 'message-recorded' AND json_extract(a.payload, '$.origin.from_seat') = r.seat)
-                      OR (a.kind IN ('case-wait-recorded','case-withdrawn') AND json_extract(a.payload, '$.by_seat') = r.seat)
-                      OR (a.kind = 'case-opened' AND (a.source = r.seat OR a.ref = r.seat)))
+                  SELECT json_group_array(DISTINCT a.case_id) FROM activity a
+                  WHERE a.actor = r.seat AND a.at_ms BETWEEN l.since_ms AND l.until_ms
                   HAVING COUNT(*) > 0
                 ), CASE WHEN key_kind = 'ancestor' THEN json_array(seat_key) END)
            END AS targets
-    FROM reports r
+    FROM reports r LEFT JOIN legacy l ON l.seq = r.seq
   ),
   attributed AS (
     SELECT w.*, co.outcome_id, COUNT(*) * 1.0 / json_array_length(w.targets) AS share

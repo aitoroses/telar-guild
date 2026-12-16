@@ -679,7 +679,7 @@ SELECT ts, "case", role, id, decision, why, evidence, supersedes FROM (
 )
 ORDER BY seq DESC, idx DESC
 `),j7=ge({name:`decisions`,summary:`Decisions recorded on a case, newest first`,args:{case:{schema:gp(E7),completes:`case`,description:`the case whose decisions to list`}},sql:A7,row:gp(k7),columns:{ts:`time`,role:`role`,id:`fact`,decision:`title`,case:`case`,why:`text`,evidence:`refs`,supersedes:{fact:`replaces`}},show:[`ts`,`role`,`id`,`decision`],match:[`decision`,`why`],limit:50,empty:`no decisions on <case> yet`,next:[`telar case <case>`],examples:[`telar query decisions c-000001`,`telar query decisions c-000001 --limit 0 --json`]}),M7=tm,N7=Np(M7),P7=Np(Tp),F7=rm(N(M7)),I7={case:M7,project:M7,repo:N7,title:M7,protocol:M7,state:M7,at:Qp,elapsedMs:P7,reopens:Qp,reviewRounds:Qp,findings:rm(N(M({case:M7,title:M7}))),health:rm(N(M({fact:M7,ok:Qp,readings:Op(j,Tp)}))),decisions:rm(N(M({key:M7,title:M7,disposition:Mp([`Accept`,`Decline`,`Defer`]),reason:M7})))},L7=M(I7),R7=M({...I7,consults:F7,escalations:F7,usd:P7,turns:rm(N(M({fact:M7,seat:M7,role:N7,profile:N7,session:N7,result:N7,usd:P7,input:P7,output:P7,cacheRead:P7,cacheWrite:P7})))}),z7={schema:gp(M7),description:`project id`},B7={case:`case`,project:`enum`,repo:`enum`,title:`title`,protocol:`enum`,state:`state`,at:`time`,elapsedMs:`duration`,reopens:`count`,reviewRounds:`count`,findings:`json`,health:`json`,decisions:`json`},V7=`
-  reports AS (
+  reports AS MATERIALIZED (
     SELECT w.seq, w.id, json_extract(w.payload, '$.seat_id') AS seat, s.role,
            json_extract(w.payload, '$.profile') AS profile,
            json_extract(w.payload, '$.session') AS session,
@@ -691,21 +691,30 @@ ORDER BY seq DESC, idx DESC
     FROM facts w LEFT JOIN seats s ON ${Q5(`s`,`json_extract(w.payload, '$.seat_id')`,`w.seq`)}
     WHERE w.kind = 'work-recorded'
   ),
-  work AS (
+  legacy AS MATERIALIZED (
+    SELECT r.seq, ${p7(`r.started`)} AS since_ms, ${p7(`r.ended`)} + 60000 AS until_ms
+    FROM reports r WHERE key_kind IS NOT 'case' AND COALESCE(json_array_length(served),0)=0
+  ),
+  activity AS MATERIALIZED (
+    SELECT case_id, at_ms, CASE
+      WHEN kind = 'case-opened' THEN source
+      WHEN kind = 'message-recorded' THEN json_extract(payload,'$.origin.from_seat')
+      WHEN kind IN ('case-wait-recorded','case-withdrawn') THEN json_extract(payload,'$.by_seat')
+      ELSE json_extract(payload,'$.seat_id') END AS actor
+    FROM facts WHERE kind IN ('case-opened','message-recorded','case-wait-recorded','case-withdrawn','answer-recorded','message-read','message-acked')
+    UNION ALL SELECT case_id, at_ms, ref FROM facts WHERE kind='case-opened'
+  ),
+  work AS MATERIALIZED (
     SELECT r.*,
            CASE WHEN key_kind = 'case' THEN json_array(seat_key)
                 WHEN json_array_length(served) > 0 THEN served
                 ELSE COALESCE((
-                  SELECT json_group_array(DISTINCT a.case_id) FROM facts a
-                  WHERE a.at_ms BETWEEN ${p7(`r.started`)} AND ${p7(`r.ended`)} + 60000
-                    AND ((a.kind IN ('answer-recorded','message-read','message-acked') AND json_extract(a.payload, '$.seat_id') = r.seat)
-                      OR (a.kind = 'message-recorded' AND json_extract(a.payload, '$.origin.from_seat') = r.seat)
-                      OR (a.kind IN ('case-wait-recorded','case-withdrawn') AND json_extract(a.payload, '$.by_seat') = r.seat)
-                      OR (a.kind = 'case-opened' AND (a.source = r.seat OR a.ref = r.seat)))
+                  SELECT json_group_array(DISTINCT a.case_id) FROM activity a
+                  WHERE a.actor = r.seat AND a.at_ms BETWEEN l.since_ms AND l.until_ms
                   HAVING COUNT(*) > 0
                 ), CASE WHEN key_kind = 'ancestor' THEN json_array(seat_key) END)
            END AS targets
-    FROM reports r
+    FROM reports r LEFT JOIN legacy l ON l.seq = r.seq
   ),
   attributed AS (
     SELECT w.*, co.outcome_id, COUNT(*) * 1.0 / json_array_length(w.targets) AS share
@@ -781,9 +790,9 @@ ORDER BY ${e===`retro`?`(c.id = :outcome) DESC,`:``} COALESCE(c.closed_seq, c.se
 `),W7=ge({name:`retro-window`,summary:`Completed outcomes since the last full retro, or one outcome, with prior retro decisions`,args:{project:z7,outcome:{schema:gp(M7),description:`outcome id or all for the project window`}},sql:U7(`retro`),row:gp(R7),columns:{...B7,consults:`json`,escalations:`json`,usd:`money`,turns:`json`},show:[`case`,`title`,`reopens`,`usd`],match:[`title`],empty:`no visible outcomes or retro decisions in scope`,examples:[`telar query retro-window alpha all --limit 0 --json`,`telar query retro-window alpha c-000001 --json`]}),G7=ge({name:`garden-context`,summary:`Recent outcomes, review findings, health readings and prior garden decisions for a repository`,args:{project:z7,repo:{schema:gp(M7),description:`repository id`}},sql:U7(`garden`),row:gp(L7),columns:B7,show:[`case`,`title`,`state`,`reopens`],match:[`title`],limit:50,empty:`no visible outcomes or garden decisions for this repository`,examples:[`telar query garden-context alpha alpha-svc --json`]}),K7=M({root:j,project:j,mode:j,state:j,elapsedMs:Qp,knownUsd:Np(Tp),unknownTurns:Qp,turns:Qp,maxElapsedMinutes:Np(Qp),maxCostUsd:Np(Tp),maxReopenRounds:Np(Qp),reopens:Qp,limitReason:j}),q7=e=>`
 links AS MATERIALIZED (
  SELECT DISTINCT a.id original, b.id successor
- FROM cases p JOIN json_each(p.data,'$.partReplacements') pair
- JOIN cases a ON a.id=json_extract(pair.value,'$.part') AND a.parent=p.id
- JOIN cases b ON b.id=json_extract(pair.value,'$.by')
+ FROM cases p CROSS JOIN json_each(p.data,'$.partReplacements') pair
+ CROSS JOIN cases a ON a.id=json_extract(pair.value,'$.part') AND a.parent=p.id
+ CROSS JOIN cases b ON b.id=json_extract(pair.value,'$.by')
  WHERE p.protocol='outcome' AND a.protocol='outcome' AND b.protocol='outcome'
  AND a.id<>b.id AND json_extract(a.data,'$.project')=json_extract(b.data,'$.project')
 ),
@@ -812,9 +821,9 @@ lead_limits AS (
 ),
 delivery_clock AS (
  SELECT selected.root,c.state,json_extract(c.data,'$.project') project,b.value budget,json_extract(c.data,'$.deliveryExtensions') extensions,
- COALESCE((SELECT MIN(f.at_ms) FROM facts f WHERE f.case_id=selected.root AND f.kind='step-taken' AND json_extract(f.payload,'$.step')='start'),
+ COALESCE((SELECT MIN(f.at_ms) FROM facts f WHERE f.case_id=selected.root AND +f.kind='step-taken' AND json_extract(f.payload,'$.step')='start'),
  CASE WHEN c.state!='ordered' THEN o.opened_at END) started,
- COALESCE((SELECT MAX(f.at_ms) FROM facts f WHERE f.case_id=selected.root AND f.kind='case-closed'),(SELECT now_ms FROM clock)) ended
+ COALESCE((SELECT MAX(f.at_ms) FROM facts f WHERE f.case_id=selected.root AND +f.kind='case-closed'),(SELECT now_ms FROM clock)) ended
  FROM selected JOIN cases c ON c.id=selected.root JOIN case_own o ON o.case_id=selected.root
  LEFT JOIN json_each(c.data,'$.deliveryBudgets') b ON json_extract(b.value,'$.orderKind')=
  CASE WHEN COALESCE(json_extract(c.data,'$.specRef'),'')='' THEN 'Order' ELSE 'OrderPart' END
@@ -849,7 +858,7 @@ rework AS (
  FROM tree t LEFT JOIN links l ON l.successor=t.member JOIN corrections f ON f.case_id=t.member
  GROUP BY root,part
 ),
-usage AS (
+usage AS MATERIALIZED (
  SELECT root,project,state,COALESCE(json_extract(budget,'$.mode'),'unconfigured') mode,
  COALESCE(MAX(0,ended-started-COALESCE(duration,0)),0) elapsedMs,
  known knownUsd, COALESCE(missing,0) unknownTurns, COALESCE(turns,0) turns,

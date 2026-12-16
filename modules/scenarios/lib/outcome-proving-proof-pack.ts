@@ -1,3 +1,4 @@
+import { GO } from "./delivery-decisions.ts";
 import { absent } from "telar/scenario";
 import { SIZE_REFERENCE, bindChild, outcomeConfig } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
@@ -48,6 +49,9 @@ const PROOF_CHECK = {
 const PROOF_ANSWER = { _tag: "Written", scenarios: [PROOF_SCENARIO], checks: [PROOF_CHECK] };
 
 const FINDING = {
+  kind: "contract-violation",
+  basis: "Return typed errors for invalid input",
+  impact: "The caller crashes on empty input",
   title: "Edge case missing in handler",
   detail: "Empty input path throws instead of returning a typed error",
   evidence: [],
@@ -128,7 +132,7 @@ const toProving = (id: string, title: string) =>
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { case: "$o1", seat: "$lead", payload: GO },
       {
         expect: {
           states: { $o1: "proving" },
@@ -148,7 +152,7 @@ const toAlphaReading = (id: string, title: string) =>
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { case: "$o1", seat: "$lead", payload: GO },
       { expect: { states: { $o1: "building" } } },
     )
     .answer(
@@ -239,7 +243,7 @@ export function buildOutcomeProvingProofScenarios(): readonly NamedScenarioFile[
     "Story 13: while proving, the verifier reads the order on the outcome and no head exists",
   )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { case: "$o1", seat: "$lead", payload: GO },
       {
         expect: {
           result: { ok: false },
@@ -262,7 +266,7 @@ export function buildOutcomeProvingProofScenarios(): readonly NamedScenarioFile[
     )
     .bindSeat("$verifier", { binding: "case", role: "verifier", case: "$o1" })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { case: "$o1", seat: "$lead", payload: GO },
       {
         expect: {
           states: { $o1: "proving" },
@@ -296,7 +300,7 @@ export function buildOutcomeProvingProofScenarios(): readonly NamedScenarioFile[
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { case: "$o1", seat: "$lead", payload: GO },
       { expect: { states: { $o1: "building" } } },
     )
     .build();
@@ -312,7 +316,7 @@ export function buildOutcomeProvingProofScenarios(): readonly NamedScenarioFile[
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { case: "$o1", seat: "$lead", payload: GO },
       { expect: { states: { $o1: "building" } } },
     )
     .build();

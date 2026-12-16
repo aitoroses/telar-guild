@@ -28,6 +28,36 @@ import {
 const scratch = createHostScratch("host-bundle-and-surface-");
 
 describe("guild host: bundle freshness, hooks, openings, and the retired bb runner", () => {
+  it("keeps delivery budgets per project and only installs admission for enforcement", () => {
+    const base = { maxElapsedMinutes: 30, maxCostUsd: 5, maxReopenRounds: 1 };
+    const configure = (mode: "observe" | "enforce") =>
+      guild.config({
+        ...ACME_CONFIG,
+        projects: [{ ...ACME_CONFIG.projects[0], delivery: { mode, base } }],
+      });
+    const observe = configure("observe");
+    expect(observe.turnHoldsSql).toBeUndefined();
+    const active = configure("enforce");
+    expect(active.turnHoldsSql).toContain("recheckAtMs");
+    expect(
+      call({
+        type: "call",
+        id: "acme",
+        point: "install:admit",
+        args: { config: { ...active, turnHoldsSql: "SELECT 1" } },
+      }),
+    ).not.toMatchObject({ type: "answer", value: [] });
+    const serialized: unknown = JSON.parse(JSON.stringify(active));
+    expect(JSON.stringify(active.spec)).toContain("maxElapsedMinutes");
+    expect(
+      call({
+        type: "call",
+        id: "acme",
+        point: "install:admit",
+        args: { config: serialized },
+      }),
+    ).toMatchObject({ type: "answer", value: [] });
+  });
   it("admits serialized improvement settings and points to invalid rotation modes", () => {
     const input = {
       name: "sample",

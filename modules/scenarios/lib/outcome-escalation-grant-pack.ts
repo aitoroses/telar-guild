@@ -1,3 +1,4 @@
+import { GO, REDESIGN_REASON } from "./delivery-decisions.ts";
 import type { TelarScenarioV1 } from "telar/scenario";
 import {
   FINDING,
@@ -248,7 +249,7 @@ export function buildOutcomeEscalationGrantScenarios(
     .bindSeat("$b2", { binding: "case", role: "builder", case: "$o2" })
     .bindSeat("$user", { binding: "all", role: "user" })
     .answer({ case: "$o2", seat: "$arch2", payload: { _tag: "Design", ...SMALL_DESIGN } })
-    .answer({ case: "$o2", seat: "$lead2", payload: { _tag: "Go", decisions: [] } });
+    .answer({ case: "$o2", seat: "$lead2", payload: GO });
 
   const grantExtraReopenComplete = driveReadingRound(
     driveReadingRound(
@@ -347,7 +348,7 @@ export function buildOutcomeEscalationGrantScenarios(
       {
         case: "$o1",
         seat: "$lead",
-        payload: { _tag: "ReopenDesign", decisions: [], findings: [FINDING] },
+        payload: { _tag: "ReopenDesign", decisions: REDESIGN_REASON, findings: [FINDING] },
       },
       { expect: { states: { $o1: "designing" } } },
     )
@@ -359,7 +360,7 @@ export function buildOutcomeEscalationGrantScenarios(
       {
         case: "$o1",
         seat: "$lead",
-        payload: { _tag: "ReopenDesign", decisions: [], findings: [FINDING] },
+        payload: { _tag: "ReopenDesign", decisions: REDESIGN_REASON, findings: [FINDING] },
       },
       { expect: { result: { ok: false, code: "BOUND_REACHED" }, states: { $o1: "shaped" } } },
     )
@@ -424,7 +425,7 @@ export function buildOutcomeEscalationGrantScenarios(
       {
         case: "$o1",
         seat: "$lead",
-        payload: { _tag: "ReopenDesign", decisions: [], findings: [FINDING] },
+        payload: { _tag: "ReopenDesign", decisions: REDESIGN_REASON, findings: [FINDING] },
       },
       { expect: { result: { ok: false, code: "BOUND_REACHED" }, states: { $o1: "shaped" } } },
     )

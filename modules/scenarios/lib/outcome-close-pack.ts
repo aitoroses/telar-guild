@@ -1,3 +1,4 @@
+import { GO, REDESIGN_REASON } from "./delivery-decisions.ts";
 import {
   FINDING,
   FULL_READING_BIND,
@@ -395,7 +396,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { case: "$o1", seat: "$lead", payload: GO },
       { expect: { states: { $o1: "building" } } },
     )
     .answer(
@@ -478,7 +479,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       {
         case: "$o2",
         seat: "$lead",
-        payload: { _tag: "ReopenDesign", decisions: [], findings: [FINDING] },
+        payload: { _tag: "ReopenDesign", decisions: REDESIGN_REASON, findings: [FINDING] },
       },
       {
         expect: {

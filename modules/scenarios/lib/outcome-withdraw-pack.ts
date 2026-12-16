@@ -1,3 +1,4 @@
+import { GO } from "./delivery-decisions.ts";
 import {
   FINDING,
   LARGE_DESIGN,
@@ -165,7 +166,7 @@ export function buildOutcomeWithdrawScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $o2: "shaped" } } },
     )
     .answer(
-      { case: "$o2", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { case: "$o2", seat: "$lead", payload: GO },
       { expect: { states: { $o2: "building" } } },
     )
     .bindSeat("$builder2", { binding: "case", case: "$o2", role: "builder" })
@@ -296,7 +297,7 @@ export function buildOutcomeWithdrawScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $o2: "shaped" } } },
     )
     .answer(
-      { case: "$o2", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { case: "$o2", seat: "$lead", payload: GO },
       { expect: { states: { $o2: "building" } } },
     )
     .bindSeat("$builder2", { binding: "case", case: "$o2", role: "builder" })

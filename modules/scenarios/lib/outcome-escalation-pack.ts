@@ -1,3 +1,4 @@
+import { GO } from "./delivery-decisions.ts";
 import type { ScenarioBuilder } from "telar/scenario";
 import { testConfigInput } from "../../config/index.ts";
 import {
@@ -463,7 +464,7 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
     )
     .bindSeat("$b2", { binding: "case", role: "builder", case: "$o2" })
     .answer({ case: "$o2", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } })
-    .answer({ case: "$o2", seat: "$lead", payload: { _tag: "Go", decisions: [] } });
+    .answer({ case: "$o2", seat: "$lead", payload: GO });
 
   const acceptWithWaiverComplete = driveReadingRound(
     driveReadingRound(

@@ -1,3 +1,4 @@
+import { GO } from "./lib/delivery-decisions.ts";
 import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, inject, it } from "vitest";
@@ -122,7 +123,7 @@ describe("guild host: dropped projects and persistent project seats", () => {
     );
     expect(status2.status, status2.stderr).toBe(0);
     const leadSeat = seatOf(parseStatusView(status2), "lead");
-    await answerJson("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] });
+    await answerJson("c-000002", leadSeat, "go", GO);
     return designed;
   });
   it("records the lead's Go on a project outcome before its project is dropped", async () => {
@@ -417,7 +418,7 @@ describe("guild host: dropped projects and persistent project seats", () => {
     expect(sfLeadSession).toMatchObject({ cwd: sfLeadWorktree });
     expect(existsSync(sfLeadWorktree)).toBe(true);
 
-    await answerJson("c-000002", storefrontLead, "go-o1", { _tag: "Go", decisions: [] });
+    await answerJson("c-000002", storefrontLead, "go-o1", GO);
 
     const passBuilder = await runTelar(
       binPath,
@@ -594,7 +595,7 @@ describe("guild host: dropped projects and persistent project seats", () => {
     const sfLeadTells = acpPrompts(lead2Slice).filter((c) => c.seat === `acme/${storefrontLead}`);
     expect(sfLeadTells, lead2Slice).toEqual([expect.objectContaining({ session: sfLeadSession })]);
     expect(sfLeadTells[0]?.prompt).toContain("- lead owes `outcome-lead-answer` on case c-000004");
-    await answerJson("c-000004", storefrontLead, "go-o2", { _tag: "Go", decisions: [] });
+    await answerJson("c-000004", storefrontLead, "go-o2", GO);
     return billingArch;
   });
   it("reuses the storefront architect and lead for a second outcome and spawns one billing architect", async () => {

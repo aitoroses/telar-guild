@@ -521,6 +521,45 @@ export const RepoDraftSchema: Schema.Decoder<RepoDraft> = Schema.Struct({
   overrides: opt(RepoSettingsSchema),
 });
 
+export interface DeliveryBudget {
+  readonly maxElapsedMinutes: number;
+  readonly maxCostUsd: number;
+  readonly maxReopenRounds: number;
+}
+export const DeliveryBudgetSchema: Schema.Decoder<DeliveryBudget> = Schema.Struct({
+  maxElapsedMinutes: PositiveInt,
+  maxCostUsd: PositiveFinite,
+  maxReopenRounds: MaxReopenRounds,
+});
+
+const deliveryRule = Schema.Struct({
+  when: Schema.Struct({ orderKind: Schema.Literals(["Order", "OrderPart"]) }),
+  budget: DeliveryBudgetSchema,
+});
+export interface DeliveryPolicy {
+  readonly mode: "observe" | "enforce";
+  readonly base: DeliveryBudget;
+  readonly rules?: readonly {
+    readonly when: { readonly orderKind: "Order" | "OrderPart" };
+    readonly budget: DeliveryBudget;
+  }[];
+}
+export const DeliveryPolicySchema: Schema.Decoder<DeliveryPolicy> = Schema.Struct({
+  mode: Schema.Literals(["observe", "enforce"]),
+  base: DeliveryBudgetSchema,
+  rules: opt(
+    Schema.Array(deliveryRule).pipe(
+      Schema.check(
+        Schema.makeFilter((rules) =>
+          new Set(rules.map((rule) => rule.when.orderKind)).size === rules.length
+            ? undefined
+            : "Only one delivery rule can match each order kind",
+        ),
+      ),
+    ),
+  ),
+});
+
 export interface ProjectDraft {
   readonly id: ProjectId;
   readonly area?: AreaId;
@@ -529,6 +568,7 @@ export interface ProjectDraft {
   readonly doneWhen: string;
   readonly protocols?: readonly [string, ...string[]];
   readonly productionReady: boolean;
+  readonly delivery?: DeliveryPolicy;
   readonly cargoProofCache?: boolean;
   readonly overrides?: ScopedSettings;
 }
@@ -540,6 +580,7 @@ export const ProjectDraftSchema: Schema.Decoder<ProjectDraft> = Schema.Struct({
   doneWhen: NE,
   protocols: opt(Schema.NonEmptyArray(NE)),
   productionReady: Schema.Boolean,
+  delivery: opt(DeliveryPolicySchema),
   cargoProofCache: opt(Schema.Boolean),
   overrides: opt(ScopedSettingsSchema),
 });

@@ -21,6 +21,11 @@ A User decision that lives anywhere else is written into an ADR before work reli
 
 A spec issue, written with `to-spec` and approved by the User, is the input. Its tickets are outcomes in the installation's trail (`doneWhen`, `after`), shaped with `to-tickets`; no issue per ticket. PRs write `Refs #N`; the chief of staff closes the spec when its last outcome closes. GitHub text names no machine ([ADR 0115](docs/adr/0115-work-arrives-as-a-spec-issue-and-outcomes-are-its-tickets.md)). Where the skills publish: [docs/agents/](docs/agents/).
 
+Preserve the order's acceptance criteria through design and review. For Go, record
+why this scope is sufficient and what cheaper alternative you considered. Tie a
+blocking finding to an existing obligation and demonstrate impact. Consult
+[ADR 0139](docs/adr/0139-preserve-acceptance-and-budget-across-attempts.md) before extending a delivery.
+
 ## When to read what
 
 - **A protocol, a message kind, a need or the data model:** read [GLOSSARY.md](GLOSSARY.md), [telar's glossary](https://github.com/aitoroses/telar/blob/main/GLOSSARY.md) and [docs/adr/](docs/adr/).

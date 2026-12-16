@@ -1,3 +1,4 @@
+import { GO } from "./delivery-decisions.ts";
 import type { TelarSpecV1 } from "telar/spec";
 import type { AdmittedGuildConfig } from "../../config/index.ts";
 import { guildInstallation } from "../../protocols/index.ts";
@@ -642,7 +643,7 @@ export function buildOutcomeStackedMergeProofScenarios(): readonly NamedScenario
     })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
     .answer({ case: "$o1", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } })
-    .answer({ case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } })
+    .answer({ case: "$o1", seat: "$lead", payload: GO })
     .answer(
       {
         case: "$o1",
@@ -792,7 +793,7 @@ export function buildOutcomeStackedMergeProofScenarios(): readonly NamedScenario
     )
     .bindSeat("$builderMissing", { binding: "case", role: "builder", case: "$oMissing" })
     .answer({ case: "$oMissing", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } })
-    .answer({ case: "$oMissing", seat: "$lead", payload: { _tag: "Go", decisions: [] } })
+    .answer({ case: "$oMissing", seat: "$lead", payload: GO })
     .answer(
       {
         case: "$oMissing",

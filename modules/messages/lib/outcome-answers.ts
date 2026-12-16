@@ -1,3 +1,4 @@
+import type { DeliveryBudget } from "../../config/index.ts";
 import type { CaseRef } from "telar/spec";
 import type { StdTypedRef } from "telar/std";
 import type { Decision, LeadEscalation, PartReplacement } from "./kinds.ts";
@@ -21,7 +22,16 @@ export type EscalationOrigin =
   | "release-waiting"
   | "release-blocked";
 
+export interface BlockingFinding extends Finding {
+  readonly kind: "contract-violation" | "regression";
+  readonly basis: string;
+  readonly impact: string;
+}
+
 export interface Finding {
+  readonly kind?: "contract-violation" | "regression" | "improvement";
+  readonly basis?: string;
+  readonly impact?: string;
   readonly title: string;
   readonly detail: string;
   readonly evidence: readonly StdTypedRef[];
@@ -95,7 +105,10 @@ export interface PriorResolution {
 
 export type ShapeReading =
   | { readonly _tag: "Ready"; readonly findings: readonly Finding[] }
-  | { readonly _tag: "Reopen"; readonly findings: readonly [Finding, ...Finding[]] };
+  | {
+      readonly _tag: "Reopen";
+      readonly findings: readonly [BlockingFinding, ...BlockingFinding[]];
+    };
 
 export type ProofReading =
   | {
@@ -105,7 +118,7 @@ export type ProofReading =
     }
   | {
       readonly _tag: "Reopen";
-      readonly findings: readonly [Finding, ...Finding[]];
+      readonly findings: readonly [BlockingFinding, ...BlockingFinding[]];
       readonly ran: readonly [StdTypedRef, ...StdTypedRef[]];
     }
   | Ask
@@ -120,7 +133,7 @@ export type BreakReading =
     }
   | {
       readonly _tag: "Reopen";
-      readonly findings: readonly [Finding, ...Finding[]];
+      readonly findings: readonly [BlockingFinding, ...BlockingFinding[]];
       readonly testFindings: readonly TestFinding[];
       readonly priorResolutions: readonly PriorResolution[];
     }
@@ -182,12 +195,12 @@ export type LeadAnswer =
   | { readonly _tag: "Accept"; readonly decisions: Decisions }
   | {
       readonly _tag: "ReopenDesign";
-      readonly findings: readonly [Finding, ...Finding[]];
-      readonly decisions: Decisions;
+      readonly findings: readonly [BlockingFinding, ...BlockingFinding[]];
+      readonly decisions: readonly [Decision, ...Decision[]];
     }
   | {
       readonly _tag: "Reopen";
-      readonly findings: readonly [Finding, ...Finding[]];
+      readonly findings: readonly [BlockingFinding, ...BlockingFinding[]];
       readonly recheck: ReadingScope;
       readonly decisions: Decisions;
     }
@@ -196,9 +209,14 @@ export type LeadAnswer =
       readonly findings: readonly [ProofFinding, ...ProofFinding[]];
       readonly decisions: Decisions;
     }
+  | { readonly _tag: "DisputeBlocker"; readonly question: string }
   | { readonly _tag: "LoopEscalation"; readonly question: string }
   | { readonly _tag: "Stop"; readonly question: string }
-  | { readonly _tag: "Go"; readonly decisions: Decisions }
+  | {
+      readonly _tag: "Go";
+      readonly budget?: DeliveryBudget;
+      readonly decisions: readonly [Decision, ...Decision[]];
+    }
   | { readonly _tag: "Merge"; readonly decisions: Decisions }
   | {
       readonly _tag: "ReconcileStack";
@@ -247,12 +265,12 @@ export type EscalationResolutionAnswer =
     }
   | {
       readonly _tag: "GrantExtraReopen";
-      readonly findings: readonly [Finding, ...Finding[]];
+      readonly findings: readonly [BlockingFinding, ...BlockingFinding[]];
       readonly recheck: ReadingScope;
     }
   | {
       readonly _tag: "GrantExtraDesignReopen";
-      readonly findings: readonly [Finding, ...Finding[]];
+      readonly findings: readonly [BlockingFinding, ...BlockingFinding[]];
     }
   | { readonly _tag: "GrantExtraCiRetry"; readonly after: string }
   | {

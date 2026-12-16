@@ -1,3 +1,4 @@
+import { GO } from "./delivery-decisions.ts";
 import { testConfig, testConfigInput } from "../../config/index.ts";
 import { SMALL_DESIGN } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
@@ -13,7 +14,7 @@ const input = testConfigInput();
 const cfg = testConfig({ ...input, slots: { build: 2 } });
 const PROJECT = input.projects[0]?.id ?? "alpha";
 const design = { _tag: "Design", ...SMALL_DESIGN, changeKind: "same-shape" } as const;
-const go = { _tag: "Go", decisions: [] } as const;
+const go = GO;
 
 export function buildOutcomeBuildSlotProofScenarios(): readonly NamedScenarioFile[] {
   const open = (n: 1 | 2 | 3) => ({

@@ -1,3 +1,4 @@
+import { GO } from "./delivery-decisions.ts";
 import { absent } from "telar/scenario";
 import { SIZE_REFERENCE, bindChild, outcomeConfig } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
@@ -78,7 +79,7 @@ const toBuilding = (id: string, title: string, estimatedLines = 240) =>
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { case: "$o1", seat: "$lead", payload: GO },
       { expect: { states: { $o1: "building" } } },
     );
 

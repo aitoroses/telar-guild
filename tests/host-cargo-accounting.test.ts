@@ -1,3 +1,4 @@
+import { GO } from "./lib/delivery-decisions.ts";
 import * as Schema from "effect/Schema";
 import { execFileSync } from "node:child_process";
 import {
@@ -223,7 +224,7 @@ writeFileSync(
     );
     const leadSeat = seatOf(s1, "lead");
     const goFile = path.join(world.root, "go.json");
-    writeFileSync(goFile, JSON.stringify({ _tag: "Go", decisions: [] }), "utf8");
+    writeFileSync(goFile, JSON.stringify(GO), "utf8");
     await runTelar(binPath, ["answer", "c-000002", goFile], world.config, world.home, {
       ...env,
       TELAR_SEAT: `acme/${leadSeat}`,

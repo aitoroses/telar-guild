@@ -1,3 +1,4 @@
+import { GO, REDESIGN_REASON } from "./delivery-decisions.ts";
 import type { TelarScenarioV1 } from "telar/scenario";
 import {
   FINDING,
@@ -16,6 +17,7 @@ import {
   driveOutcome,
   driveToBuilding,
   driveToShaped,
+  outcomeConfig,
   driveToFullReading,
 } from "./outcome-template.ts";
 
@@ -195,18 +197,76 @@ export function buildOutcomeSplitRecheckScenarios(
     )
     .build();
 
-  const redesign = { _tag: "ReopenDesign", findings: [FINDING], decisions: [] } as const;
+  const redesign = {
+    _tag: "ReopenDesign",
+    findings: [FINDING],
+    decisions: REDESIGN_REASON,
+  } as const;
   const redesignFromReading = driveToFullReading({
     id: "guild/story-21-redesign-from-reading",
     title:
       "Story 21: a rejected result returns to design in the same outcome and spends the reading reopen",
     stories: ["story-21"],
-    config: cfg,
+    config: outcomeConfig([
+      {
+        id: "full",
+        overrides: { readers: "full" },
+        delivery: {
+          mode: "enforce",
+          base: { maxElapsedMinutes: 30, maxCostUsd: 5, maxReopenRounds: 1 },
+        },
+      },
+    ]),
     project: "full",
   })
+    .bindSeat("$user", { binding: "all", role: "user" })
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: {
+          _tag: "ExtendDelivery",
+          extension: { minutes: 30, usd: 0, rounds: 0, reason: "One more proof" },
+        },
+      },
+      { expect: { result: { ok: false, code: "WRONG_ROLE" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$user",
+        payload: {
+          _tag: "ExtendDelivery",
+          extension: { minutes: 30, usd: 0, rounds: 0, reason: "One more proof" },
+        },
+      },
+      {
+        expect: {
+          states: { $o1: "reading" },
+          data: {
+            $o1: {
+              deliveryExtensions: [{ minutes: 30, usd: 0, rounds: 0, reason: "One more proof" }],
+            },
+          },
+        },
+      },
+    )
     .bindSeat("$arch1", { binding: "case", role: "architect", case: "$r_arch" })
     .bindSeat("$ver1", { binding: "case", role: "verifier", case: "$r_ver" })
     .bindSeat("$rev1", { binding: "case", role: "reviewer", case: "$r_rev" })
+    .answer(
+      {
+        case: "$r_rev",
+        seat: "$rev1",
+        payload: { ...REOPEN_BREAK, findings: [{ ...FINDING, kind: "improvement" }] },
+      },
+      {
+        expect: {
+          result: { ok: false, code: "INVALID_ANSWER_SHAPE" },
+          states: { $r_rev: "reading-reviewer" },
+        },
+      },
+    )
     .answer({ case: "$r_rev", seat: "$rev1", payload: REOPEN_BREAK })
     .answer({ case: "$r_arch", seat: "$arch1", payload: READY_SHAPE })
     .answer({ case: "$r_ver", seat: "$ver1", payload: READY_PROOF })
@@ -229,8 +289,11 @@ export function buildOutcomeSplitRecheckScenarios(
     )
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
-      { expect: { states: { $o1: "proving" } } },
+      {
+        expect: { result: { ok: false, code: "INVALID_ANSWER_SHAPE" }, states: { $o1: "shaped" } },
+      },
     )
+    .answer({ case: "$o1", seat: "$lead", payload: GO }, { expect: { states: { $o1: "proving" } } })
     .answer(
       { case: "$o1", seat: "$ver_proof", payload: PROOF_ANSWER },
       { expect: { states: { $o1: "building" } } },
@@ -250,7 +313,14 @@ export function buildOutcomeSplitRecheckScenarios(
             $v2: "reading-verifier",
             $r2: "reading-reviewer",
           },
-          data: { $r2: { priorFindings: [FINDING], head: "head-redesigned" } },
+          data: {
+            $r2: {
+              priorFindings: [FINDING],
+              head: "head-redesigned",
+              doneWhen: "Checks green and observed",
+              subtraction: "Remove superseded code path",
+            },
+          },
         },
       },
     )
@@ -290,7 +360,7 @@ export function buildOutcomeSplitRecheckScenarios(
       {
         case: "$o1",
         seat: "$lead",
-        payload: { _tag: "ReopenDesign", findings: [FINDING], decisions: [] },
+        payload: { _tag: "ReopenDesign", findings: [FINDING], decisions: REDESIGN_REASON },
       },
       { expect: { states: { $o1: "designing" } } },
     )
@@ -357,7 +427,7 @@ export function buildOutcomeSplitRecheckScenarios(
       },
     )
     .answer(
-      { case: "$p1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { case: "$p1", seat: "$lead", payload: GO },
       { expect: { states: { $p1: "building" } } },
     )
     .bindSeat("$p1_builder", { binding: "case", role: "builder", case: "$p1" })
@@ -473,10 +543,7 @@ export function buildOutcomeSplitRecheckScenarios(
       { expect: { states: { $o2: "designing" } } },
     )
     .answer({ case: "$o2", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } })
-    .answer(
-      { case: "$o2", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
-      { expect: { states: { $o2: "proving" } } },
-    )
+    .answer({ case: "$o2", seat: "$lead", payload: GO }, { expect: { states: { $o2: "proving" } } })
     .bindSeat("$b2", { binding: "case", role: "builder", case: "$o2" })
     .bindSeat("$vp2", { binding: "case", role: "verifier", case: "$o2" })
     .answer(

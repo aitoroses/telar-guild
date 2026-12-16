@@ -1,3 +1,4 @@
+import { GO, REDESIGN_REASON } from "./delivery-decisions.ts";
 import {
   FINDING,
   LARGE_DESIGN,
@@ -305,6 +306,9 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
 
   const wrongDeclaration = {
     title: "Design changes a contract",
+    kind: "contract-violation",
+    basis: "Preserve the request contract",
+    impact: "Existing callers lack the required field",
     detail: "The proposed route requires a new request field, so the request contract changes.",
     evidence: [],
   };
@@ -358,7 +362,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       {
         case: "$o1",
         seat: "$lead",
-        payload: { _tag: "ReopenDesign", decisions: [], findings: [wrongDeclaration] },
+        payload: { _tag: "ReopenDesign", decisions: REDESIGN_REASON, findings: [wrongDeclaration] },
       },
       { expect: { states: { $o1: "designing" } } },
     )
@@ -380,7 +384,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { case: "$o1", seat: "$lead", payload: GO },
       { expect: { states: { $o1: "building" } } },
     )
     .build();

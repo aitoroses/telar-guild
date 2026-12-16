@@ -1,3 +1,4 @@
+import { GO } from "./lib/delivery-decisions.ts";
 import { createServer } from "node:http";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -64,7 +65,7 @@ function buildLocalPatchedBundle(baseBundle: string, authority: string, legacy: 
   out.checks["github.merged"].observe.observer = "telar.std/observe/github-pull/1";
   const outcome = out.protocols["outcome"];
   outcome.states = outcome.states.filter((s) => !STACK_STATES.has(s));
-  outcome.steps = outcome.steps.filter((s) => !STACK_STEPS.has(s.name)).map((s) => {
+  outcome.steps = outcome.steps.filter((s) => !STACK_STEPS.has(s.name) && !STACK_STATES.has(s.from)).map((s) => {
     const then = (s.then ?? []).filter((eff) => !STACK_FIELDS.has(eff.targetField));
     if (["main-green","main-green-no-code","main-green-code-observed","main-failed"].includes(s.name)) {
       const patch = (n) => {
@@ -497,7 +498,7 @@ export default guild.config({
     });
     await ctx.hostOnce();
     const leadSeat = seatOf(await ctx.statusJson(), "lead");
-    await ctx.answerJson("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] });
+    await ctx.answerJson("c-000002", leadSeat, "go", GO);
     await ctx.hostOnce();
     const builderSeat = seatOf(await ctx.statusJson(), "builder");
     await ctx.answerJson("c-000002", builderSeat, "built", {

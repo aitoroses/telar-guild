@@ -308,7 +308,16 @@ function readingProofLowering(): TelarScenarioV1 {
         seat: "$s_old",
         payload: {
           _tag: "Reopen",
-          findings: [{ title: "Needs split", detail: "Too large for one pass", evidence: [] }],
+          findings: [
+            {
+              title: "Missing continuation",
+              kind: "contract-violation",
+              basis: "Process every page",
+              impact: "Later pages are missing",
+              detail: "On two pages only the first page is read",
+              evidence: [],
+            },
+          ],
         },
       },
       { expect: { states: { $r_old: "reopen" } } },

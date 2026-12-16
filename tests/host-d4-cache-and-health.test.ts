@@ -1,3 +1,4 @@
+import { GO } from "./lib/delivery-decisions.ts";
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -250,9 +251,7 @@ printf '{"ok":true,"evidence":{"readings":{"lint-warnings":0}}}\\n'
     await hostOnce();
     const st2 = await statusJson();
     const leadSeat = seatOf(st2, "lead");
-    expect(
-      (await answerJson("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] })).status,
-    ).toBe(0);
+    expect((await answerJson("c-000002", leadSeat, "go", GO)).status).toBe(0);
     return {
       world,
       headSha,

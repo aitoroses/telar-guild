@@ -23,6 +23,7 @@ import {
   MeasureDeclSchema,
   ProductionCheckSchema,
   ProjectDraftSchema,
+  DeliveryPolicySchema,
   ProjectId,
   RepoCiConfigSchema,
   RepoId,
@@ -164,6 +165,7 @@ const ProjectConfigDataSchema = Schema.Struct({
   doneWhen: NE,
   protocols: Schema.NonEmptyArray(NE),
   productionReady: Schema.Boolean,
+  delivery: opt(DeliveryPolicySchema),
   cargoProofCache: opt(Schema.Boolean),
   overrides: opt(ScopedSettingsSchema),
 });

@@ -44,6 +44,7 @@ import type {
   DesignPlanItem,
   EscalationOrigin,
   EscalationResolutionAnswer,
+  BlockingFinding,
   Finding,
   LeadAnswer,
   OutcomeBuildResult,
@@ -312,15 +313,15 @@ export function outcomeResultAnswer(
 const leadVariants = {
   Accept: { decisions: decisionsField },
   ReopenDesign: {
-    findings: t.array(t.ref<Finding>("finding"), {
+    findings: t.array(t.ref<BlockingFinding>("blocking-finding"), {
       nonEmpty: true,
       audience: "person",
       description: "Blocking findings explaining why the design must reopen",
     }),
-    decisions: decisionsField,
+    decisions: someDecisions,
   },
   Reopen: {
-    findings: t.array(t.ref<Finding>("finding"), {
+    findings: t.array(t.ref<BlockingFinding>("blocking-finding"), {
       nonEmpty: true,
       audience: "person",
       description: "Blocking findings explaining why the outcome must reopen",
@@ -341,6 +342,9 @@ const leadVariants = {
     }),
     decisions: decisionsField,
   },
+  DisputeBlocker: {
+    question: agentText("Disputed finding, reviewed head and evidence this exceeds the order"),
+  },
   LoopEscalation: {
     question: engineeringText(
       ENGINEERING_TEXT_MAX,
@@ -353,7 +357,29 @@ const leadVariants = {
       "Why the work cannot finish and what is lost, for the chief of staff",
     ),
   },
-  Go: { decisions: decisionsField },
+  Go: {
+    decisions: someDecisions,
+    budget: t.optional(
+      t.struct({
+        maxElapsedMinutes: t.int({
+          min: 1,
+          description: "Tighter elapsed minutes for this delivery",
+          audience: "agent",
+        }),
+        maxCostUsd: t.number({
+          min: 0,
+          description: "Tighter spend in USD for this delivery",
+          audience: "agent",
+        }),
+        maxReopenRounds: t.int({
+          min: 1,
+          max: 2,
+          description: "Tighter correction allowance for each result",
+          audience: "agent",
+        }),
+      }),
+    ),
+  },
   Decide: {
     decisions: someDecisions,
   },
@@ -453,7 +479,7 @@ const escalationResolutionVariants = {
     ),
   },
   GrantExtraReopen: {
-    findings: t.array(t.ref<Finding>("finding"), {
+    findings: t.array(t.ref<BlockingFinding>("blocking-finding"), {
       nonEmpty: true,
       audience: "person",
       description: "Blocking findings for one final builder fix round",
@@ -464,7 +490,7 @@ const escalationResolutionVariants = {
     }),
   },
   GrantExtraDesignReopen: {
-    findings: t.array(t.ref<Finding>("finding"), {
+    findings: t.array(t.ref<BlockingFinding>("blocking-finding"), {
       nonEmpty: true,
       audience: "person",
       description: "Blocking findings for one final architect redesign round",
@@ -509,7 +535,46 @@ export type RepoDocsPathEntry = {
   readonly docsPath: string;
 };
 
+interface DeliveryExtension {
+  readonly minutes: number;
+  readonly usd: number;
+  readonly rounds: number;
+  readonly reason: string;
+}
+const extension = t.struct({
+  minutes: t.int({
+    min: 0,
+    audience: "person",
+    description: "Additional minutes for this delivery",
+  }),
+  usd: t.number({ min: 0, audience: "person", description: "Additional USD for this delivery" }),
+  rounds: t.int({
+    min: 0,
+    audience: "person",
+    description: "Additional correction rounds per result",
+  }),
+  reason: engineeringText(ENGINEERING_TEXT_MAX, "Why the extra allowance is warranted"),
+});
+export const extendDelivery: Contract<"delivery-extension", AnyTypeDef, unknown, "ExtendDelivery"> =
+  contract("delivery-extension", t.tagged("ExtendDelivery", { extension }));
+type BudgetRow = {
+  readonly orderKind: "Order" | "OrderPart";
+  readonly mode: "observe" | "enforce";
+  readonly maxElapsedMinutes: number;
+  readonly maxCostUsd: number;
+  readonly maxReopenRounds: number;
+};
+const budgetRows = t.array(
+  t.struct({
+    orderKind: t.enum(["Order", "OrderPart"]),
+    mode: t.enum(["observe", "enforce"]),
+    maxElapsedMinutes: t.int({ min: 1 }),
+    maxCostUsd: t.number({ min: 0 }),
+    maxReopenRounds: t.int({ min: 1, max: 2 }),
+  }),
+);
 export interface OutcomeConfigProjection {
+  readonly budgetsByProject: Readonly<Record<string, readonly BudgetRow[]>>;
   readonly defaultMaxReopenRounds: number;
   readonly maxReopenRounds: Readonly<Record<string, number>>;
   readonly seenBy: Readonly<Record<string, "check" | "judgment" | "none">>;
@@ -543,6 +608,8 @@ interface OutcomeFields extends FieldTable, OutcomeStackFields {
   readonly doneWhen: FieldRef<"doneWhen", string>;
   readonly subtraction: FieldRef<"subtraction", string>;
   readonly specRef: FieldRef<"specRef", string>;
+  readonly deliveryExtensions: FieldRef<"deliveryExtensions", readonly DeliveryExtension[]>;
+  readonly deliveryBudgets: FieldRef<"deliveryBudgets", readonly BudgetRow[]>;
   readonly after: FieldRef<"after", readonly CaseRef[]>;
   readonly area: FieldRef<"area", string>;
   readonly seenBy: FieldRef<"seenBy", "check" | "judgment" | "none">;
@@ -638,6 +705,12 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     doneWhen: text,
     subtraction: engineeringText(),
     specRef: engine(t.string(), { default: "", allowFromParentEffect: true }),
+    deliveryExtensions: engine(t.array(extension), { default: [] }),
+    deliveryBudgets: engine.byField(budgetRows, {
+      field: "project",
+      values: projection.budgetsByProject,
+      default: [],
+    }),
     after: engine(t.array(caseRef), { default: [], allowFromParentEffect: true }),
     area: engine.byField(text, {
       field: "project",
@@ -719,6 +792,27 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
 
 export { outcomeChecks, type OutcomeChecks };
 
+function projectBudgets(config: AdmittedGuildConfig): OutcomeConfigProjection["budgetsByProject"] {
+  const budgetsByProject: Record<string, BudgetRow[]> = {};
+  for (const project of config.projects) {
+    const delivery = project.data.delivery;
+    if (delivery !== undefined) {
+      budgetsByProject[project.data.id] = (["Order", "OrderPart"] as const).map((orderKind) => ({
+        orderKind,
+        mode: delivery.mode,
+        ...(delivery.rules?.find((r) => r.when.orderKind === orderKind)?.budget ?? delivery.base),
+      }));
+    }
+  }
+  return Object.freeze(budgetsByProject);
+}
+
+function repoDocs(project: AdmittedGuildConfig["projects"][number]) {
+  return project.repos.flatMap(({ data }) =>
+    data.docsPath === undefined ? [] : [{ repo: data.id, docsPath: data.docsPath }],
+  );
+}
+
 export function projectOutcomeConfig(
   config: AdmittedGuildConfig,
   observers?: GuildObservers,
@@ -757,11 +851,7 @@ export function projectOutcomeConfig(
     measureBetterByProject[project.data.id] = project.repos.flatMap((repo) =>
       repo.data.measures.map((m) => ({ repo: repo.data.id, measure: m.id, better: m.better })),
     );
-    docsPathsByProject[project.data.id] = project.repos.flatMap((repo) =>
-      repo.data.docsPath !== undefined
-        ? [{ repo: repo.data.id, docsPath: repo.data.docsPath }]
-        : [],
-    );
+    docsPathsByProject[project.data.id] = repoDocs(project);
     regressionClassByProject[project.data.id] = settings.allowNoRegressionOverride.value
       ? "accept-regression"
       : "decide-as-user";
@@ -799,6 +889,7 @@ export function projectOutcomeConfig(
     defaultReaders: config.data.defaults.readers,
     readersByProject: Object.freeze(readersByProject),
     defaultArea: config.data.areas[0]?.id ?? "default",
+    budgetsByProject: projectBudgets(config),
     areaByProject: Object.freeze(areaByProject),
     defaultRegressionClass: config.data.defaults.allowNoRegressionOverride
       ? "accept-regression"

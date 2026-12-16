@@ -1,3 +1,4 @@
+import { GO } from "./lib/delivery-decisions.ts";
 import { createServer } from "node:http";
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -246,7 +247,7 @@ export default guild.config({
     });
     await ordered.hostOnce();
     const leadSeat = seatOf(await ordered.statusJson(), "lead");
-    await ordered.answerJson(ordered.outcomeId, leadSeat, "go", { _tag: "Go", decisions: [] });
+    await ordered.answerJson(ordered.outcomeId, leadSeat, "go", GO);
     await ordered.hostOnce();
 
     return { ...ordered, leadSeat };

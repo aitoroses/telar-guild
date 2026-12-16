@@ -1,3 +1,4 @@
+import { GO } from "./delivery-decisions.ts";
 import { SIZE_REFERENCE, bindChild, outcomeConfig } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -119,7 +120,7 @@ const skipsProving = (
 ) =>
   toShaped(id, title, project, changeKind)
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { case: "$o1", seat: "$lead", payload: GO },
       { expect: { states: { $o1: "building" } } },
     )
     .answer(
@@ -153,10 +154,7 @@ const keepsDisputed = (
   };
   return toShaped(id, title, FULL, "new-shape")
     .bindSeat("$verifier", { binding: "case", role: "verifier", case: "$o1" })
-    .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
-      { expect: { states: { $o1: "proving" } } },
-    )
+    .answer({ case: "$o1", seat: "$lead", payload: GO }, { expect: { states: { $o1: "proving" } } })
     .answer(
       { case: "$o1", seat: "$verifier", payload: PROOF },
       { expect: { states: { $o1: "building" }, data: { $o1: { proofChecks: [CHECK] } } } },

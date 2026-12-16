@@ -1,3 +1,4 @@
+import { GO } from "./lib/delivery-decisions.ts";
 import { createServer } from "node:http";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -307,7 +308,7 @@ export default guild.config({
     const st2 = await state.statusJson();
     const leadSeat = seatOf(st2, "lead");
     for (const caseId of ["c-000002", "c-000003", "c-000004", "c-000005"] as const) {
-      await state.answerJson(caseId, leadSeat, `${caseId}-go`, { _tag: "Go", decisions: [] });
+      await state.answerJson(caseId, leadSeat, `${caseId}-go`, GO);
     }
     await state.hostOnce();
     await state.answerJson("c-000006", leadSeat, "c6-split", {
@@ -334,7 +335,7 @@ export default guild.config({
     expect(partCaseId).not.toBe("");
     await state.answerJson(partCaseId, state.archSeat, "part-design", state.designPayload);
     await state.hostOnce();
-    await state.answerJson(partCaseId, state.leadSeat, "part-go", { _tag: "Go", decisions: [] });
+    await state.answerJson(partCaseId, state.leadSeat, "part-go", GO);
     await state.hostOnce();
     return { ...state, partCaseId };
   });

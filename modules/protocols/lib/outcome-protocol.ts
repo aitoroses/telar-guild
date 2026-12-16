@@ -6,13 +6,13 @@ import {
 } from "telar/spec";
 // oxfmt-ignore
 import {
-  designAnswer, escalationResolutionAnswer, leadAnswer, outcomeChecks, outcomeFields,
+  designAnswer, escalationResolutionAnswer, extendDelivery, leadAnswer, outcomeChecks, outcomeFields,
   outcomeResultAnswer, proofAnswer, type OutcomeConfigProjection,
 } from "./outcome-contracts.ts";
 // oxfmt-ignore
 import {
   acceptRegression, architect, builder, chiefOfStaff, decideAsUser, go, lead, merge, reviewer,
-  verifier,
+  user, verifier,
 } from "./roles.ts";
 import { githubCloseOutcomePrs } from "../../world/index.ts";
 import { consultRef, consultSteps } from "./consult.ts";
@@ -140,7 +140,7 @@ function resultReadings(data: ReturnType<typeof outcomeFields>, review: ReturnTy
   const resultReading = (reader: typeof architect | typeof verifier | typeof reviewer) =>
     openChild(reading, {
       for: reader,
-      data: { outcome: currentCase.id, outcomeTitle: title, project, reader: reader.name, round, head, changeKind, resultKind: data.resultKind, repo, docsPaths, invariants,
+      data: { outcome: currentCase.id, outcomeTitle: title, doneWhen:data.doneWhen, subtraction:data.subtraction, specRef:data.specRef, project, reader: reader.name, round, head, changeKind, resultKind: data.resultKind, repo, docsPaths, invariants,
         outOfScope, priorFindings, proofScenarios, proofChecks, proofFindings },
     });
   return [
@@ -216,6 +216,53 @@ function outcomeBounds(
   return { reopen, readingReopens, mergeReopens, escalations, splitParts };
 }
 
+function noMergeGate(
+  repo: ReturnType<typeof outcomeFields>["repo"],
+  mergeNotApplicableRepos: readonly string[],
+) {
+  const compareString = outcomeCompare.string;
+  const [firstNonGhRepo, secondNonGhRepo, ...restNonGhRepos] = mergeNotApplicableRepos.map(
+    (naRepo) => compareString({ left: repo, op: "eq", right: naRepo }),
+  );
+  return firstNonGhRepo === undefined
+    ? undefined
+    : secondNonGhRepo === undefined
+      ? firstNonGhRepo
+      : anyOf(firstNonGhRepo, secondNonGhRepo, ...restNonGhRepos);
+}
+function extensionSteps(
+  data: ReturnType<typeof outcomeFields>,
+  options: OutcomeProtocolOptions,
+  noOpenEscalation: Need,
+) {
+  if (
+    !Object.values(options.projection.budgetsByProject).some((rows) =>
+      rows.some((row) => row.mode === "enforce"),
+    )
+  )
+    return [];
+  return OUTCOME_STATES.filter(
+    (s): s is OutcomeState =>
+      s !== "closed" &&
+      s !== "abandoned" &&
+      s !== "escalation-closed" &&
+      s !== "escalated" &&
+      OUTCOME_TURNS[s] !== "system",
+  ).map((from) =>
+    step(`extend-delivery-${from}`, {
+      from,
+      to: from,
+      optional: true,
+      needs: [answer(user, extendDelivery), noOpenEscalation],
+      then: [append(data.deliveryExtensions, fromAnswer("extension"))],
+      bound: bound("delivery-extensions", {
+        max: options.defaultMaxExchanges,
+        onLimit: chiefOfStaff,
+      }),
+      guide: guide`Only the User may add an allowance to the delivery root. Record the reason and the additional minutes, USD and rounds. Zero leaves a limit unchanged.`,
+    }),
+  );
+}
 // oxfmt-ignore
 export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { seen } = outcomeJudgments;
@@ -331,15 +378,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
               set(data.prune, literal("none"))] }),
         ];
 
-  const [firstNonGhRepo, secondNonGhRepo, ...restNonGhRepos] = mergeNotApplicableRepos.map((naRepo) =>
-    compareString({ left: repo, op: "eq", right: naRepo }),
-  );
-  const nonGithubRepoNeed =
-    firstNonGhRepo === undefined
-      ? undefined
-      : secondNonGhRepo === undefined
-        ? firstNonGhRepo
-        : anyOf(firstNonGhRepo, secondNonGhRepo, ...restNonGhRepos);
+  const nonGithubRepoNeed = noMergeGate(repo,mergeNotApplicableRepos);
   return protocol("outcome", {
     start: "ordered",
     final: OUTCOME_FINAL,
@@ -390,6 +429,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     },
     steps: [
       step("start", { from: "ordered", to: "designing", needs: [casesEnded({ field: after })] }),
+      ...extensionSteps(data,options,noOpenEscalation),
       step("abandon-ordered", { from: "ordered", to: "abandoned", optional: true,
         needs: [leadAnswers("AbandonParts")], then: [set(data.abandonedReason, fromAnswer("reason"))] }),
       step("design", {
@@ -408,7 +448,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         then: [set(escalatedFrom, literal("shaped")), escalateReopens],
         guide: guide`When the design reopen bound is reached and no further design reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly with GrantExtraDesignReopen or EndEscalation.` }),
       step("go", { from: "shaped", to: "going", needs: [leadAnswers("Go"), authorize(go), noOpenEscalation], then: [decided],
-        guide: guide`Answer Go once a case is shaped and you accept the design: telar's build slot holds it in going until a slot frees, so never count slots or hold Go back with telar wait for the build limit.` }),
+        guide: guide`Record why the plan covers acceptance, what simpler alternative was considered and why it fits the budget. Answer Go once a case is shaped and you accept the design: telar's build slot holds it in going until a slot frees, so never count slots or hold Go back with telar wait for the build limit.` }),
       step("build", { from: "going", to: "building",
         needs: [slot("build"), anyOf(readersAre("reviewer"), compareString({ left: changeKind, op: "ne", right: "new-shape" })), anyOf(readersAre("reviewer"), unusedGuard(data.reviewRedesign))] }),
       step("prove-before-build", { from: "going", to: "proving", needs: [slot("build"), ...proves] }),
@@ -472,6 +512,10 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         then: [recordPriorFindings, set(readingScope, literal("full")), set(data.reviewRedesign, cause.fact), decided],
         bound: readingReopens,
         guide: guide`When a rejected result exposes a wrong design assumption, use ReopenDesign on this outcome. Record the failed assumption, a reproducer and the observable result the revised design must achieve. Preserve the existing work and the original order. This spends one reading reopen, shared with Reopen.` }),
+      step("dispute-blocker",{from:"reading",to:"escalated",optional:true,
+        needs:[leadAnswers("DisputeBlocker"),readingsEnded,review.rejected,uninterrupted,unusedGuard(waiverUsed),noOpenEscalation],
+        then:[set(escalatedFrom,literal("reading")),escalateReopens],
+        guide:guide`Identify the disputed finding, the exact reviewed head and why the requested change exceeds the order. The chief must independently agree before accepting with a waiver.`}),
       step("loop-escalation", { from: "reading", to: "escalated",
         needs: [leadAnswers("LoopEscalation"), boundReached("reopen"), readingsEnded, noOpenEscalation],
         then: [set(escalatedFrom, literal("reading")), escalateReopens],

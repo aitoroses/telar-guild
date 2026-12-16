@@ -45,15 +45,43 @@ const head = t.string({
   description: "Commit id of the outcome result",
   audience: "agent",
 });
+const findingFields = {
+  title: engineeringText(200, "Short title summarizing the finding"),
+  detail: engineeringText(
+    4000,
+    "Reproduction or other concrete evidence, expected behavior and observed result",
+  ),
+  evidence: personArray(typedRef, "Typed references supporting the finding"),
+};
+const basis = engineeringText(
+  500,
+  "Acceptance criterion, existing guarantee or repository rule at issue",
+);
+const impact = engineeringText(500, "Observable consequence of shipping this change");
 const finding = contract(
   "finding",
   {
-    title: engineeringText(200, "Short title summarizing the finding"),
-    detail: engineeringText(4000, "What the finding observed and why it matters"),
-    evidence: personArray(typedRef, "Typed references supporting the finding"),
+    ...findingFields,
+    kind: t.optional(
+      t.enum(["contract-violation", "regression", "improvement"], {
+        audience: "person",
+        description: "What is at stake, including non-blocking improvements",
+      }),
+    ),
+    basis: t.optional(basis),
+    impact: t.optional(impact),
   },
   { description: "One concrete finding from a reading" },
 );
+const blockingFinding = contract("blocking-finding", {
+  ...findingFields,
+  kind: t.enum(["contract-violation", "regression"], {
+    audience: "agent",
+    description: "Improvements belong in Ready notes",
+  }),
+  basis,
+  impact,
+});
 const testFinding = contract(
   "test-finding",
   {
@@ -83,7 +111,7 @@ const priorResolution = t.struct(
 );
 const readyFindings = personArray(finding, "Non-blocking findings noted during the reading");
 const reopenFindings = personArray(
-  finding,
+  blockingFinding,
   "Blocking findings explaining why the outcome must reopen",
   true,
 );
@@ -107,6 +135,9 @@ const verdict = (
 
 const readingData = fields({
   outcome: engine(nonEmpty, { default: "outcome", allowFromParentEffect: true }),
+  doneWhen: engine(t.optional(nonEmpty), { allowFromParentEffect: true }),
+  subtraction: engine(t.optional(nonEmpty), { allowFromParentEffect: true }),
+  specRef: engine(t.optional(t.string()), { allowFromParentEffect: true }),
   outcomeTitle: engine(nonEmpty, { default: "outcome", allowFromParentEffect: true }),
   project: nonEmpty,
   reader: t.enum(["architect", "verifier", "reviewer"]),
@@ -386,6 +417,9 @@ export const readingProtocol: AnyProtocol = {
       readingData.outcomeTitle.name,
       readingData.project.name,
       readingData.reader.name,
+      readingData.doneWhen.name,
+      readingData.subtraction.name,
+      readingData.specRef.name,
       readingData.round.name,
       readingData.head.name,
       readingData.changeKind.name,

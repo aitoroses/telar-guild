@@ -1,3 +1,4 @@
+import { GO } from "./lib/delivery-decisions.ts";
 import * as Schema from "effect/Schema";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -392,7 +393,7 @@ appendFileSync(${JSON.stringify(resumeLog)}, JSON.stringify({
     );
     const leadSeat = seatOf(status1, "lead");
     const goFile = path.join(root, "go.json");
-    writeFileSync(goFile, JSON.stringify({ _tag: "Go", decisions: [] }), "utf8");
+    writeFileSync(goFile, JSON.stringify(GO), "utf8");
     for (const caseId of ["c-000002", "c-000003"]) {
       const g = await runTelar(binPath, ["answer", caseId, goFile], config, home, {
         ...env,

@@ -1,3 +1,4 @@
+import { GO } from "./delivery-decisions.ts";
 import { pendingFindings } from "../../world/index.ts";
 import {
   FINDING,
@@ -105,7 +106,7 @@ function toProving(id: string, title: string) {
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { case: "$o1", seat: "$lead", payload: GO },
       { expect: { states: { $o1: "proving" } } },
     );
 }
@@ -299,6 +300,9 @@ export function buildOutcomeReproveProofScenarios(): readonly NamedScenarioFile[
           findings: [
             {
               title: "Order unclear",
+              kind: "contract-violation",
+              basis: "The order excludes retries",
+              impact: "The proposed check requires excluded behavior",
               detail: "Lead and verifier read the order differently twice",
               evidence: [],
             },

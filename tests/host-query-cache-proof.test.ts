@@ -1,3 +1,4 @@
+import { GO } from "./lib/delivery-decisions.ts";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -193,7 +194,7 @@ describe("guild host: shipped vital-signs view caches in telar query cache", () 
   it("invalidates the cached vital-signs row when a new fact is appended to the trail", async () => {
     expect(coldEntry).toBeDefined();
 
-    const goRes = await answerJson("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] });
+    const goRes = await answerJson("c-000002", leadSeat, "go", GO);
     expect(goRes.status, `${goRes.stdout}\n${goRes.stderr}`).toBe(0);
 
     const replay = await runTelar(binPath, ["replay"], configDir, homeDir, env);

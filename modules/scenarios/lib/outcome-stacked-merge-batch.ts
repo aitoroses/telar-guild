@@ -1,3 +1,4 @@
+import { GO } from "./delivery-decisions.ts";
 import type { TelarSpecV1 } from "telar/spec";
 import type { AdmittedGuildConfig } from "../../config/index.ts";
 import { READY_BREAK, SMALL_DESIGN, bindChildOn } from "./outcome-template.ts";
@@ -120,7 +121,7 @@ function driveFirstThree(
     .open("$o1", batchOpenData(e1.label))
     .bindSeat("$b1", { binding: "case", role: "builder", case: "$o1" })
     .answer({ case: "$o1", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } })
-    .answer({ case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } })
+    .answer({ case: "$o1", seat: "$lead", payload: GO })
     .answer(
       { case: "$o1", seat: "$b1", payload: batchBuiltPayload(e1) },
       { bind: { $r1: bindChildOn("$o1", "reading", "reviewer") } },
@@ -132,7 +133,7 @@ function driveFirstThree(
     .open("$o2", batchOpenData(e2.label))
     .bindSeat("$b2", { binding: "case", role: "builder", case: "$o2" })
     .answer({ case: "$o2", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } })
-    .answer({ case: "$o2", seat: "$lead", payload: { _tag: "Go", decisions: [] } })
+    .answer({ case: "$o2", seat: "$lead", payload: GO })
     .answer(
       { case: "$o2", seat: "$b2", payload: batchBuiltPayload(e2) },
       { bind: { $r2: bindChildOn("$o2", "reading", "reviewer") } },
@@ -144,7 +145,7 @@ function driveFirstThree(
     .open("$o3", batchOpenData(e3.label))
     .bindSeat("$b3", { binding: "case", role: "builder", case: "$o3" })
     .answer({ case: "$o3", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } })
-    .answer({ case: "$o3", seat: "$lead", payload: { _tag: "Go", decisions: [] } })
+    .answer({ case: "$o3", seat: "$lead", payload: GO })
     .answer(
       { case: "$o3", seat: "$b3", payload: batchBuiltPayload(e3) },
       { bind: { $r3: bindChildOn("$o3", "reading", "reviewer") } },
@@ -221,7 +222,7 @@ function driveFirstFour(
     .open("$o4", batchOpenData(e4.label))
     .bindSeat("$b4", { binding: "case", role: "builder", case: "$o4" })
     .answer({ case: "$o4", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } })
-    .answer({ case: "$o4", seat: "$lead", payload: { _tag: "Go", decisions: [] } })
+    .answer({ case: "$o4", seat: "$lead", payload: GO })
     .answer(
       { case: "$o4", seat: "$b4", payload: batchBuiltPayload(e4) },
       { bind: { $r4: bindChildOn("$o4", "reading", "reviewer") } },
@@ -320,7 +321,7 @@ export function buildStackedBatch5(input: {
     .open("$o5", batchOpenData(e5.label))
     .bindSeat("$b5", { binding: "case", role: "builder", case: "$o5" })
     .answer({ case: "$o5", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } })
-    .answer({ case: "$o5", seat: "$lead", payload: { _tag: "Go", decisions: [] } })
+    .answer({ case: "$o5", seat: "$lead", payload: GO })
     .answer(
       { case: "$o5", seat: "$b5", payload: batchBuiltPayload(e5) },
       { bind: { $r5: bindChildOn("$o5", "reading", "reviewer") } },

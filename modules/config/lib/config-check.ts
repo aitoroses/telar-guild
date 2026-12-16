@@ -74,6 +74,7 @@ export function checkGuildConfig(
       kinds: project.data.kinds,
       protocols: project.data.protocols,
       productionReady: project.data.productionReady,
+      ...(project.data.delivery === undefined ? {} : { delivery: project.data.delivery }),
       ...(project.data.cargoProofCache !== undefined
         ? { cargoProofCache: project.data.cargoProofCache }
         : {}),

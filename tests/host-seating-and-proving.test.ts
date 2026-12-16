@@ -1,3 +1,4 @@
+import { GO } from "./lib/delivery-decisions.ts";
 import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, inject, it } from "vitest";
@@ -259,7 +260,7 @@ describe("guild host: ACP seating, proving, and worktrees", () => {
     const leadSeat = seatOf(parseStatusView(status2), "lead");
 
     const goPath = path.join(world.root, "go.json");
-    writeFileSync(goPath, '{"_tag":"Go","decisions":[]}\n');
+    writeFileSync(goPath, JSON.stringify(GO));
     const went = await runTelar(binPath, ["answer", "c-000002", goPath], world.config, world.home, {
       ...world.env,
       TELAR_SEAT: `acme/${leadSeat}`,

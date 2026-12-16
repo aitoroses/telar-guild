@@ -1,3 +1,4 @@
+import { GO } from "./delivery-decisions.ts";
 import { absent, type TelarScenarioV1 } from "telar/scenario";
 import type { TelarSpecV1 } from "telar/spec";
 import { SMALL_DESIGN, bindChild, outcomeConfig } from "./outcome-template.ts";
@@ -239,7 +240,7 @@ function building(id: string, title: string, origin: TelarSpecV1) {
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { case: "$o1", seat: "$lead", payload: GO },
       { expect: { states: { $o1: "building" } } },
     );
 }

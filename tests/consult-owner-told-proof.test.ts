@@ -1,3 +1,4 @@
+import { GO } from "./lib/delivery-decisions.ts";
 import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -170,7 +171,7 @@ describe("c-000481 proof: a consult in asked gives its owner a waiting debt the 
 
   const building = checkpoint(async () => {
     const architect = await designed();
-    await answerAs(seatOf("lead"), "c-000002", "go", { _tag: "Go", decisions: [] });
+    await answerAs(seatOf("lead"), "c-000002", "go", GO);
     await hostOnce();
     return { architect, builder: seatOf("builder") };
   });

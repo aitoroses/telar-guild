@@ -1,3 +1,4 @@
+import { GO } from "./delivery-decisions.ts";
 import type { ScenarioBuilder } from "telar/scenario";
 import type { TelarSpecV1 } from "telar/spec";
 import {
@@ -203,7 +204,7 @@ export function legacyPreStackSpec(cfg: AdmittedGuildConfig): TelarSpecV1 {
 
   outcome["states"] = stringList(outcome["states"]).filter((s) => !STACK_STATES.has(s));
   const rawSteps = list(outcome["steps"])
-    .filter((s) => !STACK_STEPS.has(String(s["name"])))
+    .filter((s) => !STACK_STEPS.has(String(s["name"])) && !STACK_STATES.has(String(s["from"])))
     .map((s) => {
       const name = String(s["name"]);
       const then = list(s["then"] ?? []).filter(
@@ -633,6 +634,9 @@ const mergeConflictReopen = (n: number) => ({
   findings: [
     {
       title: `Merge conflict round ${String(n)}`,
+      kind: "contract-violation",
+      basis: "The reviewed commit must merge",
+      impact: "A conflict prevents merging",
       detail: "Rebase before merge",
       evidence: [],
     },
@@ -687,7 +691,7 @@ export function driveLegacyReopenExhaustedToMergeRequested(input: {
     })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
     .answer({ case: "$o1", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } })
-    .answer({ case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } })
+    .answer({ case: "$o1", seat: "$lead", payload: GO })
     .answer(
       { case: "$o1", seat: "$builder", payload: BUILT_PR723_PAYLOAD },
       { bind: { $r1: bindChild("reading", "reviewer") } },
@@ -772,7 +776,7 @@ export function driveLegacyToMergeRequested(input: {
     })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
     .answer({ case: "$o1", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } })
-    .answer({ case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } })
+    .answer({ case: "$o1", seat: "$lead", payload: GO })
     .answer(
       {
         case: "$o1",

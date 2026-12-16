@@ -70,6 +70,8 @@
       "waiverUsed"
     ],
     "upcasted": [
+      "deliveryBudgets",
+      "deliveryExtensions",
       "extraStackReconcileUsed",
       "interruptedRound",
       "mainAt",

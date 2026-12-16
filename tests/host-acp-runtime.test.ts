@@ -1,3 +1,4 @@
+import { GO } from "./lib/delivery-decisions.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, inject, it } from "vitest";
@@ -358,7 +359,7 @@ export default machine.config({
 
   const authorize = async (state: ReturnType<typeof roleWorld>) => {
     await state.pass();
-    await state.answer("lead", "c-000002", "go", { _tag: "Go", decisions: [] });
+    await state.answer("lead", "c-000002", "go", GO);
     return state;
   };
   const proving = checkpoint(async () => authorize(await designed()));
@@ -444,6 +445,9 @@ export default machine.config({
   it("lists the prior findings in a new session's first prompt after the lead's Reopen", async () => {
     const { roleAcp, pass, answer, nextProfile } = await built();
     const finding = {
+      kind: "regression",
+      basis: "Bounded checkout retries",
+      impact: "Checkout can retry indefinitely",
       title: "Retry is unbounded",
       detail: "Cap the checkout retry at three attempts",
       evidence: [],

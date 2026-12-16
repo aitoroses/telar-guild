@@ -146,7 +146,7 @@ const gardenScope = `c.state IN ('released', 'closing', 'closed')`;
 // before failover. A case-bound seat owns its work. Shared seats can report a
 // list of cases. Follow Telar’s legacy activity window and ancestor fallback
 // when absent. Never sum cumulative readings or bill missing turns as zero.
-const work = `
+export const attributedWork: string = `
   reports AS (
     SELECT w.seq, w.id, json_extract(w.payload, '$.seat_id') AS seat, s.role,
            json_extract(w.payload, '$.profile') AS profile,
@@ -181,6 +181,8 @@ const work = `
     JOIN case_outcome co ON co.case_id = target.value
     GROUP BY w.seq, co.outcome_id
   ),
+`;
+const work = `${attributedWork}
   spend AS (
     SELECT outcome_id, CASE WHEN COUNT(json_extract(readings, '$.usd')) = COUNT(*)
                             THEN SUM(share * json_extract(readings, '$.usd')) END AS usd,

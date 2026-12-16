@@ -8,7 +8,7 @@ allowed_files=$(sed '1d' "$baseline" | sort -u)
 
 scan() {
     local result=0
-    git grep --untracked --exclude-standard -E "$@" -- 'modules/*/lib/*' 'scripts/*' || result=$?
+    git -c core.fsmonitor=false grep --untracked --exclude-standard -E "$@" -- 'modules/*/lib/*' 'scripts/*' || result=$?
     [[ $result -le 1 ]]
 }
 
@@ -60,7 +60,7 @@ count_lines() {
     local file total=0
     while IFS= read -r file; do
         [[ -f $file ]] && total=$((total + $(awk 'END { print NR }' "$file")))
-    done < <(git ls-files --cached --others --exclude-standard -- "$@")
+    done < <(git -c core.fsmonitor=false ls-files --cached --others --exclude-standard -- "$@")
     echo "$total"
 }
 

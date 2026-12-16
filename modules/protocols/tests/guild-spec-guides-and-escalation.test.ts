@@ -59,6 +59,11 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
     expect(builderGuide).toContain("concise");
     expect(builderGuide).toContain("tail");
     expect(builderGuide).toContain("bloat context");
+    expect(builderGuide).toContain(
+      "Before running the full checks and again before answering Built",
+    );
+    expect(builderGuide).toContain("telar read");
+    expect(builderGuide).toContain("verify any proposed fix");
   });
 
   it("guides every asking role to its own question path, never a provider dialog", () => {

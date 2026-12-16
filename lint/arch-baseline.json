@@ -5,7 +5,7 @@
     "modules/protocols/lib/conversation.ts::buildDialogProtocol": 333,
     "modules/protocols/lib/guild.ts::buildGuildInstallation": 163,
     "modules/protocols/lib/outcome-contracts.ts::projectOutcomeConfig": 112,
-    "modules/protocols/lib/outcome-protocol.ts::outcomeProtocol": 405,
+    "modules/protocols/lib/outcome-protocol.ts::outcomeProtocol": 404,
     "modules/world/observers.ts::guildObservers": 210
   },
   "deadExports": [

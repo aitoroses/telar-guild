@@ -15,6 +15,39 @@ import { guildInstallation } from "../index.ts";
 import { resultKindIs, twoAreaInput } from "./guild-spec-fixtures.ts";
 
 describe("guildInstallation guides, splits, CI recovery, and escalation", () => {
+  it("shows previous grants before escalation and explains each guarded resolution", () => {
+    const spec = guildInstallation(testConfig({}));
+    const steps = spec.protocols["outcome"]?.steps ?? [];
+    const step = (name: string) => steps.find((s) => s.name === name);
+    for (const role of ["lead", "chief-of-staff"]) {
+      expect(spec.roles[role]?.brief).toHaveProperty(
+        "outcome.fields",
+        expect.arrayContaining(["extraReopenUsed", "interruptedRound", "waiverUsed"]),
+      );
+    }
+    expect(spec.roles["chief-of-staff"]?.brief).toHaveProperty("escalation.sections.1", {
+      view: "delivery-reviews",
+      limit: 3,
+      args: { case: "$parent" },
+      show: ["attempts", "rounds", "extraReopenUsed", "interruptedRound"],
+    });
+    expect(step("loop-escalation")?.guide).toContain("{{extraReopenUsed}}");
+    expect(step("loop-escalation")?.guide).toContain("{{interruptedRound}}");
+    for (const [action, field] of [
+      ["grant-extra-reopen", "extraReopenUsed"],
+      ["grant-extra-design-reopen", "extraDesignReopenUsed"],
+      ["grant-extra-ci-retry", "extraCiRetryUsed"],
+      ["grant-extra-stack-reconcile", "extraStackReconcileUsed"],
+      ["accept-with-waiver", "waiverUsed"],
+      ["accept-with-waiver", "interruptedRound"],
+    ] as const) {
+      const condition = step(action)?.needs.find((need) =>
+        need.guide?.includes("{{" + field + "}}"),
+      );
+      expect(condition, action).toMatchObject({ kind: "check", args: { left: { $field: field } } });
+    }
+  });
+
   it("omits the area role from area.open-topic on single-area configs and keeps it on multi-area configs", () => {
     const singleSpec = guildInstallation(
       testConfig({

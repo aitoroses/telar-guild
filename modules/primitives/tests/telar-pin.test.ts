@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   loadTelarPin,
   resolvePinnedTelarBin,
@@ -56,6 +56,7 @@ exit 2
 
 const dirs: string[] = [];
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
@@ -224,6 +225,8 @@ process.stdout.write(resolvePinnedTelarBin(${JSON.stringify({ repoRoot: r.root, 
 
 function tagRepo(tagAt: "pinned" | "other") {
   const r = fakeRelease();
+  vi.stubEnv("GIT_CONFIG_GLOBAL", "/dev/null");
+  vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
   const repo = path.join(r.root, "telar-src");
   const git = (...args: string[]) =>
     spawnSync("git", ["-C", repo, ...GIT_CFG, ...args], { encoding: "utf8" }).stdout.trim();

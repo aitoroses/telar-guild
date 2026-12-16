@@ -1,7 +1,8 @@
 explore_depth := "2"
 export NODE_COMPILE_CACHE := justfile_directory() / "node_modules/.cache/node-compile"
 
-check: fmt-check lint typecheck test hygiene
+check:
+    node scripts/check.ts --local fmt-check lint typecheck test hygiene
 
 fmt:
     pnpm exec oxfmt .
@@ -13,17 +14,7 @@ lint:
     #!/usr/bin/env bash
     set -euo pipefail
     telar_src="$(node --input-type=module -e 'import { resolvePinnedTelarCheckout } from "./modules/primitives/index.ts"; process.stdout.write(resolvePinnedTelarCheckout().checkoutDir);')"
-    tmp="$(mktemp -d)"
-    trap 'rm -rf "$tmp"' EXIT
-    pids=()
-    labels=()
-    run_bg() {
-        local idx="$(( ${#pids[@]} + 1 ))"
-        labels+=("$1")
-        shift
-        "$@" >"$tmp/$idx.out" 2>"$tmp/$idx.err" &
-        pids+=("$!")
-    }
+    source scripts/parallel.sh
     run_bg "measures-doc" bash scripts/build-measures-doc.sh --check
     run_bg "config-doc" bash scripts/build-config-doc.sh --check
     run_bg "runners-doc" bash scripts/build-runners-doc.sh --check
@@ -37,21 +28,8 @@ lint:
     run_bg "check-release-merge" bash scripts/check-release-merge.sh
     run_bg "oxlint" pnpm exec oxlint --type-aware --deny-warnings
     run_bg "ci-lint" bash "$telar_src/scripts/ci-lint.sh" .github/workflows
-    run_bg "release-cut-test" bash "$telar_src/scripts/release-cut-test.sh"
-    failed=0
-    for idx in "${!pids[@]}"; do
-        n=$((idx + 1))
-        if ! wait "${pids[$idx]}"; then
-            echo "lint: ${labels[$idx]} failed:" >&2
-            cat "$tmp/$n.out" >&2
-            cat "$tmp/$n.err" >&2
-            failed=1
-        else
-            cat "$tmp/$n.out"
-            cat "$tmp/$n.err" >&2
-        fi
-    done
-    exit "$failed"
+    run_bg "release-cut-test" bash scripts/check-release-cut.sh "$telar_src"
+    wait_all
 
 typecheck:
     pnpm exec tsrs --noEmit
@@ -86,36 +64,15 @@ watch:
 hygiene:
     #!/usr/bin/env bash
     set -euo pipefail
-    tmp="$(mktemp -d)"
-    trap 'rm -rf "$tmp"' EXIT
-    pids=()
-    labels=()
-    run_bg() {
-        local idx="$(( ${#pids[@]} + 1 ))"
-        labels+=("$1")
-        shift
-        "$@" >"$tmp/$idx.out" 2>"$tmp/$idx.err" &
-        pids+=("$!")
-    }
+    source scripts/parallel.sh
     run_bg "check-thin" bash scripts/check-thin.sh
     run_bg "check-just-recipes" bash scripts/check-just-recipes.sh
     run_bg "check-adr-status" bash scripts/check-adr-status.sh
     run_bg "check-personal" scripts/check-personal.sh
+    run_bg "release-proof-reuse" bash scripts/check-release-cut-test.sh
+    run_bg "check-feedback" node --test scripts/check.test.ts
     run_bg "typos" typos
     run_bg "taplo" taplo check
     run_bg "actionlint" actionlint
     run_bg "zizmor" zizmor .github/workflows
-    failed=0
-    for idx in "${!pids[@]}"; do
-        n=$((idx + 1))
-        if ! wait "${pids[$idx]}"; then
-            echo "hygiene: ${labels[$idx]} failed:" >&2
-            cat "$tmp/$n.out" >&2
-            cat "$tmp/$n.err" >&2
-            failed=1
-        else
-            cat "$tmp/$n.out"
-            cat "$tmp/$n.err" >&2
-        fi
-    done
-    exit "$failed"
+    wait_all

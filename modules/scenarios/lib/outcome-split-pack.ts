@@ -637,7 +637,17 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         {
           view: deliveryReviews,
           args: { case: "c-000001" },
-          rows: [{ part: "c-000001", attempts: 1, rounds: 2, rejected: 2, interrupted: 0 }],
+          rows: [
+            {
+              part: "c-000001",
+              attempts: 1,
+              rounds: 2,
+              rejected: 2,
+              interrupted: 0,
+              extraReopenUsed: "none",
+              interruptedRound: "none",
+            },
+          ],
         },
       ],
     },

@@ -132,6 +132,14 @@ projects[].kinds | projects | \`["service"]\` | \`UnknownProjectKind\` (built-in
 projects[].doneWhen | projects | \`"Deployed and passing health check"\` | \`InvalidValue\` when empty | Project completion criteria | None | |
 projects[].protocols | projects | \`["outcome"]\` | \`MissingResolvedField\`, \`UnknownProtocol\`, or \`MissingOutcomeProtocol\` | Protocols permitted on the project | \`case-opened\` | |
 projects[].productionReady | projects | \`true\` | \`InvalidType\`, or \`MissingLiveProductionCheck\` when \`true\` with no live check | Selects \`seen\` path (\`check\`, \`judgment\`, or \`none\`) and observer grants | \`check-observed\` (\`production.seen\`), \`step-taken\` into \`seen\` | |
+projects[].delivery.mode | projects | observe | observe or enforce | Report use or hold new work at a limit | New outcomes | |
+projects[].delivery.rules[].when.orderKind | projects | OrderPart | Order or OrderPart, at most once per kind | Match the root order using its structured spec reference | New outcomes | |
+projects[].delivery.base.maxElapsedMinutes | projects | 45 | Positive integer | Elapsed minutes shared across parts | New outcomes | |
+projects[].delivery.base.maxCostUsd | projects | 10 | Positive number | Known spend ceiling in USD | New outcomes | |
+projects[].delivery.base.maxReopenRounds | projects | 1 | One or two | Reopens per result, shared by replacements | New outcomes | |
+projects[].delivery.rules[].budget.maxElapsedMinutes | projects | 45 | Positive integer | Elapsed minutes shared across parts | New outcomes | |
+projects[].delivery.rules[].budget.maxCostUsd | projects | 10 | Positive number | Known spend ceiling in USD | New outcomes | |
+projects[].delivery.rules[].budget.maxReopenRounds | projects | 1 | One or two | Reopens per result, shared by replacements | New outcomes | |
 projects[].cargoProofCache | projects | \`true\` | \`InvalidType\` when not a boolean, or installation admission refusal when any automated proof role (\`builder\`, \`verifier\`, \`reviewer\`, \`architect\`) uses a non-\`guild/runtime/acp/1\` route/fallback or sets \`CARGO_TARGET_DIR\`, \`CARGO_BUILD_BUILD_DIR\`, or \`CARGO_BUILD_TARGET_DIR\` in \`cfg.env\` | Opts the project's automated proof seats on \`guild/runtime/acp/1\` into per-seat measured Cargo target/build cache isolation under \`<roots/cache>/<project>/cargo-target-<seat>\` (off when absent or \`false\`) | \`rules-adopted\` | |
 projects[].overrides | projects | \`{ maxReopenRounds: 1 }\` | Same rules as \`defaults.*\` | Project-level overrides for scoped settings | Protocol bounds and authorization classes | projects[].overrides. |
 projects[].repos[].id | repos | \`"storefront-api"\` | \`InvalidValue\`, or \`DuplicateRepoId\` within a project or across projects with different remotes | Repository id on outcome cases and health checks | \`case-opened\`, \`case-data-recorded\` (\`repo\`) | |

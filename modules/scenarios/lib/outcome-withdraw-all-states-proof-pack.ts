@@ -1,3 +1,4 @@
+import { GO } from "./delivery-decisions.ts";
 import { testConfig, testConfigInput } from "../../config/index.ts";
 import {
   LARGE_DESIGN,
@@ -383,7 +384,7 @@ export function buildOutcomeWithdrawAllStatesProofScenarios(): readonly NamedSce
   const slotCfg = testConfig({ ...slotInput, slots: { build: 1 } });
   const slotProject = slotInput.projects[0]?.id ?? "alpha";
   const design = { _tag: "Design", ...SMALL_DESIGN, changeKind: "same-shape" } as const;
-  const go = { _tag: "Go", decisions: [] } as const;
+  const go = GO;
   const slotOutcome = (n: number) => ({
     protocol: "outcome",
     scope: slotProject,

@@ -338,6 +338,7 @@ export function composeProjectDraft(
       doneWhen: draft.doneWhen,
       protocols: [firstProto, ...restProtos],
       productionReady: draft.productionReady,
+      ...(draft.delivery === undefined ? {} : { delivery: draft.delivery }),
       ...(draft.cargoProofCache !== undefined ? { cargoProofCache: draft.cargoProofCache } : {}),
       ...(draft.overrides !== undefined ? { overrides: draft.overrides } : {}),
     }),

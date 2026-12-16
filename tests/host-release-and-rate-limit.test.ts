@@ -1,3 +1,4 @@
+import { GO } from "./lib/delivery-decisions.ts";
 import { createServer } from "node:http";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -260,7 +261,7 @@ export default guild.config({
     });
     await hostOnce();
     const leadSeat = seatOf(await statusJson(), "lead");
-    await answerJson("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] });
+    await answerJson("c-000002", leadSeat, "go", GO);
     await hostOnce();
     const builderSeat = seatOf(await statusJson(), "builder");
     await answerJson("c-000002", builderSeat, "built", {
@@ -544,7 +545,7 @@ export default guild.config({
     });
     await hostOnce();
     const leadSeat = seatOf(await statusJson(), "lead");
-    await answerJson("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] });
+    await answerJson("c-000002", leadSeat, "go", GO);
     await hostOnce();
     sizeRateLimitBuildingState = {
       binPath,

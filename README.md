@@ -32,6 +32,50 @@
 
 Ask the chief for an update or use `telar cases` to find the outcome and `telar case <id> --story` to follow its history.
 
+### What counts as done?
+
+The order states the user-visible result and what gets simpler. Readers receive both
+on every round. A blocking report names the obligation, reproduces the failure and
+explains the impact. Improvements can travel with a passing verdict.
+
+Use `telar query delivery-contract <case> --json` to compare the original order and first approved design with a replacement or a later reading.
+Use `telar query delivery-reviews <case>` for repeated attempts and
+`telar query delivery-budget <case> --json` for shared time and spend.
+`telar query delivery-budget all --json` includes historical deliveries.
+A missing price makes the reported cost a lower bound. Counts and line estimates
+are evidence for planning. The lead records the reasons for Go before work starts.
+
+### How much should a delivery cost?
+
+A project can start by measuring its own history. Here is an example of the optional
+`delivery` field on a project. Pick values from comparable work and check how many
+turns have prices. These numbers are illustrative.
+
+```ts
+export const delivery = {
+  mode: "observe",
+  base: { maxElapsedMinutes: 120, maxCostUsd: 30, maxReopenRounds: 2 },
+  rules: [
+    {
+      when: { orderKind: "OrderPart" },
+      budget: { maxElapsedMinutes: 90, maxCostUsd: 20, maxReopenRounds: 1 },
+    },
+  ],
+} as const;
+```
+
+An order shares time and cost with its parts and recorded replacements. Each result
+keeps its own correction count. Time starts when the order can start. Explicit
+suspensions and waits for the user are excluded. The lead can lower limits in
+`Go.budget`. The user can increase them on the root.
+
+With `observe`, work continues at the limit. With `enforce`, the host defers new
+automatic turns and lets active turns finish. Use the matching Telar release with
+turn admission enabled. Check `telar status` and the budget view for the reason.
+From the manual user seat, submit `ExtendDelivery` to the root, for example
+`{"_tag":"ExtendDelivery","extension":{"minutes":20,"usd":0,"rounds":0,"reason":"Run the agreed final proof"}}`.
+An extension adds to the allowance and leaves previous work and required checks intact.
+
 ## Getting started
 
 Install the [Telar binary](https://github.com/aitoroses/telar#quickstart). In an empty directory, initialize a team with the published Guild release and check it.

@@ -1,3 +1,4 @@
+import { GO } from "./delivery-decisions.ts";
 import type { AdmittedGuildConfig } from "../../config/index.ts";
 import { gardenContext, retroWindow, vitalSigns } from "../../queries/index.ts";
 import {
@@ -386,7 +387,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
     .clock({ advanceMs: 20_000 })
     .bindSeat("$arch2", { binding: "field", role: "architect", field: "project", value: "beta" })
     .answer({ case: "$o2", seat: "$arch2", payload: { ...betaDesign } })
-    .answer({ case: "$o2", seat: "$lead_b", payload: { _tag: "Go", decisions: [] } })
+    .answer({ case: "$o2", seat: "$lead_b", payload: GO })
     .answer(
       {
         case: "$o2",

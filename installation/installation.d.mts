@@ -278,6 +278,24 @@ export interface GuildHostConfigInput {
     readonly doneWhen: string;
     readonly protocols?: NonEmpty<string>;
     readonly productionReady: boolean;
+    readonly delivery?: {
+      readonly mode: "observe" | "enforce";
+      readonly base: {
+        readonly maxElapsedMinutes: number;
+        readonly maxCostUsd: number;
+        readonly maxReopenRounds: number;
+      };
+      readonly rules?: readonly {
+        readonly when: {
+          readonly orderKind: "Order" | "OrderPart";
+        };
+        readonly budget: {
+          readonly maxElapsedMinutes: number;
+          readonly maxCostUsd: number;
+          readonly maxReopenRounds: number;
+        };
+      }[];
+    };
     readonly cargoProofCache?: boolean;
     readonly overrides?: {
       readonly maxReopenRounds?: number;
@@ -317,6 +335,7 @@ export interface OpeningInput {
 
 /** What `guild.config` returns. A configuration that failed team admission carries no spec. */
 export type GuildHostConfig = Omit<GuildHostConfigInput, "initialCases"> & {
+  readonly turnHoldsSql?: string;
   readonly openings?: unknown;
   readonly initialCases?: readonly OpeningInput[];
   readonly spec?: TelarSpecV1;

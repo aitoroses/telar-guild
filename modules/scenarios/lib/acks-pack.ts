@@ -1,3 +1,4 @@
+import { GO } from "./delivery-decisions.ts";
 import {
   areaId,
   projectId,
@@ -276,7 +277,7 @@ function buildStory44AckMeasures(config: AdmittedGuildConfig) {
       { id: "outcome-design", expect: { states: { $o1: "shaped" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { case: "$o1", seat: "$lead", payload: GO },
       { id: "outcome-go", expect: { states: { $o1: "building" } } },
     )
     .answer(

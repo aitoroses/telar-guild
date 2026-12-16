@@ -1,3 +1,4 @@
+import { GO } from "./delivery-decisions.ts";
 import type { AdmittedGuildConfig } from "../../config/index.ts";
 import {
   SMALL_DESIGN,
@@ -191,7 +192,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
       },
     )
     .answer(
-      { case: "$o1", seat: "$lead_alpha", payload: { _tag: "Go", decisions: [] } },
+      { case: "$o1", seat: "$lead_alpha", payload: GO },
       { expect: { result: { ok: false, code: "SEAT_NOT_ELIGIBLE" } } },
     )
     .answer(

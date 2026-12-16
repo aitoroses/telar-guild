@@ -1,3 +1,4 @@
+import { GO } from "./delivery-decisions.ts";
 import { absent, type TelarScenarioV1 } from "telar/scenario";
 import type { TelarSpecV1 } from "telar/spec";
 import { decisions } from "../../queries/index.ts";
@@ -256,7 +257,7 @@ function alreadyMetOutcome(id: string, title: string, target: TelarSpecV1): Tela
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { case: "$o1", seat: "$lead", payload: GO },
       { expect: { states: { $o1: "building" } } },
     )
     .answer(
@@ -523,7 +524,7 @@ function askedConsult(id: string, title: string, target: TelarSpecV1): TelarScen
     })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
     .answer({ case: "$o1", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } })
-    .answer({ case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } })
+    .answer({ case: "$o1", seat: "$lead", payload: GO })
     .answer(
       { case: "$o1", seat: "$builder", payload: { _tag: "Ask", questions: [CONSULT_QUESTION] } },
       { bind: { $c1: bindChild("consult") }, expect: { states: { $c1: "asked" } } },

@@ -1,3 +1,4 @@
+import { GO } from "./delivery-decisions.ts";
 import type { TelarScenarioV1 } from "telar/scenario";
 import type { TelarSpecV1 } from "telar/spec";
 import { READY_BREAK, SMALL_DESIGN, bindChild, outcomeConfig } from "./outcome-template.ts";
@@ -73,7 +74,7 @@ function stuckAtMergeRequested(id: string, title: string, target: TelarSpecV1): 
       value: PROJECT,
     })
     .answer({ case: "$o1", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } })
-    .answer({ case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } })
+    .answer({ case: "$o1", seat: "$lead", payload: GO })
     .answer(
       { case: "$o1", seat: "$builder", payload: ALREADY_MET },
       {

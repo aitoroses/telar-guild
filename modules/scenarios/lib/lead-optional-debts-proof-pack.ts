@@ -1,3 +1,4 @@
+import { GO } from "./delivery-decisions.ts";
 import {
   SIZE_REFERENCE,
   bindChild,
@@ -102,10 +103,7 @@ const toBuildingWithProof = (id: string, title: string) =>
     project: FULL,
     design: DESIGN,
   })
-    .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
-      { expect: { states: { $o1: "proving" } } },
-    )
+    .answer({ case: "$o1", seat: "$lead", payload: GO }, { expect: { states: { $o1: "proving" } } })
     .bindSeat("$verifier", { binding: "case", role: "verifier", case: "$o1" })
     .answer(
       { case: "$o1", seat: "$verifier", payload: PROOF },

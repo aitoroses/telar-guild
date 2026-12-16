@@ -1,3 +1,4 @@
+import { GO } from "./delivery-decisions.ts";
 import {
   READING_BIND,
   READY_BREAK,
@@ -428,7 +429,7 @@ function defaultRuleDecidesOnBuilt(): NamedScenarioFile {
             $o1: {
               decisions: [
                 { role: "architect", decisions: [] },
-                { role: "lead", decisions: [] },
+                { role: "lead", decisions: GO.decisions },
                 { role: "builder", decisions: [SPEED_UP] },
               ],
             },

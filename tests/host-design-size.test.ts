@@ -1,3 +1,4 @@
+import { GO, REDESIGN_REASON } from "./lib/delivery-decisions.ts";
 import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, inject, it } from "vitest";
@@ -116,7 +117,7 @@ describe("guild host: large designs, 1-turn USD, and worktree cleanup", () => {
       );
       expect(answer.status, answer.stderr).toBe(0);
     };
-    await submit(leadSeat, { _tag: "Go", decisions: [] });
+    await submit(leadSeat, GO);
     return { world, submit };
   });
   it("keeps a large design with the lead and opens no sizing judgment", async () => {
@@ -263,10 +264,13 @@ describe("guild host: large designs, 1-turn USD, and worktree cleanup", () => {
 
     await answerJson("c-000002", leadSeat, "reopen-design", {
       _tag: "ReopenDesign",
-      decisions: [],
+      decisions: REDESIGN_REASON,
       findings: [
         {
           title: "Include full migration",
+          kind: "contract-violation",
+          basis: "Migrate every caller",
+          impact: "Remaining callers still need the old path",
           detail: "Cover all call sites in the design.",
           evidence: [],
         },
@@ -287,7 +291,7 @@ describe("guild host: large designs, 1-turn USD, and worktree cleanup", () => {
       invariants: ["Existing behavior outside the change stays the same"],
       outOfScope: [],
     });
-    await answerJson("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] });
+    await answerJson("c-000002", leadSeat, "go", GO);
     return { world, answerJson };
   });
   it("starts the lead's session after the small design and records a reopened large redesign (B4)", async () => {

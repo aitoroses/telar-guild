@@ -122,6 +122,9 @@ import {
 } from "../modules/scenarios/index.ts";
 import {
   decisions,
+  deliveryContract,
+  deliveryBudget,
+  deliveryHoldsSql,
   deliveryReviews,
   vitalSigns,
   retroWindow,
@@ -184,6 +187,7 @@ export interface OpeningInput {
  */
 export type GuildHostConfig = Omit<GuildHostConfigInput, "initialCases"> & {
   /** What the team wrote, for `install:admit` to decode strictly. Nothing else reads it. */
+  readonly turnHoldsSql?: string;
   readonly input?: unknown;
   readonly openings?: unknown;
   readonly initialCases?: readonly OpeningInput[];
@@ -544,6 +548,13 @@ function improvementOptions({
   };
 }
 
+function turnHolds(projects: GuildHostConfigInput["projects"]): string | undefined {
+  return Array.isArray(projects) &&
+    projects?.some((p: ProjectDraft) => p?.delivery?.mode === "enforce")
+    ? deliveryHoldsSql
+    : undefined;
+}
+
 function buildHostConfig(input: GuildHostConfigInput | GuildHostConfig): GuildHostConfig {
   const { seating } = expandMachine(input.machine, input.seating, canonicalJson);
   const openings: unknown = input.initialCases;
@@ -554,6 +565,7 @@ function buildHostConfig(input: GuildHostConfigInput | GuildHostConfig): GuildHo
   return {
     name: input.name,
     input: normalizedInput,
+    ...(turnHolds(input.projects) !== undefined ? { turnHoldsSql: deliveryHoldsSql } : {}),
     ...(openings !== undefined ? { openings } : {}),
     ...(inputs.length > 0 ? { initialCases: inputs } : {}),
     ...(input.federation !== undefined ? { federation: input.federation } : {}),
@@ -594,6 +606,7 @@ const COPIED_KEYS = [
 ] as const;
 const NORMALIZED_KEYS: ReadonlySet<string> = new Set([
   ...COPIED_KEYS,
+  "turnHoldsSql",
   "input",
   "openings",
   "initialCases",
@@ -625,6 +638,7 @@ function isNormalizedConfig(
   const input = config.input;
   const configRecord: Readonly<Record<string, unknown>> = config;
   return (
+    configRecord["turnHoldsSql"] === turnHolds(config.projects) &&
     Object.keys(config).every((key) => NORMALIZED_KEYS.has(key)) &&
     COPIED_KEYS.every((key) => canonicalJson(configRecord[key]) === canonicalJson(input[key])) &&
     canonicalJson(configRecord["openings"]) === canonicalJson(input["initialCases"]) &&
@@ -857,6 +871,8 @@ const guildInstallationDef: GuildDef = defineInstallation({
     ...workViews,
     judgmentAccuracy,
     decisions,
+    deliveryContract,
+    deliveryBudget,
     deliveryReviews,
     vitalSigns,
     retroWindow,

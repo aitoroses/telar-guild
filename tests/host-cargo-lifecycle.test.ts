@@ -1,3 +1,4 @@
+import { GO } from "./lib/delivery-decisions.ts";
 import * as Schema from "effect/Schema";
 import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -212,7 +213,7 @@ appendFileSync(${JSON.stringify(resumeLog)}, JSON.stringify({
     const ctx = await leadDone();
     const { binPath, world, acpLog, cacheRoot, archSeat, leadSeat } = ctx;
     const goFile = path.join(world.root, "go.json");
-    writeFileSync(goFile, JSON.stringify({ _tag: "Go", decisions: [] }), "utf8");
+    writeFileSync(goFile, JSON.stringify(GO), "utf8");
     const answeredGo = await runTelar(
       binPath,
       ["answer", "c-000002", goFile],

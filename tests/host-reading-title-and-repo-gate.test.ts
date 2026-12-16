@@ -1,3 +1,4 @@
+import { GO } from "./lib/delivery-decisions.ts";
 import { createServer } from "node:http";
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -93,7 +94,7 @@ describe("reading display title and upcast", () => {
     });
     await hostOnce();
     const leadSeat = seatOf(await statusJson(), "lead");
-    await answerJson("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] });
+    await answerJson("c-000002", leadSeat, "go", GO);
     await hostOnce();
 
     return { binPath, configDir, home, outcomeTitle, head, hostOnce, statusJson, answerJson };
@@ -297,7 +298,7 @@ if (cfg.spec !== undefined) {
     });
     await hostOnce();
     const leadSeat = seatOf(await statusJson(), "lead");
-    await answerJson("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] });
+    await answerJson("c-000002", leadSeat, "go", GO);
     await hostOnce();
 
     return { binPath, configDir, home, xdgEnv, head, writeCfg, hostOnce, statusJson, answerJson };
@@ -544,7 +545,7 @@ export default guild.config({
     await hostOnce();
 
     const leadSeat = seatOf(await statusJson(), "lead");
-    const goRes = await submitRaw("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] });
+    const goRes = await submitRaw("c-000002", leadSeat, "go", GO);
     expect(goRes.status, `${goRes.stdout}\n${goRes.stderr}`).toBe(0);
     await hostOnce();
 

@@ -1,3 +1,4 @@
+import { GO } from "./delivery-decisions.ts";
 import type { ScenarioBuilder } from "telar/scenario";
 import type { ChangeKind, ReadingScope } from "../../messages/index.ts";
 import {
@@ -8,6 +9,7 @@ import {
   testConfig,
   testConfigInput,
   type AdmittedGuildConfig,
+  type DeliveryPolicy,
   type ProductionCheck,
   type RepoCiConfig,
   type ScopedSettings,
@@ -25,6 +27,7 @@ export interface OutcomeProjectSpec {
   readonly productionReady?: boolean;
   readonly productionCheck?: ProductionCheck;
   readonly measureCommand?: readonly [string, ...string[]];
+  readonly delivery?: DeliveryPolicy;
   readonly overrides?: ScopedSettings;
 }
 
@@ -60,6 +63,7 @@ export function outcomeConfig(
         ],
         doneWhen: `${p.id} passes checks and is observed`,
         productionReady: p.productionReady ?? true,
+        ...(p.delivery === undefined ? {} : { delivery: p.delivery }),
         ...(p.overrides !== undefined ? { overrides: p.overrides } : {}),
       };
     }),
@@ -91,10 +95,16 @@ export const PROOF_ANSWER: Readonly<{
 }> = Object.freeze({ _tag: "Written", scenarios: [PROOF_REF], checks: [PROOF_CHECK] } as const);
 
 export const FINDING: Readonly<{
+  kind: "contract-violation";
+  basis: string;
+  impact: string;
   title: string;
   detail: string;
   evidence: readonly [];
 }> = Object.freeze({
+  kind: "contract-violation",
+  basis: "Return typed errors for invalid input",
+  impact: "The caller crashes on empty input",
   title: "Edge case missing in handler",
   detail: "Empty input path throws instead of returning a typed error",
   evidence: [] as const,
@@ -356,7 +366,7 @@ export function driveToBuilding(
   o: DriveOutcomeOptions,
 ): ScenarioBuilder<BuildingCases, OutcomeSeats> {
   return driveToShaped(o).answer(
-    { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+    { case: "$o1", seat: "$lead", payload: GO },
     { expect: { states: { $o1: "building" } } },
   );
 }
@@ -366,7 +376,7 @@ export function driveToProving(
   o: DriveOutcomeOptions,
 ): ScenarioBuilder<BuildingCases, OutcomeSeats> {
   return driveToShaped(o).answer(
-    { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+    { case: "$o1", seat: "$lead", payload: GO },
     { expect: { states: { $o1: "proving" } } },
   );
 }
@@ -549,7 +559,7 @@ export function driveOutcome<C extends Record<string, string>, S extends Record<
             })
         : withBuilder;
     return shaped.answer(
-      { case: "$c", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { case: "$c", seat: "$lead", payload: GO },
       { expect: { states: { $c: "building" } } },
     );
   };

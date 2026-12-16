@@ -1,3 +1,4 @@
+import { GO } from "./lib/delivery-decisions.ts";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, inject, it } from "vitest";
@@ -175,7 +176,7 @@ describe("guild host: escalations and consults waiting on escalations", () => {
       expect(answered.status, answered.stderr).toBe(0);
     };
     const leadSeat = seatOf(await host(), "lead");
-    await ok("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] });
+    await ok("c-000002", leadSeat, "go", GO);
     const builderSeat = seatOf(await host(), "builder");
     await ok("c-000002", builderSeat, "ask", {
       _tag: "Ask",

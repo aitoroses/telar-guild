@@ -1,3 +1,4 @@
+import { GO } from "./delivery-decisions.ts";
 import { guildInstallation } from "../../protocols/index.ts";
 import { testConfig, testConfigInput } from "../../config/index.ts";
 import { READY_BREAK, SMALL_DESIGN, bindChild, outcomeConfig } from "./outcome-template.ts";
@@ -9,7 +10,7 @@ const input = testConfigInput();
 const PROJECT = input.projects[0]?.id ?? "alpha";
 const REPO = input.projects[0]?.repos[0]?.id ?? "alpha-repo";
 const design = { _tag: "Design", ...SMALL_DESIGN, changeKind: "same-shape" } as const;
-const go = { _tag: "Go", decisions: [] } as const;
+const go = GO;
 
 const openOutcome = (title: string) => ({
   protocol: "outcome" as const,
@@ -119,7 +120,16 @@ export function buildIdealExperienceScenarios(): readonly NamedScenarioFile[] {
         seat: "$lead",
         payload: {
           _tag: "Reopen",
-          findings: [{ title: "Missing edge case", detail: "Handle empty input", evidence: [] }],
+          findings: [
+            {
+              title: "Missing edge case",
+              kind: "contract-violation",
+              basis: "Empty input must be accepted",
+              impact: "Submitting an empty list fails",
+              detail: "Handle empty input",
+              evidence: [],
+            },
+          ],
           recheck: "reviewer",
           decisions: [],
         },

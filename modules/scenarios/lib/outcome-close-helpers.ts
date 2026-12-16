@@ -1,3 +1,4 @@
+import { REDESIGN_REASON } from "./delivery-decisions.ts";
 import type { ScenarioBuilder, TelarScenarioV1 } from "telar/scenario";
 import {
   FINDING,
@@ -45,7 +46,7 @@ export function driveDesignReopen<
             {
               case: "$c",
               seat: "$lead",
-              payload: { _tag: "ReopenDesign", decisions: [], findings: [FINDING] },
+              payload: { _tag: "ReopenDesign", decisions: REDESIGN_REASON, findings: [FINDING] },
             },
             { expect: { states: { $c: "designing" } } },
           );

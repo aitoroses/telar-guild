@@ -155,6 +155,7 @@ export interface OpeningInput {
 
 /** What \`guild.config\` returns. A configuration that failed team admission carries no spec. */
 export type GuildHostConfig = Omit<GuildHostConfigInput, "initialCases"> & {
+  readonly turnHoldsSql?: string;
   readonly openings?: unknown;
   readonly initialCases?: readonly OpeningInput[];
   readonly spec?: TelarSpecV1;

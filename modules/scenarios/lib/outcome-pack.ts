@@ -312,6 +312,9 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
   const codeRefs =
     "crates/telar-core/tests/common/mod.rs:12 calls MemoryTrailStore::new, added in #116 at ef5726c.";
   const engineeringFinding = {
+    kind: "regression",
+    basis: "Replay on opening the store",
+    impact: "The restored state is stale",
     title: "MemoryTrailStore::new skips replay",
     detail: `${codeRefs} ${"The store opens without replaying the trail. ".repeat(80)}`.trim(),
     evidence: [],

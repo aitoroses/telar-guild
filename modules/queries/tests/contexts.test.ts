@@ -1,6 +1,13 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { deliveryReviews, gardenContext, retroWindow } from "../index.ts";
+import {
+  deliveryContract,
+  deliveryBudget,
+  deliveryHoldsSql,
+  deliveryReviews,
+  gardenContext,
+  retroWindow,
+} from "../index.ts";
 
 type Fields = Readonly<Record<string, unknown>>;
 
@@ -10,6 +17,7 @@ function trail() {
   const db = new DatabaseSync(":memory:");
   onTestFinished(() => db.close());
   db.exec(`
+    CREATE TABLE clock (now_ms INTEGER);INSERT INTO clock VALUES(1000);
     CREATE TABLE cases (id TEXT PRIMARY KEY, protocol TEXT, parent TEXT, state TEXT, phase TEXT, data TEXT);
     CREATE TABLE facts (
       seq INTEGER PRIMARY KEY, id TEXT UNIQUE, at_ms INTEGER, kind TEXT, case_id TEXT,
@@ -42,7 +50,23 @@ function trail() {
   const delivery = (id: string) => db.prepare(deliveryReviews.sql).all({ case: id });
   const verdict = (id: string, state: string) =>
     db.prepare("UPDATE cases SET state=? WHERE id=?").run(state, id);
-  return { fact, open, close, retro, garden, delivery, verdict };
+  return {
+    fact,
+    open,
+    close,
+    retro,
+    garden,
+    delivery,
+    verdict,
+    holds: (now: number) => {
+      db.prepare("UPDATE clock SET now_ms=?").run(now);
+      return db.prepare(deliveryHoldsSql).all();
+    },
+    contract: (id: string) => db.prepare(deliveryContract.sql).all({ case: id }),
+    budget: (id: string) => db.prepare(deliveryBudget.sql).all({ case: id }),
+    setTime: (id: string, ms: number) =>
+      db.prepare("UPDATE facts SET at_ms=? WHERE id=?").run(ms, id),
+  };
 }
 
 const service = { project: "alpha", repo: "service", title: "Repair startup" };
@@ -244,4 +268,173 @@ it("counts each round once per linked attempt and keeps unrelated outcomes separ
   ]);
   expect(delivery("fresh")).toEqual([]);
   expect(delivery("missing")).toEqual([]);
+});
+
+it("retains the original acceptance and first approved design across replacements and redesign", () => {
+  const { open, fact, contract } = trail();
+  open("root", "outcome", {
+    ...service,
+    doneWhen: "Send once",
+    partReplacements: [{ part: "part", by: "next" }],
+  });
+  open("part", "outcome", { ...service, doneWhen: "One receipt" }, "root");
+  fact("declared", "case-data-recorded", "part", { field: "invariants", value: ["One token"] });
+  fact("original", "step-taken", "part", { step: "go" });
+  fact("after", "case-data-recorded", "part", { field: "invariants", value: ["Two tokens"] });
+  fact("later", "step-taken", "part", { step: "go" });
+  open("next", "outcome", { ...service, doneWhen: "Keep the receipt" });
+  open("read", "reading", {}, "next");
+  expect(contract("read")).toMatchObject([
+    { acceptance: "Send once" },
+    { orderFact: "open-part", approvalFact: "original", constraints: '["One token"]' },
+    { acceptance: "Keep the receipt" },
+  ]);
+});
+describe("delivery budget", () => {
+  const rule = {
+    mode: "observe",
+    orderKind: "OrderPart",
+    maxCostUsd: 5,
+    maxElapsedMinutes: 1,
+    maxReopenRounds: 2,
+  };
+  it("uses the live clock, with a precise next check and no cross-project holds", () => {
+    const { open, fact, holds, close, budget } = trail();
+    open("root", "outcome", {
+      ...service,
+      specRef: "example/app#5",
+      deliveryBudgets: [{ ...rule, mode: "enforce" }],
+    });
+    open("part", "outcome", service, "root");
+    open("other", "outcome", { ...service, specRef: "example/app#5", deliveryBudgets: [rule] });
+    open("ex", "escalation", {}, "part");
+    expect(holds(60999)).toHaveLength(2);
+    expect(holds(60999)).toContainEqual({ caseId: "part", reason: null, recheckAtMs: 61000 });
+    expect(holds(61000)).toContainEqual({
+      caseId: "part",
+      reason: "Delivery root reached its time limit. User decision required.",
+      recheckAtMs: null,
+    });
+    expect(budget("part")).toMatchObject([{ elapsedMs: 60000, limitReason: "time" }]);
+    close("part");
+    fact("turn", "work-recorded", null, {
+      seat_id: "pool",
+      cases: ["part"],
+      evidence: { readingsScope: "turn", readings: { usd: 5 } },
+    });
+    expect(holds(2000)).toEqual([
+      {
+        caseId: "root",
+        reason: "Delivery root reached its cost limit. User decision required.",
+        recheckAtMs: null,
+      },
+    ]);
+  });
+  it("reserves increases to the user and preserves the cap through another Go", () => {
+    const { open, fact, budget } = trail();
+    open("root", "outcome", {
+      ...service,
+      specRef: "example/app#5",
+      deliveryBudgets: [{ ...rule, maxElapsedMinutes: 60 }],
+      deliveryExtensions: [{ minutes: 3, usd: 1, rounds: 0, reason: "finish" }],
+    });
+    for (const n of [1, 2])
+      fact("go-" + n, "answer-recorded", "root", {
+        shape: "outcome-lead-answer",
+        payload: {
+          _tag: "Go",
+          budget: { maxCostUsd: n * 9, maxElapsedMinutes: n * 20, maxReopenRounds: n },
+        },
+      });
+    expect(budget("root")).toMatchObject([
+      { maxCostUsd: 6, maxElapsedMinutes: 23, maxReopenRounds: 1 },
+    ]);
+  });
+  it("keeps exhausted replacements waiting while unrelated parts can still work", () => {
+    const { open, fact, holds } = trail();
+    open("root", "outcome", {
+      ...service,
+      specRef: "example/app#5",
+      deliveryBudgets: [{ ...rule, mode: "enforce", maxReopenRounds: 1 }],
+      partReplacements: [{ part: "part", by: "next" }],
+    });
+    open("part", "outcome", service, "root");
+    open("next", "outcome", service);
+    open("other", "outcome", service, "root");
+    fact("retry", "step-taken", "part", { step: "reopen", from: "reading", to: "reopening" });
+    expect(holds(1500).filter((r) => r["reason"] !== null)).toEqual([
+      {
+        caseId: "next",
+        reason: "Delivery root reached its review limit. User decision required.",
+        recheckAtMs: null,
+      },
+    ]);
+  });
+  it("shares cost across children and replacements, splitting a shared turn once", () => {
+    const { open, fact, budget } = trail();
+    const link = { part: "part", by: "next" };
+    open("root", "outcome", {
+      ...service,
+      specRef: "example/app#5",
+      deliveryBudgets: [rule],
+      partReplacements: [link, link],
+    });
+    open("part", "outcome", service, "root");
+    open("next", "outcome", service);
+    open("read", "reading", {}, "next");
+    open("other", "outcome", service);
+    fact("turn", "work-recorded", null, {
+      seat_id: "pool",
+      cases: ["read", "part", "other"],
+      evidence: { readingsScope: "turn", readings: { usd: 9 } },
+    });
+    fact("unknown", "work-recorded", null, {
+      seat_id: "pool",
+      cases: ["part"],
+      evidence: { readings: { usd: 300 } },
+    });
+    fact("retry", "step-taken", "part", { step: "reopen", from: "reading", to: "reopening" });
+    fact("redesign", "step-taken", "next", {
+      step: "redesign-from-reading",
+      from: "reading",
+      to: "designing",
+    });
+    expect(budget("read")).toMatchObject([
+      {
+        root: "root",
+        mode: "observe",
+        knownUsd: 6,
+        unknownTurns: 1,
+        turns: 2,
+        reopens: 2,
+        limitReason: "cost",
+      },
+    ]);
+    expect(budget("part")).toEqual(budget("next"));
+    expect(budget("other")).toMatchObject([{ mode: "unconfigured", knownUsd: 3, unknownTurns: 0 }]);
+    expect(budget("all")).toHaveLength(2);
+  });
+  it("counts parallel waits once, ignores time after closing and never invents spend", () => {
+    const { open, fact, close, setTime, budget } = trail();
+    open("root", "outcome", { ...service, specRef: "example/app#3", deliveryBudgets: [rule] });
+    open("a", "escalation", {}, "root");
+    open("b", "escalation", {}, "root");
+    const step = (id: string, target: string, from: string, to: string, at: number) => {
+      fact(id, "step-taken", target, { step: id, from, to });
+      setTime(id, at);
+    };
+    step("start", "root", "ordered", "designing", 10000);
+    step("ask1", "a", "talking", "waiting-on-you", 20000);
+    step("ask2", "b", "talking", "waiting-on-you", 30000);
+    step("end1", "a", "waiting-on-you", "talking", 40000);
+    step("end2", "b", "waiting-on-you", "talking", 50000);
+    close("root");
+    setTime("close-root", 100000);
+    open("later", "outcome", service);
+    setTime("open-later", 200000);
+    expect(budget("root")).toMatchObject([
+      { elapsedMs: 60000, limitReason: "time", knownUsd: null, turns: 0 },
+    ]);
+    expect(budget("missing")).toEqual([]);
+  });
 });

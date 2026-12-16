@@ -1,3 +1,4 @@
+import { GO } from "./delivery-decisions.ts";
 import {
   areaId,
   kindId,
@@ -246,7 +247,7 @@ function toBuilding(
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { case: "$o1", seat: "$lead", payload: GO },
       { expect: { states: { $o1: "building" } } },
     );
 }
@@ -379,7 +380,7 @@ export function buildOutcomeProdSizeProofScenarios(): readonly NamedScenarioFile
         { expect: { states: { $o1: "shaped" } } },
       )
       .answer(
-        { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+        { case: "$o1", seat: "$lead", payload: GO },
         { expect: { states: { $o1: "building" } } },
       );
     return b

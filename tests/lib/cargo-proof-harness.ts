@@ -329,31 +329,28 @@ function cargoBinDir(): string {
   return path.dirname(cargoPath);
 }
 
-/**
- * Load the compiler and standard library separately from code generation and linking.
- * On a cold runner the combined work can exceed the setup hook budget. Both stages
- * use the same toolchain as the actual fixture and clean up even on failure.
- */
+// Check the selected compiler before compiling anything. On a cold runner
+// loading rustc and its shared libraries can dominate fixture setup.
 export function loadRustToolchain(measuredScratch: string): string {
   const cargoDir = cargoBinDir();
-  compileProbe(measuredScratch, cargoDir, "metadata");
+  execFileSync(path.join(cargoDir, "rustc"), ["--version"], {
+    cwd: measuredScratch,
+    env: { PATH: `${cargoDir}:/usr/bin:/bin`, TMPDIR: measuredScratch },
+    stdio: "pipe",
+  });
   return cargoDir;
 }
 
+// Emit metadata and link the probe in one compiler invocation.
 export function linkRustProbe(measuredScratch: string, cargoDir: string): void {
-  compileProbe(measuredScratch, cargoDir, "link");
-}
-
-function compileProbe(measuredScratch: string, cargoDir: string, emit: "metadata" | "link"): void {
   const dir = path.join(measuredScratch, ".rust-warmup");
   mkdirSync(dir, { recursive: true });
   try {
     const src = path.join(dir, "main.rs");
-    const out = path.join(dir, "probe");
     writeFileSync(src, "fn main() {}\n", "utf8");
     execFileSync(
       path.join(cargoDir, "rustc"),
-      [`--emit=${emit}`, "-C", "debuginfo=0", "-C", "codegen-units=1", src, "-o", out],
+      ["--emit=metadata,link", "-C", "debuginfo=0", "-C", "codegen-units=1", src, "--out-dir", dir],
       {
         cwd: dir,
         env: { PATH: `${cargoDir}:/usr/bin:/bin`, TMPDIR: dir },

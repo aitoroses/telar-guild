@@ -395,7 +395,6 @@ appendFileSync(${JSON.stringify(resumeLog)}, JSON.stringify({
     const ctx = await designedWorld();
     const { binPath, root, config, home, env } = ctx;
     execFileSync("cargo", ["--version"], { env, stdio: "pipe" });
-    execFileSync("rustc", ["--version"], { env, stdio: "pipe" });
     const status1 = parseStatusView(
       await runTelar(binPath, ["status", "--json"], config, home, env),
     );

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.67.9](https://github.com/aitoroses/telar-guild/compare/v0.67.8...v0.67.9) (2026-12-17)
+
+
+### Performance Improvements
+
+* avoid Git watcher startup in the test-time check ([#412](https://github.com/aitoroses/telar-guild/issues/412)) ([ddec900](https://github.com/aitoroses/telar-guild/commit/ddec900892d9024fe1e665222a38513e95e4049d))
+
 ## [0.67.8](https://github.com/aitoroses/telar-guild/compare/v0.67.7...v0.67.8) (2026-12-17)
 
 

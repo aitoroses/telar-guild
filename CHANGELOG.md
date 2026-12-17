@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.68.0](https://github.com/aitoroses/telar-guild/compare/v0.67.24...v0.68.0) (2026-12-17)
+
+
+### Features
+
+* **guild:** account for objectives and test decisions at role boundaries ([60b4b12](https://github.com/aitoroses/telar-guild/commit/60b4b12aa2f76124a73a2387a859f87d741b75aa))
+* **guild:** account for objectives and test decisions at role boundaries ([dfa762b](https://github.com/aitoroses/telar-guild/commit/dfa762b408c70c041b72e80a7b2cd88bff35e1c6)), closes [#449](https://github.com/aitoroses/telar-guild/issues/449)
+
 ## [0.67.24](https://github.com/aitoroses/telar-guild/compare/v0.67.23...v0.67.24) (2026-12-17)
 
 

@@ -11,6 +11,7 @@ import {
   removeWorlds,
   rulesFor,
   startTurn,
+  worktreeAdds,
 } from "./seat-world.ts";
 
 afterEach(removeWorlds);
@@ -25,8 +26,7 @@ const finding = {
   detail: "Cap the checkout retry at three attempts.",
 };
 
-const world = (rows: readonly unknown[]) => {
-  const w = createWorld();
+const world = (rows: readonly unknown[], w = createWorld()) => {
   return w.powers({
     cases: [outcome],
     seats: [activeSeat(builder.seat)],
@@ -43,12 +43,15 @@ describe("guild/runtime/acp/1 lists a seat's pending findings in a new session's
   });
 
   it("adds no block on a stored session, or when no finding is pending", () => {
-    expect(startTurn(world([finding]), builder, { session: "sess-1", debts }).promptPrefix).toBe(
-      `${PREFACE}\n\n${REPOSITORY_RULE}`,
-    );
-    expect(startTurn(world([]), builder, { session: "new", debts }).promptPrefix).toBe(
-      `${PREFACE}\n\n${REPOSITORY_RULE}`,
-    );
+    const seat = createWorld();
+    const expected = `${PREFACE}\n\n${REPOSITORY_RULE}`;
+    const fresh = startTurn(world([], seat), builder, { session: "new", debts });
+    expect(fresh.promptPrefix).toBe(expected);
+
+    const resumed = startTurn(world([finding], seat), builder, { session: "sess-1", debts });
+    expect(resumed.promptPrefix).toBe(expected);
+    expect(resumed.cwd).toBe(fresh.cwd);
+    expect(worktreeAdds(seat)).toBe(1);
   });
 
   it("fails the turn with RUNTIME_ERROR when the findings query fails", () => {

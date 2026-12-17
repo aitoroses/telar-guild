@@ -105,7 +105,8 @@ export interface AttachWorld {
   readonly transcriptDir: string;
   readonly workspaces: string;
   readonly telar: (args: readonly string[]) => Promise<TelarRun>;
-  readonly writeResume: (extra: Json) => Promise<string>;
+  readonly currentSeat: () => Promise<string>;
+  readonly writeResume: (seat: string, extra: Json) => void;
 }
 
 const MANUAL = { manual: true } as const;
@@ -238,14 +239,13 @@ export function prepareAttachWorld(scratch: string, o: AttachWorldOptions): Atta
     transcriptDir,
     workspaces: path.join(state, "roots/workspaces"),
     telar,
-    writeResume: async (extra) => {
-      const id = seatOf(parseStatusView(await telar(["status", "--json"])), role);
+    currentSeat: async () => seatOf(parseStatusView(await telar(["status", "--json"])), role),
+    writeResume: (id, extra) => {
       const held = holdFile(id);
       writeFileSync(
         resumeCfg,
         JSON.stringify({ log: resumeLog, holdFile: held, transcriptDir, ...extra }),
       );
-      return id;
     },
   };
 }
@@ -258,7 +258,8 @@ export async function attachWorld(
   const w = prepareAttachWorld(scratch, o);
   const pass = await w.telar(["host", "--once"]);
   if (pass.status !== 0) throw new Error(`first host pass failed: ${pass.stdout}\n${pass.stderr}`);
-  const initialSeat = await w.writeResume(o.resume ?? {});
+  const initialSeat = await w.currentSeat();
+  w.writeResume(initialSeat, o.resume ?? {});
   return { ...w, initialSeat };
 }
 

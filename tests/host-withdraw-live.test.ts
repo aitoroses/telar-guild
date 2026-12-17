@@ -217,6 +217,7 @@ export default guild.config({
       cosSeat,
       archSeat,
       convId: convCase.id,
+      orderedState: outcomeCase.state,
       outcomeId: outcomeCase.id,
       openPulls,
       patchedPulls,
@@ -306,6 +307,7 @@ export default guild.config({
       ...base,
       builderSeat,
       builtHead,
+      readyCases: cases,
       readingId: readingCase.id,
       escId: escCase.id,
       independentId: independentCase.id,
@@ -314,8 +316,7 @@ export default guild.config({
 
   it("orders a live outcome for withdraw proof", async () => {
     const state = await withdrawLiveOrdered();
-    const byId = new Map((await state.showCases(state.cosSeat)).map((c) => [c.id, c]));
-    expect(byId.get(state.outcomeId)?.state).toBe("designing");
+    expect(state.orderedState).toBe("designing");
   });
 
   it("walks a live outcome to building before withdraw proof", async () => {
@@ -326,7 +327,7 @@ export default guild.config({
 
   it("prepares a live outcome in reading with an escalation that ordered an independent outcome under conversation", async () => {
     const state = await withdrawLiveReady();
-    const byId = new Map((await state.showCases(state.cosSeat)).map((c) => [c.id, c]));
+    const byId = new Map(state.readyCases.map((c) => [c.id, c]));
     expect(byId.get(state.outcomeId)?.state).toBe("reading");
     expect(byId.get(state.readingId)?.phase).toBe("open");
     expect(byId.get(state.escId)?.phase).toBe("open");

@@ -503,3 +503,26 @@ it("reports one objective through a failed part, replacement, interrupted readin
   verdict("root", "closed");
   expect(objectives()).toMatchObject([{ next: "delivered", risk: "" }]);
 });
+
+it("names an external dependency without charging its work to the order or reviving a cleared wait", () => {
+  const { open, verdict, fact, objectives } = trail();
+  open("order", "outcome", service);
+  verdict("order", "building");
+  open("decision", "conversation", {});
+  fact("blocked", "case-wait-recorded", "order", {
+    targets: [
+      { kind: "case", case_id: "decision" },
+      { kind: "check", check: "ci", args: {} },
+    ],
+    reason: "Wait for scope approval",
+  });
+  expect(objectives()).toMatchObject([
+    {
+      next: "order building (builder) waiting on decision + ci",
+      evidence: "blocked",
+      attempts: 1,
+    },
+  ]);
+  fact("clear", "case-wait-cleared", "order", { cause: "settled" });
+  expect(objectives()).toMatchObject([{ next: "order building (builder)", evidence: "clear" }]);
+});

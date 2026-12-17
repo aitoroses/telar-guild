@@ -64,7 +64,7 @@ appendFileSync(cfg.log, JSON.stringify({ argv, cwd: process.cwd(), pid: process.
 const hold = JSON.parse(readFileSync(cfg.holdFile, "utf8"));
 mkdirSync(cfg.transcriptDir, { recursive: true });
 const row = { atMs: hold.attachedAtMs + 1, model: "model-a", usage: { input_tokens: 2000, output_tokens: 300 } };
-appendFileSync(cfg.transcriptDir + "/" + argv[argv.length - 1] + ".jsonl", JSON.stringify(row) + "\\n");
+appendFileSync(cfg.transcriptDir + "/" + argv[argv.indexOf("--resume") + 1] + ".jsonl", JSON.stringify(row) + "\\n");
 if (cfg.killParent) {
   process.kill(process.ppid, "SIGKILL");
   closeSync(1);
@@ -86,6 +86,7 @@ export interface AttachWorldOptions {
   readonly tag: string;
   /** Repos of the architect's project; 0 seats the chief of staff, who has no project. */
   readonly repos: 0 | 1 | 2;
+  readonly resumeAsClaude?: boolean;
   readonly turns?: readonly AcpTurn[];
   readonly resume?: Json;
   readonly cfg?: Json;
@@ -207,7 +208,7 @@ export function prepareAttachWorld(scratch: string, o: AttachWorldOptions): Atta
   );
   const fakeAcp = path.join(world.binDir, "fake-acp");
   writeExe(fakeAcp, FAKE_ACP);
-  const resumeExe = path.join(world.binDir, "fake-resume");
+  const resumeExe = path.join(world.binDir, o.resumeAsClaude ? "claude" : "fake-resume");
   writeExe(resumeExe, FAKE_RESUME);
   const role = o.repos === 0 ? "chief-of-staff" : "architect";
   const profile = {

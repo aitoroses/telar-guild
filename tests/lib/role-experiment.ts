@@ -43,7 +43,12 @@ const decode = Schema.decodeUnknownSync(
         }),
       ),
       modelUsage: Schema.Record(Schema.String, Schema.Unknown),
-      usage: Schema.Struct({ input_tokens: Schema.Int, output_tokens: Schema.Int }),
+      usage: Schema.Struct({
+        input_tokens: Schema.Int,
+        output_tokens: Schema.Int,
+        cache_creation_input_tokens: Schema.optional(Schema.Int),
+        cache_read_input_tokens: Schema.optional(Schema.Int),
+      }),
     }),
   ),
 );

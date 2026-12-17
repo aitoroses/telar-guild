@@ -514,6 +514,20 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     );
   });
 
+  it("keeps recurring role guidance short and leaves the procedure available on demand", () => {
+    const { roles } = guildInstallation(testConfig({}));
+    for (const role of Object.keys(GUILD_ROLES)) {
+      if (role === "user") continue;
+      const [summary, procedure] = (roles[role]?.guide ?? "").split("\n\n");
+      expect(summary?.trim(), role).toBeTruthy();
+      expect(
+        summary?.length,
+        role + " repeats every turn. Move detail to the procedure.",
+      ).toBeLessThanOrEqual(800);
+      expect(procedure?.trim(), role).toBeTruthy();
+    }
+  });
+
   it("keeps the default config spec cases hash stable with no observers", () => {
     const canon = (value: unknown): string => {
       if (Array.isArray(value)) return `[${value.map(canon).join(",")}]`;
@@ -538,7 +552,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("01c4e2890cad0d54c2ebdaa128226e9ac4ce04bd90b776854f5d84955d5b07dd");
+    expect(casesHash).toBe("a399438c16df4f9ba55ccdd5a3f426097abca5ebb68960641a83fbe2dfb8b7e3");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["release.published"]?.observe).toBeUndefined();

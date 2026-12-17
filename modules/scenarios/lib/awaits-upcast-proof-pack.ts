@@ -5,7 +5,7 @@ import { SMALL_DESIGN, bindChild, outcomeFixture } from "./outcome-template.ts";
 import { storyScenario } from "./story-scenario.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
-import { currentSpec, legacySpec } from "./upcast-proof-pack.ts";
+import { currentSpec, legacySpec, withoutUpcaster } from "./upcast-proof-pack.ts";
 
 // Proves open cases written under the retired per-shape Await schema (carrying awaits/awaitReason)
 // adopt the current spec cleanly via escalationUpcaster and consultUpcaster stripping those fields,
@@ -162,15 +162,8 @@ function withLegacyOutcomeAwaiting(base: TelarSpecV1): TelarSpecV1 {
 }
 
 /** Escalation and consult carrying retired `awaits`, everything else as it is now. */
-export function preAwaitsSpec(): TelarSpecV1 {
+function preAwaitsSpec(): TelarSpecV1 {
   return withRetiredAwaits(currentSpec());
-}
-
-/** The current spec with one protocol's upcaster removed: the case it governs stays pinned. */
-function withoutUpcaster(protocol: "escalation" | "consult"): TelarSpecV1 {
-  const spec = clone(currentSpec());
-  delete rec(rec(rec(spec)["protocols"])[protocol])["upcaster"];
-  return spec;
 }
 
 const QUESTION = {
@@ -264,11 +257,12 @@ function consultAndEscalation(builder: Builder) {
 }
 
 function pinnedConsultAndEscalation(
+  origin: TelarSpecV1,
   id: string,
   title: string,
   target: TelarSpecV1,
 ): TelarScenarioV1 {
-  return consultAndEscalation(building(id, title, preAwaitsSpec()))
+  return consultAndEscalation(building(id, title, origin))
     .adopt(
       { spec: target },
       {
@@ -496,10 +490,11 @@ const AWAITING_OUTCOME_TITLE =
   "Story 12: an outcome in legacy awaiting stays pinned across adoption until its wait settles back to building, then adopts the current spec with retired await fields stripped";
 
 export function buildAwaitsUpcastProofScenarios(): readonly NamedScenarioFile[] {
+  const origin = preAwaitsSpec();
   return [
     {
       fileName: "620-story-12-upcast-moves-a-retired-awaits-consult-and-escalation.scenario.json",
-      scenario: pinnedConsultAndEscalation(BOTH_ID, BOTH_TITLE, currentSpec()),
+      scenario: pinnedConsultAndEscalation(origin, BOTH_ID, BOTH_TITLE, currentSpec()),
     },
     {
       fileName: "621-story-12-upcast-moves-an-escalation-with-an-old-decision-row.scenario.json",
@@ -509,6 +504,7 @@ export function buildAwaitsUpcastProofScenarios(): readonly NamedScenarioFile[] 
       fileName:
         "622-story-12-mutant-no-escalation-upcaster-leaves-the-escalation-pinned.scenario.json",
       scenario: pinnedConsultAndEscalation(
+        origin,
         `${BOTH_ID}-mutant-escalation`,
         `${BOTH_TITLE} (mutant without the escalation upcaster)`,
         withoutUpcaster("escalation"),
@@ -518,6 +514,7 @@ export function buildAwaitsUpcastProofScenarios(): readonly NamedScenarioFile[] 
     {
       fileName: "623-story-12-mutant-no-consult-upcaster-leaves-the-consult-pinned.scenario.json",
       scenario: pinnedConsultAndEscalation(
+        origin,
         `${BOTH_ID}-mutant-consult`,
         `${BOTH_TITLE} (mutant without the consult upcaster)`,
         withoutUpcaster("consult"),

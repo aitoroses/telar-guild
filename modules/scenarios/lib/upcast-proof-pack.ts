@@ -54,9 +54,11 @@ const cloneSpec = (): TelarSpecV1 => {
 export function withoutUpcaster(
   protocol: "outcome" | "conversation" | "escalation" | "consult",
 ): TelarSpecV1 {
-  const spec = cloneSpec();
-  delete rec(rec(rec(spec)["protocols"])[protocol])["upcaster"];
-  return spec;
+  const spec = currentSpec();
+  const original = spec.protocols[protocol];
+  if (original?.upcaster === undefined) throw new Error(`missing upcaster for ${protocol}`);
+  const { upcaster: _removed, ...mutant } = original;
+  return { ...spec, protocols: { ...spec.protocols, [protocol]: mutant } };
 }
 
 const OUTCOME_ONLY_FIELDS = ["resultKind"];
@@ -222,12 +224,17 @@ const ALREADY_MET = { _tag: "AlreadyMet", repo: REPO, head: HEAD, metBy } as con
 const ACCEPT = { _tag: "Accept", decisions: [] } as const;
 
 /** An AlreadyMet outcome in `reading` under the legacy spec, then the adoption of `target`. */
-function alreadyMetOutcome(id: string, title: string, target: TelarSpecV1): TelarScenarioV1 {
+function alreadyMetOutcome(
+  spec: TelarSpecV1,
+  id: string,
+  title: string,
+  target: TelarSpecV1,
+): TelarScenarioV1 {
   return storyScenario({
     id: scenarioId(id),
     title,
     stories: [storyId("story-12")],
-    origin: { kind: "plugin-config", config: cfg(), spec: legacySpec() },
+    origin: { kind: "plugin-config", config: cfg(), spec },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open(
@@ -313,12 +320,17 @@ const SET_PRIORITY = { _tag: "SetPriority", project: PROJECT, level: "high" } as
 const SCHEDULE = { _tag: "ScheduleWindow", project: PROJECT, window: "next" } as const;
 
 /** A conversation with two old decision rows, decided by two roles, then the adoption of `target`. */
-function conversationWithOldRows(id: string, title: string, target: TelarSpecV1): TelarScenarioV1 {
+function conversationWithOldRows(
+  spec: TelarSpecV1,
+  id: string,
+  title: string,
+  target: TelarSpecV1,
+): TelarScenarioV1 {
   return storyScenario({
     id: scenarioId(id),
     title,
     stories: [storyId("story-3")],
-    origin: { kind: "plugin-config", config: cfg(), spec: legacySpec() },
+    origin: { kind: "plugin-config", config: cfg(), spec },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open("$c1", {
@@ -399,12 +411,17 @@ function conversationWithOldRows(id: string, title: string, target: TelarSpecV1)
  * An escalation in `closing` (held open by a child outcome) written before `awaits`, then the
  * adoption of `target`. Mirrors live case c-000638.
  */
-function closingEscalation(id: string, title: string, target: TelarSpecV1): TelarScenarioV1 {
+function closingEscalation(
+  spec: TelarSpecV1,
+  id: string,
+  title: string,
+  target: TelarSpecV1,
+): TelarScenarioV1 {
   return storyScenario({
     id: scenarioId(id),
     title,
     stories: [storyId("story-12")],
-    origin: { kind: "plugin-config", config: cfg(), spec: legacySpec() },
+    origin: { kind: "plugin-config", config: cfg(), spec },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open(
@@ -493,12 +510,17 @@ const CONSULT_QUESTION = {
 } as const;
 
 /** A consult in `asked` written before `awaits`, then the adoption of `target`. */
-function askedConsult(id: string, title: string, target: TelarSpecV1): TelarScenarioV1 {
+function askedConsult(
+  spec: TelarSpecV1,
+  id: string,
+  title: string,
+  target: TelarSpecV1,
+): TelarScenarioV1 {
   return storyScenario({
     id: scenarioId(id),
     title,
     stories: [storyId("story-12")],
-    origin: { kind: "plugin-config", config: cfg(), spec: legacySpec() },
+    origin: { kind: "plugin-config", config: cfg(), spec },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open(
@@ -569,14 +591,15 @@ const CONSULT_TITLE =
   "Story 12: a consult in asked with retired awaits adopts the current spec with its upcaster stripping awaits and answers under it";
 
 export function buildUpcastProofScenarios(): readonly NamedScenarioFile[] {
+  const legacy = legacySpec();
   return [
     {
       fileName: "611-story-12-upcast-moves-an-already-met-outcome.scenario.json",
-      scenario: alreadyMetOutcome(OUTCOME_ID, OUTCOME_TITLE, currentSpec()),
+      scenario: alreadyMetOutcome(legacy, OUTCOME_ID, OUTCOME_TITLE, currentSpec()),
     },
     {
       fileName: "612-story-3-upcast-maps-old-decision-rows.scenario.json",
-      scenario: conversationWithOldRows(CONVERSATION_ID, CONVERSATION_TITLE, currentSpec()),
+      scenario: conversationWithOldRows(legacy, CONVERSATION_ID, CONVERSATION_TITLE, currentSpec()),
       queryProofs: [
         {
           view: decisions,
@@ -609,6 +632,7 @@ export function buildUpcastProofScenarios(): readonly NamedScenarioFile[] {
     {
       fileName: "613-story-12-mutant-no-outcome-upcaster-leaves-the-outcome-pinned.scenario.json",
       scenario: alreadyMetOutcome(
+        legacy,
         `${OUTCOME_ID}-mutant`,
         `${OUTCOME_TITLE} (mutant without the upcaster)`,
         withoutUpcaster("outcome"),
@@ -619,6 +643,7 @@ export function buildUpcastProofScenarios(): readonly NamedScenarioFile[] {
       fileName:
         "614-story-3-mutant-no-conversation-upcaster-leaves-the-conversation-pinned.scenario.json",
       scenario: conversationWithOldRows(
+        legacy,
         `${CONVERSATION_ID}-mutant`,
         `${CONVERSATION_TITLE} (mutant without the upcaster)`,
         withoutUpcaster("conversation"),
@@ -627,12 +652,13 @@ export function buildUpcastProofScenarios(): readonly NamedScenarioFile[] {
     },
     {
       fileName: "624-story-12-upcast-moves-a-closing-escalation.scenario.json",
-      scenario: closingEscalation(ESCALATION_ID, ESCALATION_TITLE, currentSpec()),
+      scenario: closingEscalation(legacy, ESCALATION_ID, ESCALATION_TITLE, currentSpec()),
     },
     {
       fileName:
         "625-story-12-mutant-no-escalation-upcaster-leaves-closing-escalation-pinned.scenario.json",
       scenario: closingEscalation(
+        legacy,
         `${ESCALATION_ID}-mutant`,
         `${ESCALATION_TITLE} (mutant without the upcaster)`,
         withoutUpcaster("escalation"),
@@ -641,11 +667,12 @@ export function buildUpcastProofScenarios(): readonly NamedScenarioFile[] {
     },
     {
       fileName: "626-story-12-upcast-moves-an-asked-consult.scenario.json",
-      scenario: askedConsult(CONSULT_ID, CONSULT_TITLE, currentSpec()),
+      scenario: askedConsult(legacy, CONSULT_ID, CONSULT_TITLE, currentSpec()),
     },
     {
       fileName: "627-story-12-mutant-no-consult-upcaster-leaves-asked-consult-pinned.scenario.json",
       scenario: askedConsult(
+        legacy,
         `${CONSULT_ID}-mutant`,
         `${CONSULT_TITLE} (mutant without the upcaster)`,
         withoutUpcaster("consult"),

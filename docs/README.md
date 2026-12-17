@@ -18,6 +18,7 @@ Read these pages in order. Each page builds only on concepts taught before it.
 
 ## Guides
 
+- [Diagnose a slow check](how-to/diagnose-a-slow-check.md) when a local run or CI job reports a delay.
 - [Run Retro and Garden](how-to/run-retro-and-garden.md) to investigate completed work, test a fix in isolation, and measure its effect.
 - [Improve with measures](how-to/improve-with-measures.md): read a vital sign, change one configuration field, adopt the change, and compare.
 

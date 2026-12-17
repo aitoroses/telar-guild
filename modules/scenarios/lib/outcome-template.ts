@@ -31,6 +31,14 @@ export interface OutcomeProjectSpec {
   readonly overrides?: ScopedSettings;
 }
 
+/** Share one admitted configuration across a pack, and never build it during host startup. */
+export function outcomeFixture(
+  ...args: Parameters<typeof outcomeConfig>
+): () => AdmittedGuildConfig {
+  let config: AdmittedGuildConfig | undefined;
+  return () => (config ??= outcomeConfig(...args));
+}
+
 export function outcomeConfig(
   projects: readonly OutcomeProjectSpec[],
   defaults?: ScopedSettings,

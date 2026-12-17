@@ -1,7 +1,7 @@
 import { GO } from "./delivery-decisions.ts";
 import type { TelarScenarioV1 } from "telar/scenario";
 import type { TelarSpecV1 } from "telar/spec";
-import { READY_BREAK, SMALL_DESIGN, bindChild, outcomeConfig } from "./outcome-template.ts";
+import { READY_BREAK, SMALL_DESIGN, bindChild, outcomeFixture } from "./outcome-template.ts";
 import { storyScenario } from "./story-scenario.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -12,7 +12,7 @@ import { currentSpec, legacySpec } from "./upcast-proof-pack.ts";
 // trail. After the upcast fills resultKind, already-met-merge-requested-released takes it to
 // released with no merged PR. The mutant adopts the same spec without that step and stays put.
 
-const cfg = outcomeConfig([{ id: "beta" }]);
+const cfg = outcomeFixture([{ id: "beta" }]);
 const PROJECT = "beta";
 const REPO = "beta-svc";
 const HEAD = "head-main";
@@ -48,7 +48,7 @@ function stuckAtMergeRequested(id: string, title: string, target: TelarSpecV1): 
     id: scenarioId(id),
     title,
     stories: [storyId("story-12")],
-    origin: { kind: "plugin-config", config: cfg, spec: legacySpec() },
+    origin: { kind: "plugin-config", config: cfg(), spec: legacySpec() },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open(

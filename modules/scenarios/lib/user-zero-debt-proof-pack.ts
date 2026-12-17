@@ -1,7 +1,7 @@
 import { HOUR_MS } from "telar/std";
 import { testConfig } from "../../config/index.ts";
 import { BRIEF_ORIGIN_DENY_REASON } from "../../protocols/index.ts";
-import { LARGE_DESIGN, bindChildOn, cheapSeat, outcomeConfig } from "./outcome-template.ts";
+import { LARGE_DESIGN, bindChildOn, cheapSeat, outcomeFixture } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import {
@@ -37,7 +37,7 @@ const CONV_DATA = {
   notes: [],
 } as const;
 
-const cfg = outcomeConfig([{ id: "alpha" }]);
+const cfg = outcomeFixture([{ id: "alpha" }]);
 
 function baseConv(id: string, title: string, stories: readonly [string, ...string[]]) {
   const [s0, ...rest] = stories.map(storyId);
@@ -46,7 +46,7 @@ function baseConv(id: string, title: string, stories: readonly [string, ...strin
     id: scenarioId(id),
     title,
     stories: [s0, ...rest],
-    origin: { kind: "compiled-from-config", config: cfg },
+    origin: { kind: "compiled-from-config", config: cfg() },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open("$c1", { protocol: "conversation", data: CONV_DATA })

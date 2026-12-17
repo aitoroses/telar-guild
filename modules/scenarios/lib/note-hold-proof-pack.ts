@@ -1,4 +1,4 @@
-import { bindChildOn, outcomeConfig } from "./outcome-template.ts";
+import { bindChildOn, outcomeFixture } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -10,7 +10,7 @@ import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 // answers Order (the outcome opens under the root conversation, for the lead), Hold (the hold waits
 // again on the new cases and the debt returns when they end) or Drop.
 
-const cfg = outcomeConfig([{ id: "beta" }]);
+const cfg = outcomeFixture([{ id: "beta" }]);
 const toChief = { kind: "message-recorded", to_role: "chief-of-staff" } as const;
 const conversation = (title: string) =>
   ({
@@ -42,7 +42,7 @@ const start = (id: string, title: string, after: readonly string[]) =>
     id: scenarioId(id),
     title,
     stories: [storyId("story-2")],
-    origin: { kind: "compiled-from-config", config: cfg },
+    origin: { kind: "compiled-from-config", config: cfg() },
   })
     .open("$c1", conversation("Queue holder"))
     .open("$c2", conversation("First awaited case"))

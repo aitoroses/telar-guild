@@ -7,7 +7,7 @@ import {
   testConfig,
   testConfigInput,
 } from "../../config/index.ts";
-import { SMALL_DESIGN, bindChild, buildResult, outcomeConfig } from "./outcome-template.ts";
+import { SMALL_DESIGN, bindChild, buildResult, outcomeFixture } from "./outcome-template.ts";
 import {
   RECORDED_2026_12_09_PRS,
   type RecordedPrFile,
@@ -162,7 +162,7 @@ const prod = (a: number, b: number): readonly PrFile[] => [
 
 // ---- scenario scaffolding ---------------------------------------------------------------------
 
-const cfg = outcomeConfig([{ id: PROJECT }, { id: "tight", overrides: { maxReopenRounds: 1 } }]);
+const cfg = outcomeFixture([{ id: PROJECT }, { id: "tight", overrides: { maxReopenRounds: 1 } }]);
 
 function localConfig() {
   const base = testConfigInput();
@@ -199,7 +199,7 @@ function start(
   title: string,
   o: {
     project?: string;
-    config?: ReturnType<typeof outcomeConfig>;
+    config?: ReturnType<typeof cfg>;
     network?: ReturnType<typeof prStubs>;
   } = {},
 ) {
@@ -208,7 +208,7 @@ function start(
     id: scenarioId(id),
     title,
     stories: [storyId(STORY)],
-    origin: { kind: "compiled-from-config", config: o.config ?? cfg },
+    origin: { kind: "compiled-from-config", config: o.config ?? cfg() },
   }).world({ clockStart: "2026-01-01T00:00:00Z" });
   const withNet = o.network === undefined ? base : base.world({ network: o.network });
   return withNet

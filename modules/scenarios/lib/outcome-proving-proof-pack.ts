@@ -1,6 +1,6 @@
 import { GO } from "./delivery-decisions.ts";
 import { absent } from "telar/scenario";
-import { SIZE_REFERENCE, bindChild, outcomeConfig } from "./outcome-template.ts";
+import { SIZE_REFERENCE, bindChild, outcomeFixture } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -88,7 +88,7 @@ const ciGreen = (repo: string, head: string, ok: boolean) =>
   ({ kind: "check", check: "ci.green", args: { repo, head, after: "", at: "head" }, ok }) as const;
 
 // Reopens while reading, merging and after CI failed share one bound, so alpha allows two.
-const cfg = outcomeConfig([
+const cfg = outcomeFixture([
   { id: ALPHA, overrides: { maxReopenRounds: 2 } },
   { id: FULL, overrides: { readers: "full" } },
 ]);
@@ -98,7 +98,7 @@ function start(id: string, title: string, story: string, project: string) {
     id: scenarioId(id),
     title,
     stories: [storyId(story)],
-    origin: { kind: "compiled-from-config", config: cfg },
+    origin: { kind: "compiled-from-config", config: cfg() },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open(

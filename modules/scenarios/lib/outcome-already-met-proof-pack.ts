@@ -7,7 +7,7 @@ import {
   bindChild,
   buildResult,
   driveToBuilding,
-  outcomeConfig,
+  outcomeFixture,
 } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
@@ -35,7 +35,7 @@ const NO_MERGE_PATH = {
   ],
 } as const;
 
-const cfg = outcomeConfig([{ id: "beta" }]);
+const cfg = outcomeFixture([{ id: "beta" }]);
 const PROJECT = "beta";
 const REPO = "beta-svc";
 const MAIN_HEAD = "head-main";
@@ -57,7 +57,7 @@ export function buildOutcomeAlreadyMetProofScenarios(): readonly NamedScenarioFi
     title:
       "Story 12: an AlreadyMet result is read and accepted, then closes with no pull request, no Merge, no github.merged and no main CI",
     stories: ["story-12"],
-    config: cfg,
+    config: cfg(),
     project: PROJECT,
   })
     .answer(
@@ -103,7 +103,7 @@ export function buildOutcomeAlreadyMetProofScenarios(): readonly NamedScenarioFi
     title:
       "Story 12: a Reopen after AlreadyMet that ends in Built sets resultKind back to built and takes the merge path with every gate",
     stories: ["story-12", "story-17"],
-    config: cfg,
+    config: cfg(),
     project: PROJECT,
   })
     .answer(
@@ -170,7 +170,7 @@ export function buildOutcomeAlreadyMetProofScenarios(): readonly NamedScenarioFi
     title:
       "Story 15: AcceptWithWaiver on an AlreadyMet round lands in accepted and leaves for released without the merge path",
     stories: ["story-12", "story-15"],
-    config: cfg,
+    config: cfg(),
     project: PROJECT,
   })
     .answer(

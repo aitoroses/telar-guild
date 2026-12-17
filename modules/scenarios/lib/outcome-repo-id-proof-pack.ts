@@ -1,4 +1,4 @@
-import { buildResult, driveToBuilding, outcomeConfig } from "./outcome-template.ts";
+import { buildResult, driveToBuilding, outcomeFixture } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
 // Proof for the order "Built admits repo only as an installation repo id", written from its
@@ -7,7 +7,7 @@ import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 // with an error naming the allowed ids, the outcome stays in building, and no result.diff
 // check ever opens for it. An answer with a configured repo id is still admitted.
 
-const cfg = outcomeConfig([{ id: "beta" }]);
+const cfg = outcomeFixture([{ id: "beta" }]);
 const PROJECT = "beta";
 const REPO = "beta-svc";
 const FOREIGN = "team/beta-svc";
@@ -27,7 +27,7 @@ export function buildOutcomeRepoIdProofScenarios(): readonly NamedScenarioFile[]
     title:
       "Story 17: a Built answer whose repo is owner/name or not an installation repo id is refused at admission and the outcome stays building",
     stories: ["story-17"],
-    config: cfg,
+    config: cfg(),
     project: PROJECT,
   })
     .answer(
@@ -49,7 +49,7 @@ export function buildOutcomeRepoIdProofScenarios(): readonly NamedScenarioFile[]
     title:
       "Story 17: an AlreadyMet answer whose repo is owner/name or not an installation repo id is refused at admission and the outcome stays building",
     stories: ["story-12", "story-17"],
-    config: cfg,
+    config: cfg(),
     project: PROJECT,
   })
     .answer(

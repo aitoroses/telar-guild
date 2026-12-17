@@ -8,7 +8,7 @@ import {
   driveToBuilding,
   driveToMerging,
   driveToReading,
-  outcomeConfig,
+  outcomeFixture,
 } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -24,7 +24,7 @@ import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 // request. Post-merge states and an escalated outcome refuse the withdraw.
 
 const CLOSE_ACTION = "guild/action/github-close-outcome-prs/1";
-const cfg = outcomeConfig([{ id: "beta" }, { id: "alpha" }]);
+const cfg = outcomeFixture([{ id: "beta" }, { id: "alpha" }]);
 const PROJECT = "beta";
 const OTHER_PROJECT = "alpha";
 const SLUG = "team/beta-svc";
@@ -115,7 +115,7 @@ const split = (title: string, after: readonly string[]) =>
     after,
   }) as const;
 
-const start = (id: string, title: string, config = cfg) => {
+const start = (id: string, title: string, config = cfg()) => {
   const [s0, ...rest] = STORIES.map(storyId);
   if (s0 === undefined) throw new Error(`${id}: no stories`);
   return storyScenario({
@@ -132,7 +132,7 @@ export function buildOutcomeWithdrawAllStatesProofScenarios(): readonly NamedSce
     title:
       "Story 12: withdrawing an outcome in reading ends it and its reading, closes its open PR unmerged through the close action, and leaves an unrelated PR alone",
     stories: ["story-12"],
-    config: cfg,
+    config: cfg(),
     project: PROJECT,
     head: HEAD,
   })
@@ -155,7 +155,7 @@ export function buildOutcomeWithdrawAllStatesProofScenarios(): readonly NamedSce
     title:
       "Story 12: withdrawing an accepted outcome waiting in merging ends it and asks the close action to run",
     stories: ["story-12"],
-    config: cfg,
+    config: cfg(),
     project: PROJECT,
     head: HEAD,
   })
@@ -177,7 +177,7 @@ export function buildOutcomeWithdrawAllStatesProofScenarios(): readonly NamedSce
     title:
       "Story 12: withdrawing an outcome in building ends it and the consult it has open, and the builder owes nothing",
     stories: ["story-12"],
-    config: cfg,
+    config: cfg(),
     project: PROJECT,
   })
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
@@ -450,7 +450,7 @@ export function buildOutcomeWithdrawAllStatesProofScenarios(): readonly NamedSce
     title:
       "Story 12: after the lead records Merge the outcome can no longer be withdrawn, and its pull request is left open",
     stories: ["story-12"],
-    config: cfg,
+    config: cfg(),
     project: PROJECT,
     head: HEAD,
   })
@@ -483,7 +483,7 @@ export function buildOutcomeWithdrawAllStatesProofScenarios(): readonly NamedSce
     title:
       "Story 12: an escalated outcome cannot be withdrawn, it keeps its escalation path through the chief of staff",
     stories: ["story-12"],
-    config: cfg,
+    config: cfg(),
     project: PROJECT,
   })
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })

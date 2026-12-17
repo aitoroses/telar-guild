@@ -9,7 +9,7 @@ import {
   buildResult,
   driveReadingRound,
   driveToMerging,
-  outcomeConfig,
+  outcomeFixture,
 } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
@@ -44,7 +44,7 @@ const REOPEN = { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "r
 const END = { _tag: "EndAtReleased", decisions: [], reason: "Nothing to observe" } as const;
 const CLOSE = { _tag: "Close", prune: "Removed legacy path" } as const;
 
-const cfg = outcomeConfig([
+const cfg = outcomeFixture([
   { id: "alpha" },
   { id: "beta", measureCommand: ["just", "measure"] },
   { id: "health-na", productionReady: false },
@@ -61,7 +61,7 @@ function toMainChecking(o: {
   readonly head: string;
 }) {
   const repo = `${o.project}-svc`;
-  return driveToMerging({ ...o, config: cfg })
+  return driveToMerging({ ...o, config: cfg() })
     .answer(
       { case: "$o1", seat: "$lead", payload: MERGE },
       { expect: { result: { ok: false, code: "UNSATISFIED_NEED" }, states: { $o1: "merging" } } },
@@ -261,7 +261,7 @@ export function buildOutcomeMainCheckingProofScenarios(): readonly NamedScenario
     title:
       "Story 17: CI retries at ci-failed and main-failed share one bound, and LoopEscalation from main-failed recovers through an extra reopen",
     stories: ["story-15", "story-17"],
-    config: cfg,
+    config: cfg(),
     project: "beta",
     head: "head-b",
   })
@@ -340,7 +340,7 @@ export function buildOutcomeMainCheckingProofScenarios(): readonly NamedScenario
       title:
         "Story 17: merge reopens share one bound across merging and main-failed, LoopEscalation from main-failed recovers through an extra reopen, and that extra reopen is one-shot",
       stories: ["story-15", "story-17"],
-      config: cfg,
+      config: cfg(),
       project: "alpha",
       head: "head-r1",
     }).answer(

@@ -5,7 +5,7 @@ import {
   driveToBuilding,
   driveToMerging,
   driveToShaped,
-  outcomeConfig,
+  outcomeFixture,
   type DesignFixture,
 } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -81,7 +81,7 @@ const ASK = {
 const BUILDER_OWES = [{ case: "$o1", shape: "outcome-build-result" }] as const;
 const LEAD_OWES = [{ case: "$o1", shape: "outcome-lead-answer" }] as const;
 
-const cfg = outcomeConfig([
+const cfg = outcomeFixture([
   { id: FULL, overrides: { readers: "full" } },
   { id: ALPHA },
   { id: "health-na", productionReady: false },
@@ -99,7 +99,7 @@ const toBuildingWithProof = (id: string, title: string) =>
     id,
     title,
     stories: ["story-13"],
-    config: cfg,
+    config: cfg(),
     project: FULL,
     design: DESIGN,
   })
@@ -117,7 +117,7 @@ const toBuildingWithProof = (id: string, title: string) =>
 
 /** Reading accepted and CI green on the head: the outcome waits in merging; Merge moves it on. */
 const toMergeRequested = (id: string, title: string, project: string, head: string) =>
-  driveToMerging({ id, title, stories: ["story-17"], config: cfg, project, head })
+  driveToMerging({ id, title, stories: ["story-17"], config: cfg(), project, head })
     .worldEvent(ci(`${project}-svc`, head, "head"))
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
@@ -178,7 +178,7 @@ export function buildLeadOptionalDebtsProofScenarios(): readonly NamedScenarioFi
     title:
       "Story 13: an outcome that skipped proving owes the lead nothing in building, refuses Reprove, and still accepts the lead's Stop",
     stories: ["story-13"],
-    config: cfg,
+    config: cfg(),
     project: ALPHA,
     design: SAME_SHAPE_DESIGN,
   })
@@ -204,7 +204,7 @@ export function buildLeadOptionalDebtsProofScenarios(): readonly NamedScenarioFi
     title:
       "Story 12: an outcome in consulting owes the lead nothing, and the lead's LeadEscalation is still payable from it",
     stories: ["story-12"],
-    config: cfg,
+    config: cfg(),
     project: ALPHA,
     design: SAME_SHAPE_DESIGN,
   })

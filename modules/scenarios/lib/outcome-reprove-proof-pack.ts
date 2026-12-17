@@ -8,7 +8,7 @@ import {
   REOPEN_BREAK,
   SIZE_REFERENCE,
   bindChild,
-  outcomeConfig,
+  outcomeFixture,
 } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -72,7 +72,7 @@ const PROOF_FINDING = {
 };
 const reprove = (findings: readonly unknown[]) => ({ _tag: "Reprove", findings, decisions: [] });
 
-const cfg = outcomeConfig([{ id: FULL, overrides: { readers: "full" } }]);
+const cfg = outcomeFixture([{ id: FULL, overrides: { readers: "full" } }]);
 
 // designing -> shaped -> proving, before any proof exists.
 function toProving(id: string, title: string) {
@@ -80,7 +80,7 @@ function toProving(id: string, title: string) {
     id: scenarioId(id),
     title,
     stories: [storyId("story-13")],
-    origin: { kind: "compiled-from-config", config: cfg },
+    origin: { kind: "compiled-from-config", config: cfg() },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open(

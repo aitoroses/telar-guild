@@ -3,7 +3,7 @@ import {
   SMALL_DESIGN,
   bindChild,
   driveToMerging,
-  outcomeConfig,
+  outcomeFixture,
 } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -13,7 +13,7 @@ import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 // chief-of-staff withdraws from designing, ordered, and shaped (unblocking waiters and cancelling
 // open escalations), and post-merge states refuse withdraw with WITHDRAW_NOT_ALLOWED_IN_STATE.
 
-const cfg = outcomeConfig([{ id: "beta" }]);
+const cfg = outcomeFixture([{ id: "beta" }]);
 const PROJECT = "beta";
 const REASON = "Ordered from a misreading, nobody wants this work";
 const withdrawn = <C extends string>(c: C) => ({ kind: "case-withdrawn", case: c }) as const;
@@ -32,7 +32,7 @@ const base = (id: string, title: string, stories: readonly [string, ...string[]]
     id: scenarioId(id),
     title,
     stories: [s0, ...sRest],
-    origin: { kind: "compiled-from-config", config: cfg },
+    origin: { kind: "compiled-from-config", config: cfg() },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open(
@@ -188,7 +188,7 @@ export function buildOutcomeWithdrawProofScenarios(): readonly NamedScenarioFile
     title:
       "Story 12: once merge is requested and on main-checking, withdraw is refused with WITHDRAW_NOT_ALLOWED_IN_STATE",
     stories: ["story-12"],
-    config: cfg,
+    config: cfg(),
     project: PROJECT,
     head: "head-post-merge-1",
   })

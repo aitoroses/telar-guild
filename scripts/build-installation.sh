@@ -12,6 +12,15 @@ fi
 tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT
 
+quiet() {
+    local code=0
+    "$@" >"$tmp_dir/output" || code=$?
+    if ((code != 0)); then
+        cat "$tmp_dir/output" >&2
+        return "$code"
+    fi
+}
+
 mkdir "$tmp_dir/install"
 node scripts/build-installation.ts --bundle > "$tmp_dir/bundle.json"
 telar_bin=$(jq -er .binPath "$tmp_dir/bundle.json")
@@ -26,7 +35,7 @@ if [[ $# == 1 ]]; then
         fi
     done
     mkdir -p "$tmp_dir/dist"
-    "$telar_bin" build installation/installation.mjs installation/installation.d.mts --out "$tmp_dir/dist" > /dev/null
+    quiet "$telar_bin" build installation/installation.mjs installation/installation.d.mts --out "$tmp_dir/dist"
     test "$(jq -r .name "$tmp_dir/dist/guild.telar.json")" = guild
     if [[ $1 == --checked-bin ]]; then printf '%s\n' "$telar_bin"; fi
     exit 0
@@ -34,7 +43,7 @@ fi
 
 mkdir -p "$tmp_dir/home"
 cp installation/telar.config.ts "$tmp_dir/install/telar.config.ts"
-(cd "$tmp_dir/install" && env -i PATH="/usr/bin:/bin" HOME="$tmp_dir/home" "$telar_bin" update > /dev/null)
-(cd "$tmp_dir/install" && env -i PATH="/usr/bin:/bin" HOME="$tmp_dir/home" "$telar_bin" check > /dev/null)
+(cd "$tmp_dir/install" && quiet env -i PATH="/usr/bin:/bin" HOME="$tmp_dir/home" "$telar_bin" update)
+(cd "$tmp_dir/install" && quiet env -i PATH="/usr/bin:/bin" HOME="$tmp_dir/home" "$telar_bin" check)
 cp "$tmp_dir/install/"{installation.mjs,installation.d.mts,telar.lock} installation/
 chmod 644 installation/telar.lock

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.67.12](https://github.com/aitoroses/telar-guild/compare/v0.67.11...v0.67.12) (2026-12-17)
+
+
+### Performance Improvements
+
+* load the installation builder only for bundle checks ([#418](https://github.com/aitoroses/telar-guild/issues/418)) ([884185a](https://github.com/aitoroses/telar-guild/commit/884185a8870f056dbdb21d981ff6ae8a63395bcd))
+
 ## [0.67.11](https://github.com/aitoroses/telar-guild/compare/v0.67.10...v0.67.11) (2026-12-17)
 
 

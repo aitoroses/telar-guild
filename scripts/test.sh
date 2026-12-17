@@ -122,8 +122,7 @@ case "$selected" in
     echo "test: all"
     just test-ci modules
     just test-ci repo
-    just test-ci scenarios
-    just test-ci explore
+    just test-ci installation
     ;;
   scoped\ *)
     echo "test: ${selected}"

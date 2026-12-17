@@ -4,15 +4,24 @@ set -euo pipefail
 repo_root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$repo_root"
 
-depth=${1:?usage: bash scripts/explore.sh <depth>}
+depth=${1:?usage: bash scripts/explore.sh <depth> [explore|scenarios|installation]}
+suite=${2:-explore}
+case "$suite" in
+  scenarios|explore|installation) ;;
+  *) echo "unknown installation suite: $suite" >&2; exit 2 ;;
+esac
 
-bin=$(node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/primitives/index.ts"; process.stdout.write(resolvePinnedTelarBin().binPath);')
-bash scripts/build-installation.sh --check
+bin=$(bash scripts/build-installation.sh --checked-bin)
+
+cd installation
+if [[ $suite != explore ]]; then
+    "$bin" test
+    if [[ $suite == scenarios ]]; then exit 0; fi
+fi
 
 out=$(mktemp)
 trap 'rm -f "$out"' EXIT
 
-cd installation
 start=$SECONDS
 code=0
 "$bin" explore --depth "$depth" > "$out" || code=$?

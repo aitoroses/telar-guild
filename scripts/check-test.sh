@@ -32,3 +32,32 @@ GITHUB_ACTIONS=true monitor_check 'just check' </dev/null 2>"$work/notice"
 grep -q '^::notice title=Optimization required::just check reached 60s.*Every edit waits.*time just test --all' "$work/notice"
 [[ $(wc -l <"$work/notice") -eq 1 ]]
 echo "check feedback: cumulative notice, exact flags, short run and exit status verified"
+
+mkdir "$work/scripts" "$work/installation"
+cp scripts/explore.sh "$work/scripts/"
+cat >"$work/scripts/build-installation.sh" <<'STUB'
+[[ $1 == --checked-bin ]] || exit 2
+echo check >>"$PWD/calls"
+if [[ $FAIL == check ]]; then exit 7; fi
+echo "$PWD/test bin"
+STUB
+cat >"$work/test bin" <<'STUB'
+#!/usr/bin/env bash
+echo "$*" >>../calls
+if [[ $FAIL == "$1" ]]; then exit 7; fi
+STUB
+chmod +x "$work/test bin"
+
+proof() {
+  local code=0
+  : >"$work/calls"
+  GITHUB_STEP_SUMMARY="" FAIL="$2" bash "$work/scripts/explore.sh" 3 "$1" >"$work/out" || code=$?
+  [[ $code == "$3" && $(<"$work/calls") == "$4" ]]
+}
+proof scenarios "" 0 $'check\ntest'
+proof explore "" 0 $'check\nexplore --depth 3'
+proof installation "" 0 $'check\ntest\nexplore --depth 3'
+proof installation check 7 check
+proof installation test 7 $'check\ntest'
+proof installation explore 7 $'check\ntest\nexplore --depth 3'
+echo "installation: one check per invocation, separate suites, depth and failures verified"

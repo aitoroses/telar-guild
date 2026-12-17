@@ -1,5 +1,6 @@
 import { buildModule } from "telar/build";
 import { testConfig } from "../modules/config/index.ts";
+import { resolvePinnedTelarBin } from "../modules/primitives/index.ts";
 import { guildInstallation } from "../modules/protocols/index.ts";
 import { renderInstallationDeclarations } from "./render-declarations.ts";
 
@@ -17,9 +18,18 @@ if (
   entry !== undefined &&
   (entry === "scripts/build-installation.ts" || entry.endsWith("/scripts/build-installation.ts"))
 ) {
-  process.stdout.write(
-    process.argv[2] === "declarations"
-      ? renderInstallationDeclarations()
-      : await renderInstallationModule(),
-  );
+  const mode = process.argv[2];
+  if (mode === "--bundle") {
+    process.stdout.write(
+      JSON.stringify({
+        binPath: resolvePinnedTelarBin().binPath,
+        declarations: renderInstallationDeclarations(),
+        source: await renderInstallationModule(),
+      }),
+    );
+  } else {
+    process.stdout.write(
+      mode === "declarations" ? renderInstallationDeclarations() : await renderInstallationModule(),
+    );
+  }
 }

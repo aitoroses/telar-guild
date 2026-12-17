@@ -1,11 +1,9 @@
 import { execFileSync, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
   cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -13,10 +11,6 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, expect } from "vitest";
-import {
-  REBUILD_INSTALLATION_CMD,
-  renderInstallationModule,
-} from "../../scripts/build-installation.ts";
 import { writeFakeAcp, type FakeAcp } from "./fake-acp.ts";
 import { seatOfRole, type HostStatusView } from "./trail-seats.ts";
 
@@ -44,31 +38,6 @@ export function createHostScratch(prefix = "guild-telar-host-"): string {
   const dir = mkdtempSync(path.join(SCRATCH, prefix));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
-}
-
-// One bundle per worker: rolldown takes hundreds of ms per render on CI.
-let rendered: Promise<string> | undefined;
-const expectedInstallationModule = (): Promise<string> => (rendered ??= renderInstallationModule());
-
-export async function assertInstallationFresh(installDir: string): Promise<void> {
-  const actualModule = readFileSync(path.join(installDir, "installation.mjs"), "utf8");
-  const expectedModule = await expectedInstallationModule();
-  if (actualModule !== expectedModule) {
-    throw new Error(
-      `installation/installation.mjs is stale; rebuild with: ${REBUILD_INSTALLATION_CMD}`,
-    );
-  }
-  const lockRaw: unknown = JSON.parse(readFileSync(path.join(installDir, "telar.lock"), "utf8"));
-  const actualSha = createHash("sha256").update(actualModule, "utf8").digest("hex");
-  const expectedLock = JSON.stringify({
-    format: "telar.lock/1",
-    imports: [{ source: "./installation.mjs", sha256: actualSha }],
-  });
-  if (JSON.stringify(lockRaw) !== expectedLock) {
-    throw new Error(
-      `installation/telar.lock does not match installation/installation.mjs; rebuild with: ${REBUILD_INSTALLATION_CMD}`,
-    );
-  }
 }
 
 export interface TelarRun {

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.67.10](https://github.com/aitoroses/telar-guild/compare/v0.67.9...v0.67.10) (2026-12-17)
+
+
+### Performance Improvements
+
+* build scenario fixtures only when their pack runs ([#414](https://github.com/aitoroses/telar-guild/issues/414)) ([3f0635d](https://github.com/aitoroses/telar-guild/commit/3f0635d1b8dff0cafdcfb77d9de283a90922298f))
+
 ## [0.67.9](https://github.com/aitoroses/telar-guild/compare/v0.67.8...v0.67.9) (2026-12-17)
 
 

@@ -64,7 +64,8 @@ async function runningTurnWorld(tag: string, turn: Omit<AcpTurn, "socket">) {
   const host = w.telar(["host", "--once"]);
   const prompted = await g.next();
   g.close();
-  const seat = await w.writeResume({});
+  const seat = await w.currentSeat();
+  w.writeResume(seat, {});
   return { w, host, prompted, seat };
 }
 
@@ -137,7 +138,7 @@ describe("guild/runtime/acp/1 attach hold on the built installation", () => {
     });
     const seat = w.initialSeat;
     const g = await gate(w.world.root);
-    await w.writeResume({ socket: g.path });
+    w.writeResume(seat, { socket: g.path });
     const attach = w.telar(["attach", seat]);
     const native = await g.next();
     g.close();
@@ -243,7 +244,7 @@ describe("guild/runtime/acp/1 attach hold on the built installation", () => {
     const w = await attachWorld(scratch, { tag: "dead-holder", repos: 1 });
     const seat = w.initialSeat;
     const g = await gate(w.world.root);
-    await w.writeResume({ socket: g.path, killParent: true });
+    w.writeResume(seat, { socket: g.path, killParent: true });
     const attach = w.telar(["attach", seat]);
     const native = await g.next();
     g.close();
@@ -268,7 +269,8 @@ describe("guild/runtime/acp/1 attach hold on the built installation", () => {
     expect((await w.telar(["host", "--once"])).status).toBe(0);
     expect(heldOn(w, seat)).toBeUndefined();
     expect(existsSync(w.holdFile(seat))).toBe(false);
-    await w.writeResume({});
+    expect(await w.currentSeat()).toBe(seat);
+    w.writeResume(seat, {});
     const again = await w.telar(["attach", seat]);
     expect(again.status, again.stdout + again.stderr).toBe(0);
     expect(jsonLines(w.resumeLog).map((e) => e["argv"])).toEqual([

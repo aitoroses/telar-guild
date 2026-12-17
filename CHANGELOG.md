@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.69.0](https://github.com/aitoroses/telar-guild/compare/v0.68.0...v0.69.0) (2026-12-17)
+
+
+### Features
+
+* **guild:** activate reply wakes and decision guidance for the whole team ([4c9e9cb](https://github.com/aitoroses/telar-guild/commit/4c9e9cbd5a1b584e0edfeeff1f946211d1a5b34c))
+* **guild:** activate reply wakes and decision guidance for the whole team ([ce3d4a0](https://github.com/aitoroses/telar-guild/commit/ce3d4a0204ae343bc76d3b64bfa48d292baeb7ca)), closes [#449](https://github.com/aitoroses/telar-guild/issues/449)
+
+
+### Bug Fixes
+
+* **deps:** pin telar 6.57.0 ([ea1974b](https://github.com/aitoroses/telar-guild/commit/ea1974bb133e042695dba6c828a7860eaadeba48))
+* **deps:** pin telar 6.57.0 ([c32eec6](https://github.com/aitoroses/telar-guild/commit/c32eec6b776a8252e3350459b4112dd40d2412b8))
+
 ## [0.68.0](https://github.com/aitoroses/telar-guild/compare/v0.67.24...v0.68.0) (2026-12-17)
 
 

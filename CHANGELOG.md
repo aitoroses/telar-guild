@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.67.16](https://github.com/aitoroses/telar-guild/compare/v0.67.15...v0.67.16) (2026-12-17)
+
+
+### Performance Improvements
+
+* share historical specs within migration scenario packs ([#428](https://github.com/aitoroses/telar-guild/issues/428)) ([25e5c2d](https://github.com/aitoroses/telar-guild/commit/25e5c2d40f64f094f273785589b201729313e3a2))
+
 ## [0.67.15](https://github.com/aitoroses/telar-guild/compare/v0.67.14...v0.67.15) (2026-12-17)
 
 

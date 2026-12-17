@@ -121,8 +121,7 @@ case "$selected" in
   all)
     echo "test: all"
     just test-ci installation
-    just test-ci modules
-    just test-ci repo
+    pnpm exec vitest run --project modules --project repo
     ;;
   scoped\ *)
     echo "test: ${selected}"

@@ -77,7 +77,7 @@ describe("guild/runtime/acp/1 resume cwd on the built installation", () => {
     "cwd: telar attach resumes a %s seat's session where its turns ran, with no new session or worktree",
     async (tag, repos, dir) => {
       const w = await attachWorld(scratch, { tag: `cwd-${tag}`, repos });
-      const seat = await w.seat();
+      const seat = w.initialSeat;
       expect(startCwd(w)).toBe(dir(w, seat));
       const [methods, dirs] = [acpMethods(w), workspaceDirs(w)];
       const out = await w.telar(["attach", seat]);
@@ -117,7 +117,7 @@ describe("guild/runtime/acp/1 resume cwd on the built installation", () => {
       repos: 1,
       cfg: { resumeCmd: undefined },
     });
-    const seat = await w.seat();
+    const seat = w.initialSeat;
     const out = await w.telar(["attach", seat]);
     expect(out.status).not.toBe(0);
     expect(out.stdout).toContain("ATTACH_UNSUPPORTED");
@@ -135,7 +135,7 @@ describe("guild/runtime/acp/1 attach hold on the built installation", () => {
       surfaces: { [BB]: {} },
       roleSurface: BB,
     });
-    const seat = await w.seat();
+    const seat = w.initialSeat;
     const g = await gate(w.world.root);
     await w.writeResume({ socket: g.path });
     const attach = w.telar(["attach", seat]);
@@ -177,7 +177,7 @@ describe("guild/runtime/acp/1 attach hold on the built installation", () => {
 
   const charged = checkpoint(async () => {
     const w = await attachWorld(scratch, { tag: "charge", repos: 1 });
-    const seat = await w.seat();
+    const seat = w.initialSeat;
     mkdirSync(w.transcriptDir, { recursive: true });
     const old = {
       atMs: 1000,
@@ -214,7 +214,7 @@ describe("guild/runtime/acp/1 attach hold on the built installation", () => {
 
   it("hold: a seat without a session is refused with NO_SESSION and holds nothing", async () => {
     const w = await attachWorld(scratch, { tag: "no-session", repos: 1, failSession: true });
-    const seat = await w.seat();
+    const seat = w.initialSeat;
     const out = await w.telar(["attach", seat]);
     expect(out.status).not.toBe(0);
     expect(out.stdout).toContain(`error: ${seat} has no session (NO_SESSION)`);
@@ -229,7 +229,7 @@ describe("guild/runtime/acp/1 attach hold on the built installation", () => {
       repos: 1,
       cfg: { resumeCmd: ["/nonexistent/fake-resume", "{session}"] },
     });
-    const seat = await w.seat();
+    const seat = w.initialSeat;
     const works = trailPayloads(w, "work-recorded").length;
     const out = await w.telar(["attach", seat]);
     expect(out.status).not.toBe(0);
@@ -241,7 +241,7 @@ describe("guild/runtime/acp/1 attach hold on the built installation", () => {
 
   const deadHolder = checkpoint(async () => {
     const w = await attachWorld(scratch, { tag: "dead-holder", repos: 1 });
-    const seat = await w.seat();
+    const seat = w.initialSeat;
     const g = await gate(w.world.root);
     await w.writeResume({ socket: g.path, killParent: true });
     const attach = w.telar(["attach", seat]);

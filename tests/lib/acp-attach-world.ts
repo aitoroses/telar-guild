@@ -105,7 +105,6 @@ export interface AttachWorld {
   readonly transcriptDir: string;
   readonly workspaces: string;
   readonly telar: (args: readonly string[]) => Promise<TelarRun>;
-  readonly seat: () => Promise<string>;
   readonly writeResume: (extra: Json) => Promise<string>;
 }
 
@@ -228,8 +227,6 @@ export function prepareAttachWorld(scratch: string, o: AttachWorldOptions): Atta
   const holdFile = (seat: string): string => path.join(state, "holds", `${seat}.json`);
   const telar = (args: readonly string[]): Promise<TelarRun> =>
     runTelar(binPath, args, world.config, world.home, world.env);
-  const seat = async (): Promise<string> =>
-    seatOf(parseStatusView(await telar(["status", "--json"])), role);
   return {
     world,
     role,
@@ -241,9 +238,8 @@ export function prepareAttachWorld(scratch: string, o: AttachWorldOptions): Atta
     transcriptDir,
     workspaces: path.join(state, "roots/workspaces"),
     telar,
-    seat,
     writeResume: async (extra) => {
-      const id = await seat();
+      const id = seatOf(parseStatusView(await telar(["status", "--json"])), role);
       const held = holdFile(id);
       writeFileSync(
         resumeCfg,
@@ -255,12 +251,15 @@ export function prepareAttachWorld(scratch: string, o: AttachWorldOptions): Atta
 }
 
 /** {@link prepareAttachWorld} after its first host pass, with the resume program configured. */
-export async function attachWorld(scratch: string, o: AttachWorldOptions): Promise<AttachWorld> {
+export async function attachWorld(
+  scratch: string,
+  o: AttachWorldOptions,
+): Promise<AttachWorld & { readonly initialSeat: string }> {
   const w = prepareAttachWorld(scratch, o);
   const pass = await w.telar(["host", "--once"]);
   if (pass.status !== 0) throw new Error(`first host pass failed: ${pass.stdout}\n${pass.stderr}`);
-  await w.writeResume(o.resume ?? {});
-  return w;
+  const initialSeat = await w.writeResume(o.resume ?? {});
+  return { ...w, initialSeat };
 }
 
 export function jsonLines(file: string): readonly Json[] {

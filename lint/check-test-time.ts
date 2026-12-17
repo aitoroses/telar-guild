@@ -137,7 +137,10 @@ const tryOr = <T>(fn: () => T, fb: T): T => {
 };
 const GIT_OPTS = { encoding: "utf8", stdio: "pipe", maxBuffer: 32 * 1024 * 1024 } as const;
 const gitOut = (cwd: string, ...args: string[]): string =>
-  execFileSync("git", ["-c", "core.quotepath=false", ...args], { cwd, ...GIT_OPTS });
+  execFileSync("git", ["-c", "core.quotepath=false", "-c", "core.fsmonitor=false", ...args], {
+    cwd,
+    ...GIT_OPTS,
+  });
 const norm = (raw: string): string => {
   const s = raw.trim().replace(/\s+/g, " ");
   return s.length > 160 ? `${s.slice(0, 157)}...` : s;

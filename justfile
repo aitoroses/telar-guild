@@ -41,15 +41,10 @@ test *args:
 test-ci suite *args:
     #!/usr/bin/env bash
     set -euo pipefail
-    if [ '{{ suite }}' = 'explore' ]; then
-        bash scripts/explore.sh {{ explore_depth }}
-    elif [ '{{ suite }}' = 'scenarios' ]; then
-        bash scripts/build-installation.sh --check
-        bin=$(node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/primitives/index.ts"; process.stdout.write(resolvePinnedTelarBin().binPath);')
-        cd installation && "$bin" test
+    if [[ '{{ suite }}' == 'explore' || '{{ suite }}' == 'scenarios' || '{{ suite }}' == 'installation' ]]; then
+        bash scripts/explore.sh {{ explore_depth }} '{{ suite }}'
     elif [ '{{ suite }}' = 'verify-guide' ]; then
-        bash scripts/build-installation.sh --check
-        bin=$(node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/primitives/index.ts"; process.stdout.write(resolvePinnedTelarBin().binPath);')
+        bin=$(bash scripts/build-installation.sh --checked-bin)
         mkdir -p dist
         "$bin" build installation/installation.mjs installation/installation.d.mts --out dist
         cp installation/installation.mjs installation/installation.d.mts dist/

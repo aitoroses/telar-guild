@@ -4,8 +4,8 @@ set -euo pipefail
 repo_root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$repo_root"
 
-if (( $# > 1 )) || [[ $# == 1 && ${1:-} != "--check" ]]; then
-    printf 'usage: bash scripts/build-installation.sh [--check]\n' >&2
+if (( $# > 1 )) || [[ $# == 1 && ${1:-} != "--check" && ${1:-} != "--checked-bin" ]]; then
+    printf 'usage: bash scripts/build-installation.sh [--check|--checked-bin]\n' >&2
     exit 2
 fi
 
@@ -18,7 +18,7 @@ telar_bin=$(jq -er .binPath "$tmp_dir/bundle.json")
 jq -ej .source "$tmp_dir/bundle.json" > "$tmp_dir/install/installation.mjs"
 jq -ej .declarations "$tmp_dir/bundle.json" > "$tmp_dir/install/installation.d.mts"
 
-if [[ ${1:-} == "--check" ]]; then
+if [[ $# == 1 ]]; then
     for file in installation.mjs installation.d.mts; do
         if ! cmp -s "$tmp_dir/install/$file" "installation/$file"; then
             printf 'installation/%s is stale; rebuild with: bash scripts/build-installation.sh\n' "$file" >&2
@@ -28,6 +28,7 @@ if [[ ${1:-} == "--check" ]]; then
     mkdir -p "$tmp_dir/dist"
     "$telar_bin" build installation/installation.mjs installation/installation.d.mts --out "$tmp_dir/dist" > /dev/null
     test "$(jq -r .name "$tmp_dir/dist/guild.telar.json")" = guild
+    if [[ $1 == --checked-bin ]]; then printf '%s\n' "$telar_bin"; fi
     exit 0
 fi
 

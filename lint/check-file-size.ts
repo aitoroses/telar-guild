@@ -151,6 +151,8 @@ export function runFileSizeCheck(
   const tracked = execFileSync(
     "git",
     [
+      "-c",
+      "core.fsmonitor=false",
       "ls-files",
       "--cached",
       "--others",

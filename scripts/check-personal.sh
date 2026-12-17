@@ -7,7 +7,7 @@
 set -euo pipefail
 export LC_ALL=C
 
-failures=$(git ls-files -z | perl -0 -ne '
+failures=$(git -c core.fsmonitor=false ls-files -z | perl -0 -ne '
   BEGIN {
     use Digest::SHA qw(sha256_hex);
     %banned = map { $_ => 1 } qw(
@@ -24,12 +24,14 @@ failures=$(git ls-files -z | perl -0 -ne '
   my $n = 0;
   for my $line (split /\n/, $text) {
     $n++;
-    my %seen;
     for my $run ($line =~ /[A-Za-z0-9]+/g) {
-      for my $token (lc $run, map { lc } $run =~ /[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])/g) {
-        next if $seen{$token}++;
-        $hit{$token} //= exists $banned{sha256_hex($token)};
-        print "$file:$n: a personal name: use a neutral name\n" if $hit{$token};
+      if (!exists $hit{$run}) {
+        $hit{$run} = grep { exists $banned{sha256_hex(lc $_)} }
+          $run, $run =~ /[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])/g;
+      }
+      if ($hit{$run}) {
+        print "$file:$n: a personal name: use a neutral name\n";
+        last;
       }
     }
     while ($line =~ m{/(?:Users|home)/([A-Za-z0-9._-]+)/}g) {
@@ -49,4 +51,4 @@ if [[ -n $failures ]]; then
   printf '%s\n' "$failures" >&2
   exit 1
 fi
-echo "personal: $(git ls-files | wc -l | tr -d ' ') tracked files name no person, account or machine"
+echo "personal: $(git -c core.fsmonitor=false ls-files | wc -l | tr -d ' ') tracked files name no person, account or machine"

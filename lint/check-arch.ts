@@ -490,10 +490,14 @@ export function checkArch(input: {
 }
 
 function trackedSourceFiles(root: string): readonly string[] {
-  const stdout = execFileSync("git", ["ls-files", "*.ts", "**/*.ts", "*.mjs", "**/*.mjs"], {
-    cwd: root,
-    encoding: "utf8",
-  });
+  const stdout = execFileSync(
+    "git",
+    ["-c", "core.fsmonitor=false", "ls-files", "*.ts", "**/*.ts", "*.mjs", "**/*.mjs"],
+    {
+      cwd: root,
+      encoding: "utf8",
+    },
+  );
   return stdout
     .split("\n")
     .filter((line) => line.length > 0 && !GENERATED_FILES.has(line))

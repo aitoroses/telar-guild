@@ -91,10 +91,23 @@ cp scripts/test.sh "$work/scripts/"
 cat >"$work/just" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >>"$PWD/calls"
-if [[ $2 == installation ]]; then exit 7; fi
+[[ $* == 'test-ci installation' ]] || exit 2
+if [[ $FAIL == installation ]]; then exit 7; fi
 STUB
-: >"$work/calls"
-code=0
-GUILD_TEST_CHANGED=. bash "$work/scripts/test.sh" --all >"$work/out" || code=$?
-[[ $code == 7 && $(<"$work/calls") == 'test-ci installation' ]]
-echo "full suite: installation failure stops before Vitest"
+cat >"$work/pnpm" <<'STUB'
+#!/usr/bin/env bash
+echo "$*" >>"$PWD/calls"
+if [[ $FAIL == vitest ]]; then exit 8; fi
+STUB
+chmod +x "$work/pnpm"
+full_suite() {
+  : >"$work/calls"
+  local code=0
+  GUILD_TEST_CHANGED=. FAIL="$1" bash "$work/scripts/test.sh" --all >"$work/out" || code=$?
+  [[ $code == "$2" && $(<"$work/calls") == "$3" ]]
+}
+both=$'test-ci installation\nexec vitest run --project modules --project repo'
+full_suite installation 7 'test-ci installation'
+full_suite vitest 8 "$both"
+full_suite "" 0 "$both"
+echo "full suite: installation first, both Vitest projects together and exit codes verified"

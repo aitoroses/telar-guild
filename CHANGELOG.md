@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.67.15](https://github.com/aitoroses/telar-guild/compare/v0.67.14...v0.67.15) (2026-12-17)
+
+
+### Bug Fixes
+
+* **deps:** pin telar 6.54.7 ([3ee59b4](https://github.com/aitoroses/telar-guild/commit/3ee59b4e108238e9382f3aacd05bff41e149270e))
+* **deps:** pin telar 6.54.7 ([e3fc1cc](https://github.com/aitoroses/telar-guild/commit/e3fc1cc83b9ffb78880bcc3c56139227a82306c4))
+* report installation failures before running the full Vitest suite ([#426](https://github.com/aitoroses/telar-guild/issues/426)) ([f3ee4ef](https://github.com/aitoroses/telar-guild/commit/f3ee4ef2bc666337dac4e938d56e53ebcdb9e7a6))
+
 ## [0.67.14](https://github.com/aitoroses/telar-guild/compare/v0.67.13...v0.67.14) (2026-12-17)
 
 

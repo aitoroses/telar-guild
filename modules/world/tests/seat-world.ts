@@ -95,7 +95,7 @@ export function createWorld(): World {
         world.gitCalls.push(req);
         const out = spawnSync(req.executable, [...(req.args ?? [])], {
           cwd: req.cwd,
-          env: GIT_ENV,
+          env: { ...GIT_ENV, ...req.env },
           input: req.stdin ?? "",
           encoding: "utf8",
         });

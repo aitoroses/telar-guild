@@ -49,6 +49,18 @@ const refs = (dir: string, ...names: string[]): string[] =>
   names.map((name) => git(dir, "rev-parse", name));
 
 describe("T5 a turn's start keeps the seat's own worktree and returns it to its branch", () => {
+  it("resolves the worktree from the requested Git environment independently of cwd", () => {
+    const w = createWorld();
+    const result = w.powers({}).process({
+      executable: "git",
+      args: ["rev-parse", "--show-toplevel"],
+      cwd: w.roots.repos,
+      env: { GIT_DIR: join(w.remote, ".git"), GIT_WORK_TREE: w.roots.workspaces },
+    });
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout.trim()).toBe(w.roots.workspaces);
+  });
+
   it("reuses the worktree on its seat branch or detached, with no return", () => {
     const { w, wake, dir } = seated();
     const head = git(dir, "rev-parse", "HEAD");

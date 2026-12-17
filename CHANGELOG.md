@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.67.13](https://github.com/aitoroses/telar-guild/compare/v0.67.12...v0.67.13) (2026-12-17)
+
+
+### Performance Improvements
+
+* check the Guild installation once for local scenario and exploration proofs ([#420](https://github.com/aitoroses/telar-guild/issues/420)) ([880c446](https://github.com/aitoroses/telar-guild/commit/880c446d615c42978238f0ae69caf369d153830a))
+
 ## [0.67.12](https://github.com/aitoroses/telar-guild/compare/v0.67.11...v0.67.12) (2026-12-17)
 
 

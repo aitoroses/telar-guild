@@ -147,7 +147,7 @@ Start at the [installation entry point](installation/entry.ts). It takes the [ad
 <details>
 <summary><strong>Contributing and verifying releases</strong></summary>
 
-Run `just check` before opening a PR. It uses the [pinned Telar release](telar-pin.json), runs scenarios and [explores alternate paths](docs/adr/0087-just-check-explores-at-the-deepest-depth-that-fits.md). The first run uses `gh` to download and verify Telar. Use [Conventional Commits](docs/adr/0111-guild-pr-titles-follow-conventional-commits-as-a-required-check.md) for PR titles.
+Run `just check` before opening a PR. It uses the [pinned Telar release](telar-pin.json), selects the affected tests and, on a full run, [explores alternate paths](docs/adr/0087-just-check-explores-at-the-deepest-depth-that-fits.md). [Diagnose a slow check](docs/how-to/diagnose-a-slow-check.md) to compare the same work locally and in CI. The first run uses `gh` to download and verify Telar. Use [Conventional Commits](docs/adr/0111-guild-pr-titles-follow-conventional-commits-as-a-required-check.md) for PR titles.
 
 To develop against a local Telar checkout, follow [Telar's build instructions](https://github.com/aitoroses/telar/blob/main/AGENTS.md). Build the CLI and run `pnpm --dir packages/telar build` there. In Guild, run `pnpm add -D telar@link:<checkout>/packages/telar` and set `TELAR_BIN` to the built executable. CI uses the pinned release.
 

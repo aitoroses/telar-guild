@@ -1,11 +1,11 @@
 {
   "repo": "aitoroses/telar",
-  "version": "6.54.4",
-  "tag": "v6.54.4",
-  "commit": "280ae1514c4e92aef23d7f4e4e77bada16811272",
+  "version": "6.54.5",
+  "tag": "v6.54.5",
+  "commit": "9e680d135db803f328f61c48e913ae2897637763",
   "assets": {
-    "aarch64-apple-darwin": "77cab0e703c938b86312886f85de40f028a920777691ca8b085fae0f4dd532ac",
-    "x86_64-unknown-linux-musl": "98fc98c69626899b81a6cfc45d80cabd7fc8bc8ab241e89b3c47755848a0d43b",
-    "aarch64-unknown-linux-musl": "e32307defaa163488808e0bc1acd332ae0e288bf7e7261565567f391f82acfd3"
+    "aarch64-apple-darwin": "ed73ea44b54b0db8a332b89e4ca526e11130eea176cffed5765dc354f77e1185",
+    "x86_64-unknown-linux-musl": "0cb0a0a08c3ac6f189b0db39dfe4aff0bbae9e49452df41da5b1eee399132869",
+    "aarch64-unknown-linux-musl": "90587adf42be076dbff77b5eb5281774c13444c09e815f3fe9a61b63e9033f58"
   }
 }

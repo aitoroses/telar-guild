@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import * as Result from "effect/Result";
@@ -5,7 +6,10 @@ import { describe, expect, inject, it } from "vitest";
 import { call, declare, guild } from "../installation/installation.mjs";
 import { admitGuildConfig } from "../modules/config/index.ts";
 import { BRIEF_ORIGIN_DENY_REASON, guildInstallation } from "../modules/protocols/index.ts";
-import { REBUILD_INSTALLATION_CMD } from "../scripts/build-installation.ts";
+import {
+  REBUILD_INSTALLATION_CMD,
+  renderInstallationModule,
+} from "../scripts/build-installation.ts";
 import { acpPrompts, readLog, writeFakeAcp } from "./lib/fake-acp.ts";
 import { parseStatusView } from "./lib/trail-seats.ts";
 import {
@@ -15,7 +19,6 @@ import {
   REPO_ROOT,
   acmeConfig,
   acpSeating,
-  assertInstallationFresh,
   createHostScratch,
   isJsonRecord,
   openingWorld,
@@ -26,6 +29,31 @@ import {
 } from "./lib/host-harness.ts";
 
 const scratch = createHostScratch("host-bundle-and-surface-");
+
+// Render once for the current bundle and the two stale fixture checks.
+let rendered: Promise<string> | undefined;
+const expectedInstallationModule = (): Promise<string> => (rendered ??= renderInstallationModule());
+
+async function assertInstallationFresh(installDir: string): Promise<void> {
+  const actualModule = readFileSync(path.join(installDir, "installation.mjs"), "utf8");
+  const expectedModule = await expectedInstallationModule();
+  if (actualModule !== expectedModule) {
+    throw new Error(
+      `installation/installation.mjs is stale; rebuild with: ${REBUILD_INSTALLATION_CMD}`,
+    );
+  }
+  const lockRaw: unknown = JSON.parse(readFileSync(path.join(installDir, "telar.lock"), "utf8"));
+  const actualSha = createHash("sha256").update(actualModule, "utf8").digest("hex");
+  const expectedLock = JSON.stringify({
+    format: "telar.lock/1",
+    imports: [{ source: "./installation.mjs", sha256: actualSha }],
+  });
+  if (JSON.stringify(lockRaw) !== expectedLock) {
+    throw new Error(
+      `installation/telar.lock does not match installation/installation.mjs; rebuild with: ${REBUILD_INSTALLATION_CMD}`,
+    );
+  }
+}
 
 describe("guild host: bundle freshness, hooks, openings, and the retired bb runner", () => {
   it("keeps delivery budgets per project and only installs admission for enforcement", () => {

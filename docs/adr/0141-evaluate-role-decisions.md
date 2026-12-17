@@ -10,6 +10,11 @@ its guide. The protocol remains the authority. The chief wakes on a reply and
 accounts for objectives independently of the inbox. An ended attempt alone
 cannot settle the original objective. Only explicit links join attempts.
 
+Keep the recurring paragraph within 800 characters for each operating role.
+This leaves room for the longest current summary and catches accidental
+repetition of a multi-page procedure on every turn. Move details below the
+first paragraph. The full guide remains available on demand.
+
 Use synthetic scenarios and replay in the normal suite. Evaluate real decisions
 in a separate, bounded experiment on isolated installations. Keep expected
 answers outside the seat. A missing verdict, price or piece of evidence stays

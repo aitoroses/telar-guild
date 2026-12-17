@@ -77,7 +77,11 @@ describe("guild/runtime/acp/1 resume cwd on the built installation", () => {
   ] as const)(
     "cwd: telar attach resumes a %s seat's session where its turns ran, with no new session or worktree",
     async (tag, repos, dir) => {
-      const w = await attachWorld(scratch, { tag: `cwd-${tag}`, repos });
+      const w = await attachWorld(scratch, {
+        tag: `cwd-${tag}`,
+        repos,
+        resumeAsClaude: repos === 0,
+      });
       const seat = w.initialSeat;
       expect(startCwd(w)).toBe(dir(w, seat));
       const [methods, dirs] = [acpMethods(w), workspaceDirs(w)];
@@ -86,7 +90,15 @@ describe("guild/runtime/acp/1 resume cwd on the built installation", () => {
       const runs = jsonLines(w.resumeLog);
       expect(runs).toHaveLength(1);
       expect(runs[0]).toMatchObject({
-        argv: ["--resume", w.sessionId],
+        argv:
+          repos === 0
+            ? [
+                "--resume",
+                w.sessionId,
+                "--append-system-prompt",
+                expect.stringContaining("When asked for status, report first."),
+              ]
+            : ["--resume", w.sessionId],
         cwd: dir(w, seat),
         seat: `acme/${seat}`,
         flag: "kept",

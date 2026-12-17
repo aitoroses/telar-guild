@@ -75,8 +75,19 @@ export const guildAcpRuntime: RuntimePlugin<typeof GUILD_ACP_RUNTIME_ID, AcpRunt
         );
       const cargoPlan = deriveCargoProofCachePlan(context.seat, profile.cfg.env, context.powers);
       const { dir } = existingSeatEnvironment(context.seat, context.powers);
-      const cmd = acpRuntime.resumeCmd?.(profile, session, dir);
-      if (cmd === undefined || cargoPlan === undefined) return cmd;
+      const resume = acpRuntime.resumeCmd?.(profile, session, dir);
+      if (resume === undefined) return undefined;
+      const args = resume.args ?? [];
+      const append = context.roleGuide;
+      const cmd =
+        append &&
+        /(?:^|[/\\])claude(?:\.exe)?$/u.test(resume.executable) &&
+        !args.some(
+          (arg) => /^--(?:append-)?system-prompt(?:-file)?(?:=|$)/u.test(arg) || arg === "--",
+        )
+          ? { ...resume, args: [...args, "--append-system-prompt", append] }
+          : resume;
+      if (cargoPlan === undefined) return cmd;
       return {
         ...cmd,
         env: {

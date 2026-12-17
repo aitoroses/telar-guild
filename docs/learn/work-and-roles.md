@@ -164,7 +164,20 @@ delivery orders across attempts. Compare the original acceptance with the
 latest fact and read the linked case before deciding. A replacement counts
 only with a recorded link in the same project. An objective can have several
 open leaves. The declared role beside each leaf describes responsibility.
-Check the seat before assuming anyone is running.
+Check the seat before assuming anyone is running. An explicit wait names the
+target case or observed check until the wait clears. Follow it with
+`telar case <id>`. Waiting for a different order does not transfer its costs.
+
+The chief wakes on an unread reply even without another assignment. Reading
+the reply clears that signal. A manual seat or a live attach still takes
+precedence. Set `wakeOnReply: false` on the chief to opt out.
+
+The first automated turn gets the current role guide. Later turns carry its
+opening summary and point to `telar show --full`. On terminal resume, a direct
+Claude command receives the guide in one `--append-system-prompt` argument.
+An existing system instruction option, an option terminator, a wrapper or
+another executable leaves the resume command unchanged. An already open
+terminal keeps the context it started with.
 
 For example, one stopped part followed by a linked build and three dependent
 parts can still represent one order. Count the delivery once. Report the build

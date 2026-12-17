@@ -49,8 +49,7 @@ const row: Schema.Decoder<Objective> = Schema.Struct({
 type Turns = Readonly<Record<string, Readonly<Record<string, "system" | readonly string[]>>>>;
 
 // Use declared turns for responsibility. They cannot establish that a seat is running.
-// Keep this aggregation on demand, outside admission and the compact seat projection.
-export function objectives(turns: Turns): View<Objective, NoViewArgs> {
+function declaredOwners(turns: Turns): string {
   const owners = Object.fromEntries(
     Object.entries(turns).map(([protocol, states]) => [
       protocol,
@@ -62,12 +61,16 @@ export function objectives(turns: Turns): View<Objective, NoViewArgs> {
       ),
     ]),
   );
-  const declared = JSON.stringify(owners).replaceAll("'", "''");
+  return JSON.stringify(owners).replaceAll("'", "''");
+}
+
+// Keep this aggregation on demand, outside admission and the compact seat projection.
+export function objectives(turns: Turns): View<Objective, NoViewArgs> {
   const sql = compactSql(`
     ${accounting(true)},
     duty AS MATERIALIZED (
       SELECT p.key protocol, s.key state, s.value owner
-      FROM json_each('${declared}') p CROSS JOIN json_each(p.value) s
+      FROM json_each('${declaredOwners(turns)}') p CROSS JOIN json_each(p.value) s
     ),
     visible AS MATERIALIZED (
       SELECT m.root,c.id,c.parent,c.protocol,c.state,c.phase,
@@ -82,8 +85,15 @@ export function objectives(turns: Turns): View<Objective, NoViewArgs> {
       )
     ),
     actions AS (
-      SELECT root,group_concat(id||' '||state||' ('||owner||')',', ' ORDER BY id) todo
-      FROM leaves GROUP BY root
+      SELECT l.root,group_concat(l.id||' '||l.state||' ('||l.owner||')'||
+        COALESCE(' waiting on '||(
+          SELECT group_concat(COALESCE(json_extract(t.value,'$.case_id'),json_extract(t.value,'$.check')),' + ' ORDER BY t.key)
+          FROM json_each(w.payload,'$.targets') t
+        ),''),', ' ORDER BY l.id) todo
+      FROM leaves l LEFT JOIN facts w ON w.kind='case-wait-recorded' AND w.seq=(
+        SELECT MAX(f.seq) FROM facts f WHERE f.case_id=l.id
+          AND +f.kind IN ('case-wait-recorded','case-wait-cleared')
+      ) GROUP BY l.root
     ),
     history AS (
       SELECT root,COUNT(*) FILTER (WHERE protocol='outcome') attempts,

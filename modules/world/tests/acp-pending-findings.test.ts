@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { RuntimeError, type WorldPowers } from "telar/spec";
+import { GUILD_ACP_RUNTIME_ID, guildAcpRuntime } from "../index.ts";
 import { REPOSITORY_RULE } from "../../primitives/index.ts";
 import {
   activeSeat,
@@ -126,4 +127,32 @@ describe("guild/runtime/acp/1 ends every worker turn's prefix with the repositor
     expect(REPOSITORY_RULE).toContain("stop that step and report evidence through your role");
     expect(REPOSITORY_RULE).not.toMatch(/cargo|pnpm|pytest|--target-dir/i);
   });
+});
+
+it("appends the installed role once on supported native resume without starting work", () => {
+  const seat = createWorld();
+  const powers = world([], seat);
+  startTurn(powers, builder, { session: "new", debts });
+  const resume = (resumeCmd: readonly string[]) =>
+    guildAcpRuntime.resumeCmd?.(
+      {
+        runtime: GUILD_ACP_RUNTIME_ID,
+        account: "a",
+        cfg: { executable: "demo", resumeCmd },
+      },
+      "session-1",
+      "",
+      { seat: builder, powers, roleGuide: "Keep the contract." },
+    )?.args;
+  expect(resume(["/bin/claude", "--resume", "{session}"])).toEqual([
+    "--resume",
+    "session-1",
+    "--append-system-prompt",
+    "Keep the contract.",
+  ]);
+  expect(resume(["claude", "--resume", "{session}", "--append-system-prompt", "existing"])).toEqual(
+    ["--resume", "session-1", "--append-system-prompt", "existing"],
+  );
+  expect(resume(["other", "resume", "{session}"])).toEqual(["resume", "session-1"]);
+  expect(worktreeAdds(seat)).toBe(1);
 });

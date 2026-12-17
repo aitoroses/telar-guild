@@ -259,7 +259,12 @@ describe("admitRunnerSurfaces", () => {
     expect(admitRunnerSurfaces(DEFAULT_GUILD_SEATING)).toEqual([]);
     expect(DEFAULT_GUILD_SEATING).toEqual({
       onStuckRole: "chief-of-staff",
-      roles: { user: { manual: true }, retro: { manual: true }, gardener: { manual: true } },
+      roles: {
+        user: { manual: true },
+        "chief-of-staff": { wakeOnReply: true },
+        retro: { manual: true },
+        gardener: { manual: true },
+      },
     });
 
     const headlessDefault = admitRunnerSurfaces({ runner: CLAUDE_CODE_RUNNER_ID });

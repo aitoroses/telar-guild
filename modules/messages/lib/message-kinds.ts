@@ -119,3 +119,15 @@ export const DelegationRejectedMessageKind: MessageKind<
     guide`Delegation "${p.title}" was not opened: invalid target ${p.targetInstance}/${p.targetCase} (targetInstance must match ^[a-z][a-z0-9-]*$ and targetCase must match ^c-[0-9]+$)`,
   ack: ack.none(),
 });
+
+export const AttemptStoppedMessageKind: MessageKind<
+  "attempt-stopped",
+  StructContract<string, { readonly title: TypeDef<string> }>
+> = message("attempt-stopped", {
+  payload: contract("attempt-stopped-payload", {
+    title: agentString("Title of the attempt that ended without delivery"),
+  }),
+  template: (payload) =>
+    guide`Attempt stopped. Check telar query objectives for ${payload.title}. Inspect the parent, replacements and prior decisions before acting. Record the remaining owner, an explicit stop or a hold with a review condition. An ended attempt grants no new allowance.`,
+  ack: ack.none(),
+});

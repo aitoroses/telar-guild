@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, onTestFinished } from "vitest";
 import {
+  objectives as objectivesView,
   deliveryContract,
   deliveryBudget,
   deliveryHoldsSql,
@@ -62,6 +63,7 @@ function trail() {
       db.prepare("UPDATE clock SET now_ms=?").run(now);
       return db.prepare(deliveryHoldsSql).all();
     },
+    objectives: () => db.prepare(objectivesView({ outcome: { building: ["builder"] } }).sql).all(),
     contract: (id: string) => db.prepare(deliveryContract.sql).all({ case: id }),
     budget: (id: string) => db.prepare(deliveryBudget.sql).all({ case: id }),
     setTime: (id: string, ms: number) =>
@@ -465,4 +467,39 @@ describe("delivery budget", () => {
     ]);
     expect(budget("missing")).toEqual([]);
   });
+});
+
+it("reports one objective through a failed part, replacement, interrupted reading and closure", () => {
+  const { open, verdict, close, objectives } = trail();
+  open("root", "outcome", {
+    ...service,
+    doneWhen: "Send once",
+    partReplacements: [{ part: "first", by: "retry" }],
+  });
+  open("first", "outcome", service, "root");
+  close("first");
+  verdict("first", "abandoned");
+  open("retry", "outcome", service);
+  verdict("retry", "building");
+  open("review", "reading", { reader: "architect" }, "retry");
+  close("review");
+  verdict("review", "interrupted");
+  expect(objectives()).toMatchObject([
+    {
+      root: "root",
+      acceptance: "Send once",
+      attempts: 3,
+      interrupted: 1,
+      next: "retry building (builder)",
+      evidence: "close-review",
+    },
+  ]);
+  close("retry");
+  close("root");
+  verdict("root", "abandoned");
+  expect(objectives()).toMatchObject([
+    { risk: "stopped attempt", next: "chief-of-staff: reconcile disposition" },
+  ]);
+  verdict("root", "closed");
+  expect(objectives()).toMatchObject([{ next: "delivered", risk: "" }]);
 });

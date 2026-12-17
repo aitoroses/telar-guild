@@ -61,3 +61,40 @@ proof installation check 7 check
 proof installation test 7 $'check\ntest'
 proof installation explore 7 $'check\ntest\nexplore --depth 3'
 echo "installation: one check per invocation, separate suites, depth and failures verified"
+
+cp scripts/build-installation.sh "$work/scripts/"
+cat >"$work/node" <<'STUB'
+#!/usr/bin/env bash
+[[ $* == 'scripts/build-installation.ts --bundle' ]] || exit 2
+jq -cn --arg bin "$PWD/test bin" '{binPath:$bin, source:"module", declarations:"types"}'
+STUB
+chmod +x "$work/node"
+printf module >"$work/installation/installation.mjs"
+printf types >"$work/installation/installation.d.mts"
+cat >"$work/test bin" <<'STUB'
+#!/usr/bin/env bash
+[[ $1 == build && $4 == --out ]] || exit 2
+if [[ $FAIL == build ]]; then
+  echo 'BUILD_SDK: rebuild with the pinned SDK'
+  exit 7
+fi
+echo 'built guild'
+echo '{"name":"guild"}' >"$5/guild.telar.json"
+STUB
+code=0
+FAIL=build bash "$work/scripts/build-installation.sh" --checked-bin >"$work/out" 2>"$work/err" || code=$?
+[[ $code == 7 && ! -s "$work/out" && $(<"$work/err") == 'BUILD_SDK: rebuild with the pinned SDK' ]]
+[[ $(FAIL="" bash "$work/scripts/build-installation.sh" --checked-bin) == "$work/test bin" ]]
+echo "installation: build failures on stderr, binary path alone on stdout verified"
+
+cp scripts/test.sh "$work/scripts/"
+cat >"$work/just" <<'STUB'
+#!/usr/bin/env bash
+echo "$*" >>"$PWD/calls"
+if [[ $2 == installation ]]; then exit 7; fi
+STUB
+: >"$work/calls"
+code=0
+GUILD_TEST_CHANGED=. bash "$work/scripts/test.sh" --all >"$work/out" || code=$?
+[[ $code == 7 && $(<"$work/calls") == 'test-ci installation' ]]
+echo "full suite: installation failure stops before Vitest"

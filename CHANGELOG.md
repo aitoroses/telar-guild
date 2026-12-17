@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.67.11](https://github.com/aitoroses/telar-guild/compare/v0.67.10...v0.67.11) (2026-12-17)
+
+
+### Performance Improvements
+
+* avoid Git monitor startup and repeat identifier scans during checks ([#416](https://github.com/aitoroses/telar-guild/issues/416)) ([8c80e4c](https://github.com/aitoroses/telar-guild/commit/8c80e4c8f909d5fe74b000bfe5a49e96fff93a11))
+
 ## [0.67.10](https://github.com/aitoroses/telar-guild/compare/v0.67.9...v0.67.10) (2026-12-17)
 
 

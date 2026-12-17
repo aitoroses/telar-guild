@@ -253,7 +253,7 @@ describe("telar attach surface selection on the built installation", () => {
       surfaces: { [BB]: {} },
       roleSurface: BB,
     });
-    return { w, seat: await w.seat() };
+    return { w, seat: w.initialSeat };
   });
 
   it("selection: a role's surface selects guild/surface/bb/1 when attach names none", async () => {
@@ -282,7 +282,7 @@ describe("telar attach surface selection on the built installation", () => {
 
   it("selection: with neither a role surface nor --surface, attach uses telar's terminal", async () => {
     const w = await attachWorld(scratch, { tag: "select-none", repos: 1 });
-    const seat = await w.seat();
+    const seat = w.initialSeat;
     const out = await w.telar(["attach", seat]);
     expect(out.status, out.stdout + out.stderr).toBe(0);
     expect(heldSurfaces(w, seat)).toEqual([TERMINAL]);

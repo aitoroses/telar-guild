@@ -102,6 +102,12 @@ telar host --once
 telar status
 ```
 
+## What needs attention?
+
+Ask the chief for [project status](docs/learn/work-and-roles.md#ask-for-project-status).
+Run `telar query objectives` to see the original orders, what each is waiting
+for and who can move it forward. A stopped attempt remains visible.
+
 ## How does the team improve?
 
 Two builders missed the same check. A reviewer caught it twice. Put that check in the repository's standard verification command and point to it from `AGENTS.md`. Now anyone running that command gets the feedback before review.

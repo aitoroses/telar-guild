@@ -145,3 +145,70 @@ Once released, moving from released to **seen** depends on whether the project i
 - On a project that is not production-ready whose repo declares no `measureCommand`, guild closes the outcome automatically once all its child cases have ended. The lead answers neither `EndAtReleased` nor `Close` ([ADR 0079](../adr/0079-an-outcome-on-a-repo-with-no-measure-closes-by-itself-at-released.md)).
 
 Work and roles define who acts at each phase of a case. Next, [Needs and messages](needs-and-messages.md) explains what lets each step move and how seats communicate.
+
+## Ask for project status
+
+Ask the chief “How is the project going?” even when the inbox is empty. The
+chief should report what shipped, group dependent waits under their cause,
+name the role that can act next and identify decisions that need you.
+Acknowledge uncertainty before starting a repair.
+
+```sh
+telar status
+telar query objectives
+```
+
+The first command reports host health, capacity and current work. The
+[objectives view](../../modules/queries/lib/objectives.ts) follows visible
+delivery orders across attempts. Compare the original acceptance with the
+latest fact and read the linked case before deciding. A replacement counts
+only with a recorded link in the same project. An objective can have several
+open leaves. The declared role beside each leaf describes responsibility.
+Check the seat before assuming anyone is running.
+
+For example, one stopped part followed by a linked build and three dependent
+parts can still represent one order. Count the delivery once. Report the build
+and explain what the other parts need. The attempt count includes the original
+order and its parts. Interrupted readings have no verdict. Costs cover only
+priced turns. Check the unknown count, review allowance and elapsed time before
+spending more. A missing limit stays unknown.
+
+When the lead abandons work, the chief receives a notice on that transition.
+A stopped order stays in the history even after an explicit cancellation.
+Compare the last decision and any hold before acting. Record the owner, a
+cancellation or a deferral with a review condition. Never infer permission
+to resume from an old row, matching title or an empty inbox. Work that was
+never ordered needs its conversation or decision record.
+
+## Evaluate a role decision
+
+The [role definitions](../../modules/protocols/lib/roles.ts) give each role
+its purpose, evidence to inspect, decision principle and responsibility.
+Protocol steps, grants and visibility determine what it can do. A role
+description cannot grant more authority.
+
+The [examples](../../tests/lib/role-decisions.ts) cover action, restraint and
+changed evidence for each operating role. The default tests exercise the
+scorer with known decisions and invalid alternatives. They make no model
+calls. The installation scenarios separately exercise the protocol and replay.
+
+To probe decisions with a model, use a local checkout with the Claude CLI
+configured and an explicit spending limit. Choose the same model on each
+revision. For example, with `EVAL_MODEL` already set in the shell, run
+
+```sh
+EVAL_MODEL="$EVAL_MODEL" EVAL_USD=2.25 node tests/lib/role-experiment.ts chief-of-staff lead architect
+```
+
+Each call starts in an empty directory with tools disabled and the compiled
+guide. The participant sees the facts and action vocabulary. The scoring key
+stays with the evaluator. The runner reserves 0.25 USD before each call and
+deducts reported usage. The limit applies per invocation. Reconcile interrupted
+calls before resuming. Keep the output private.
+
+Pair rows by scenario digest and model. Compare actions, citations, explanation,
+elapsed time, tokens and reported cost. Inspect the reason yourself. The
+scorer checks presence and identifiers only. Treat absent results as
+inconclusive. A synthetic choice cannot prove behavior in a long-lived seat.
+Use [Retro and Garden](../how-to/run-retro-and-garden.md) to compare real
+incidents, test one bounded change and propose adoption with evidence.

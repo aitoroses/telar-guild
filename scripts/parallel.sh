@@ -1,4 +1,4 @@
-# Sourced by lint and hygiene. Keep parallel output grouped by command.
+# Sourced by lint, hygiene and the full local test run. Keep parallel output grouped by command.
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 pids=()
@@ -19,12 +19,14 @@ run_bg() {
 }
 
 wait_all() {
-  local idx failed=0 longest=0 slowest='' duration
+  local idx code failed=0 longest=0 slowest='' duration
   if ((${#pids[@]} == 0)); then return 0; fi
   for idx in "${!pids[@]}"; do
-    if ! wait "${pids[$idx]}"; then
+    code=0
+    wait "${pids[$idx]}" || code=$?
+    if ((code != 0)); then
       echo "${labels[$idx]} failed" >&2
-      failed=1
+      if ((failed == 0)); then failed=$code; fi
     fi
     duration=0
     if [[ -s "$tmp/$idx.seconds" ]]; then duration=$(<"$tmp/$idx.seconds"); fi

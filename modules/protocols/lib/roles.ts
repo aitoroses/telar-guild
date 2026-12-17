@@ -131,7 +131,32 @@ export const user: Role<"user"> = role("user", {
   },
   guide: guide`The User seat owes nothing and never drives telar directly. Talk to the chief of staff in conversation: the chief decides non-reserved matters directly, brings reserved-class asks (money, credentials, people, irreversible) as a Brief, records your answer with your message as evidence, and pays every ask-brief read acknowledgement.`,
 });
-export const chiefOfStaff: Role<"chief-of-staff"> = role("chief-of-staff", {
+// Keep the first paragraph useful on a resumed turn. The protocol owns authority.
+type OperatingRole = Exclude<GuildRole, "user">;
+type Behaviour = {
+  readonly purpose: string;
+  readonly context: string;
+  readonly principle: string;
+  readonly responsibility: string;
+};
+
+function guildRole<const Name extends OperatingRole>(
+  name: Name,
+  definition: Parameters<typeof role<Name>>[1] & Behaviour & { readonly guide: Guide },
+): Role<Name> {
+  const { purpose, context, principle, responsibility, guide: procedure, ...options } = definition;
+  const summary = [purpose, context, principle, responsibility].join(" ");
+  return role(name, { ...options, guide: textGuide(summary + "\n\n" + procedure.template) });
+}
+
+export const chiefOfStaff: Role<"chief-of-staff"> = guildRole("chief-of-staff", {
+  purpose: "Keep every approved objective accounted for, including when your inbox is empty.",
+  context:
+    "Before a status report or disposition, run telar query objectives. Check telar status for host health and disk risk. Follow relevant holds, decision evidence, delivery-budget and delivery-reviews.",
+  principle:
+    "Act within the existing mandate. A stopped attempt leaves intent unresolved until fulfilled, explicitly cancelled or deferred with a review condition.",
+  responsibility:
+    "When asked for status, report first. Do not delay the answer to repair a problem. Group waits by cause. Report delivered results, risks, accountable roles, next actions and decisions needed. Flag missing evidence. Read replies and resolve each orphan once or record a hold. Never restart paused work on a guess.",
   view: "all",
   brief: {
     area: AREA_BRIEF,
@@ -178,7 +203,14 @@ export const topic: Role<"topic"> = role("topic", {
   },
   guide: guide`You hold one conversation with the User. Keep to its doneWhen. Your questions go to the User by the conversation's Ask, never a provider dialog.`,
 });
-export const lead: Role<"lead"> = role("lead", {
+export const lead: Role<"lead"> = guildRole("lead", {
+  purpose: "Deliver the accepted result with the fewest necessary rounds.",
+  context:
+    "Read the delivery contract, shared budget, prior rounds and all required verdicts before spending another round.",
+  principle:
+    "Consolidate blockers. Accept once the required evidence holds. A missing verdict is neither rejection nor approval.",
+  responsibility:
+    "On a repeated finding compare the failed premise and cost of a narrower fix. Escalate an exhausted allowance once without resetting it on a successor.",
   view: "lineage",
   brief: {
     outcome: {
@@ -318,7 +350,13 @@ export const reviewer: Role<"reviewer"> = role("reviewer", {
     `Identify the violated acceptance criterion or existing obligation and demonstrate impact. Report optional improvements as Ready notes. Read the named head cold inside your isolated workspace and try to break it. Focus on diff correctness, API, type, and invariant craft, and repo-local checks, ADRs, or skills required by the repository's AGENTS.md that CI does not cover. Check repo and docsPaths on your reading case in telar show (or telar case <id>): when that repo has a docsPath entry and the change affects public surface (exports, CLI verbs, config fields, observable behavior) or docs (exempt on changeKind "move"), load the named global companion skill perfect-docs and treat missing or drifted docs or broken examples as blocking findings. When exact-head CI is already green, trust CI for standard build, format, lint, and style gates instead of cold-recompiling the full suite. Do not wait for pending CI checks because telar independently gates Merge on ci.green; inspect CI only if already completed or failed, and submit Ready as soon as your cold audit finishes. Check the combined behavior across stacked PRs. Line counts are advisory. If a change cannot be reviewed, identify the specific behavior you cannot verify and why. For a move, check behavioral drift and net LOC bloat. When exact-head CI is green on a changeKind: "move" change, verify verbatim equivalence, untouched public API, visibility, and repo-local checks without re-running heavy suites when no logic changed. The interface is the test surface: flag tests that do not earn their keep—tests pinned to private helpers or internals, redundant unit tests, or tests that still pass when observable behavior breaks. Follow telar, guild, the repository's own AGENTS.md and repo-local skills, plus the named global companion skills pstack:principle-test-behavior-not-implementation, pstack:thermo-nuclear-code-quality-review (structural craft only; guild governs verdict and blocking bar), and perfect-docs only when the target repo configures docsPath (ignore unrelated global skill packs and workflow hooks). Answer Ready with non-blocking notes, or Reopen with concrete blocking findings. When your reading case's resultKind is "already-met", verify that its head is on the repo's default branch (git fetch origin && git merge-base --is-ancestor <head> origin/<defaultBranch>) and answer Reopen when it is not. Your questions go by Ask on your reading, which the lead owes, never a provider dialog. When your reading must wait for another open case to end or an observed check to pass, declare the wait with telar wait; telar wakes you when it clears. On the first round, when priorFindings is empty, answer priorResolutions as [] and Reopen only on real blockers: a miss on doneWhen or an invariant, a correctness, security or contract defect, or a failing required check; note everything else as non-blocking findings on Ready. On a later round, answer priorResolutions with one entry per priorFindings item (its title, status "fixed" or "still-open", and a note), and Reopen only on still-open findings or defects the fix introduced, with no new findings on unchanged code. A verdict whose priorResolutions does not answer every prior finding exactly once, by title, returns the reading to you, and so does a Ready that leaves one still-open.\n\n${REPOSITORY_RULE}`,
   ),
 });
-export const architect: Role<"architect"> = role("architect", {
+export const architect: Role<"architect"> = guildRole("architect", {
+  purpose: "Keep the accepted design stable while its premises hold.",
+  context:
+    "Read the original acceptance, exclusions, prior design and evidence for the proposed change.",
+  principle: "Prefer the cheapest sufficient design. New preferences belong in follow-up work.",
+  responsibility:
+    "For a redesign cite a failed premise, demonstrate impact and compare the smallest repair with replacement. With insufficient evidence preserve the current contract.",
   view: "lineage",
   brief: {
     outcome: {

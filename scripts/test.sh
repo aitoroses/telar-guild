@@ -120,8 +120,11 @@ case "$selected" in
     ;;
   all)
     echo "test: all"
-    just test-ci installation
-    pnpm exec vitest run --project modules --project repo
+    # Both suites read the checked bundle. Each owns its scratch installation.
+    source scripts/parallel.sh
+    run_bg installation just test-ci installation
+    run_bg vitest pnpm exec vitest run --project modules --project repo
+    wait_all
     ;;
   scoped\ *)
     echo "test: ${selected}"

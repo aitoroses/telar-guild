@@ -89,7 +89,7 @@ FAIL=build bash "$work/scripts/build-installation.sh" --checked-bin >"$work/out"
 [[ $(FAIL="" bash "$work/scripts/build-installation.sh" --checked-bin) == "$work/test bin" ]]
 echo "installation: build failures on stderr, binary path alone on stdout verified"
 
-cp scripts/test.sh "$work/scripts/"
+cp scripts/test.sh scripts/parallel.sh "$work/scripts/"
 cat >"$work/just" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >>"$PWD/calls"
@@ -105,11 +105,12 @@ chmod +x "$work/pnpm"
 full_suite() {
   : >"$work/calls"
   local code=0
-  GUILD_TEST_CHANGED=. FAIL="$1" bash "$work/scripts/test.sh" --all >"$work/out" || code=$?
-  [[ $code == "$2" && $(<"$work/calls") == "$3" ]]
+  GUILD_TEST_CHANGED=. FAIL="$1" bash "$work/scripts/test.sh" --all >"$work/out" 2>"$work/err" || code=$?
+  if [[ -n "$1" ]]; then grep -Fxq "$1 failed" "$work/err" || return 1; fi
+  [[ $code == "$2" && $(LC_ALL=C sort "$work/calls") == "$3" ]]
 }
-both=$'test-ci installation\nexec vitest run --project modules --project repo'
-full_suite installation 7 'test-ci installation'
+both=$'exec vitest run --project modules --project repo\ntest-ci installation'
+full_suite installation 7 "$both"
 full_suite vitest 8 "$both"
 full_suite "" 0 "$both"
-echo "full suite: installation first, both Vitest projects together and exit codes verified"
+echo "full suite: installation and both Vitest projects in parallel and exit codes verified"

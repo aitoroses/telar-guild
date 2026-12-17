@@ -74,6 +74,7 @@ import {
 } from "../../config/index.ts";
 import {
   AreaOpenedMessageKind,
+  AttemptStoppedMessageKind,
   AskBriefMessageKind,
   BriefReturnedMessageKind,
   ConversationAnsweredMessageKind,
@@ -134,6 +135,7 @@ export { projectOutcomeConfig } from "./outcome-contracts.ts";
 
 const defaultMessages: readonly AnyMessageKind[] = [
   AreaOpenedMessageKind,
+  AttemptStoppedMessageKind,
   AskBriefMessageKind,
   BriefReturnedMessageKind,
   ConversationAnsweredMessageKind,

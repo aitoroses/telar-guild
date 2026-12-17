@@ -95,7 +95,7 @@ waiting AS (
  FROM spans JOIN delivery_clock USING(root) WHERE active>0 GROUP BY root
 )`;
 
-const accounting = (live: boolean): string => `
+export const accounting = (live: boolean): string => `
 WITH RECURSIVE ${TRAIL_DIMENSION_CTES},${attributedWork}
 ${ownership(live)},${clocks},
 charges AS (

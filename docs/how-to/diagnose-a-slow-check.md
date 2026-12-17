@@ -48,6 +48,23 @@ For example, to compare four workers on both revisions, run
 time env VITEST_MAX_WORKERS=4 just test --all
 ```
 
+To compare the complete local path, run three warm repetitions on each revision.
+
+```sh
+GUILD_TEST_CHANGED=. just test --plan
+time env GUILD_TEST_CHANGED=. VITEST_MAX_WORKERS=4 just check
+```
+
+Check that the plan says `all`. The [local runner](../../scripts/test.sh)
+overlaps the installation scenarios and exploration with both Vitest projects.
+The two commands read the same checked bundle and write to independent scratch
+directories. Sharing a writable installation would make results depend on timing.
+[The parallel helper](../../scripts/parallel.sh) waits for both, groups each
+command's output and returns the first failure in declaration order.
+[The failure controls](../../scripts/check-test.sh) exercise both exit paths.
+Compare wall time with the slower branch, then check for contention if individual
+tests slow down. Scoped runs keep their existing selection and execution order.
+
 In [CI](../../.github/workflows/ci.yml), reproduce the exact recipe, shard and
 worker flags from the notice. The jobs run in parallel. Compare the slowest
 job with its own previous duration.

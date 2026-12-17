@@ -155,7 +155,21 @@ export function buildOutcomeSplitReplaceScenarios(cfg: Cfg): readonly NamedScena
     .answer(close, CLOSE_REFUSED)
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "AbandonParts", reason: "No replacement" } },
-      { expect: { states: { $o1: "abandoned" } } },
+      {
+        expect: {
+          states: { $o1: "abandoned" },
+          trail: {
+            contains: [
+              {
+                kind: "message-recorded",
+                case_id: "$o1",
+                message_kind: "attempt-stopped",
+                to_role: "chief-of-staff",
+              },
+            ],
+          },
+        },
+      },
     )
     .build();
 
@@ -173,7 +187,21 @@ export function buildOutcomeSplitReplaceScenarios(cfg: Cfg): readonly NamedScena
     .answer(close, CLOSE_REFUSED)
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "AbandonParts", reason: "Not delivered" } },
-      { expect: { states: { $o1: "abandoned" } } },
+      {
+        expect: {
+          states: { $o1: "abandoned" },
+          trail: {
+            contains: [
+              {
+                kind: "message-recorded",
+                case_id: "$o1",
+                message_kind: "attempt-stopped",
+                to_role: "chief-of-staff",
+              },
+            ],
+          },
+        },
+      },
     )
     .build();
 

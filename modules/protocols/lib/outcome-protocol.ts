@@ -1,7 +1,7 @@
 // oxfmt-ignore
 import {
   answer, anyChildEndedIn, anyOf, append, authorize, bound, boundReached, casesEnded, cause, checkFailed, contract, t,
-  childrenEnded, childrenEndedIn, currentCase, fromAnswer, guide, literal, openChild, protocol, protocolRef, set,
+  childrenEnded, childrenEndedIn, currentCase, emit, fromAnswer, guide, literal, openChild, protocol, protocolRef, set,
   slot, step, withGuide, type AnyProtocol, type ArgInput, type FieldRef, type Guide, type Need, type VariantsOf,
 } from "telar/spec";
 // oxfmt-ignore
@@ -14,6 +14,7 @@ import {
   acceptRegression, architect, builder, chiefOfStaff, decideAsUser, go, lead, merge, reviewer,
   user, verifier,
 } from "./roles.ts";
+import { AttemptStoppedMessageKind } from "../../messages/index.ts";
 import { githubCloseOutcomePrs } from "../../world/index.ts";
 import { consultRef, consultSteps } from "./consult.ts";
 import type { GatePromotion } from "./checks.ts";
@@ -445,7 +446,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("start", { from: "ordered", to: "designing", needs: [casesEnded({ field: after })] }),
       ...extensionSteps(data,options,noOpenEscalation),
       step("abandon-ordered", { from: "ordered", to: "abandoned", optional: true,
-        needs: [leadAnswers("AbandonParts")], then: [set(data.abandonedReason, fromAnswer("reason"))] }),
+        needs: [leadAnswers("AbandonParts")], then: [set(data.abandonedReason, fromAnswer("reason")), emit(AttemptStoppedMessageKind, {to:chiefOfStaff,payload:{title:data.title}})] }),
       step("design", {
         from: "designing", to: "shaped", needs: [answer(architect, designAnswer)],
         then: [set(data.summary, fromAnswer("summary")), set(data.removes, fromAnswer("removes")),
@@ -696,7 +697,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [leadAnswers("Close"), childrenEndedIn(outcome, "closed", { allowEmpty: false, replacements: data.partReplacements }), allChildrenEnded],
         then: [set(data.prune, fromAnswer("prune"))] }),
       step("parts-abandoned", { from: "waiting-parts", to: "abandoned",
-        needs: [leadAnswers("AbandonParts"), allChildrenEnded], then: [set(data.abandonedReason, fromAnswer("reason"))] }),
+        needs: [leadAnswers("AbandonParts"), allChildrenEnded], then: [set(data.abandonedReason, fromAnswer("reason")), emit(AttemptStoppedMessageKind, {to:chiefOfStaff,payload:{title:data.title}})] }),
       escalateFrom("waiting-parts"),
     ],
   });

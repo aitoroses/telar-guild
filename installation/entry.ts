@@ -62,6 +62,7 @@ import {
   composeGuildSendPolicy,
   delegationTargetEvaluator,
   guildInstallation,
+  GUILD_TURNS,
   majorityEvaluator,
   priorResolutionsEvaluator,
   priorResolutionsFixedEvaluator,
@@ -123,6 +124,7 @@ import {
 import {
   decisions,
   deliveryContract,
+  objectives,
   deliveryBudget,
   deliveryHoldsSql,
   deliveryReviews,
@@ -872,6 +874,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
     judgmentAccuracy,
     decisions,
     deliveryContract,
+    objectives(GUILD_TURNS),
     deliveryBudget,
     deliveryReviews,
     vitalSigns,

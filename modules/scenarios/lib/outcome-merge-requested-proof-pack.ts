@@ -4,7 +4,7 @@ import {
   buildResult,
   driveReadingRound,
   driveToMerging,
-  outcomeConfig,
+  outcomeFixture,
 } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
@@ -48,7 +48,7 @@ const REOPEN = {
 const LOOP = { _tag: "LoopEscalation", question: "GitHub keeps refusing the merge" } as const;
 const GRANT = { _tag: "GrantExtraReopen", findings: [CONFLICT], recheck: "reviewer" } as const;
 
-const cfg = outcomeConfig([{ id: "alpha" }]);
+const cfg = outcomeFixture([{ id: "alpha" }]);
 const REPO = "alpha-svc";
 
 type Opts = { readonly id: string; readonly title: string; readonly head: string };
@@ -58,7 +58,7 @@ function toMergeRequested(o: Opts) {
   return driveToMerging({
     ...o,
     stories: ["story-15", "story-17"],
-    config: cfg,
+    config: cfg(),
     project: "alpha",
   })
     .worldEvent(ci(REPO, o.head))
@@ -165,7 +165,7 @@ export function buildOutcomeMergeRequestedProofScenarios(): readonly NamedScenar
       title:
         "Story 17: Reopen from merge-requested shares the merge-reopens bound with merging, LoopEscalation from merge-requested recovers through an extra reopen, and that extra reopen is one-shot",
       stories: ["story-15", "story-17"],
-      config: cfg,
+      config: cfg(),
       project: "alpha",
       head: "head-b1",
     }).answer(

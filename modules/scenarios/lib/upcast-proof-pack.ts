@@ -3,7 +3,7 @@ import { absent, type TelarScenarioV1 } from "telar/scenario";
 import type { TelarSpecV1 } from "telar/spec";
 import { decisions } from "../../queries/index.ts";
 import { guildInstallation } from "../../protocols/index.ts";
-import { READY_BREAK, SMALL_DESIGN, bindChild, outcomeConfig } from "./outcome-template.ts";
+import { READY_BREAK, SMALL_DESIGN, bindChild, outcomeFixture } from "./outcome-template.ts";
 import { storyScenario } from "./story-scenario.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -18,7 +18,7 @@ import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
 type Rec = Record<string, unknown>;
 
-const cfg = outcomeConfig([{ id: "beta" }]);
+const cfg = outcomeFixture([{ id: "beta" }]);
 const PROJECT = "beta";
 const REPO = "beta-svc";
 const HEAD = "head-main";
@@ -39,7 +39,7 @@ const list = (value: unknown): Rec[] => {
 
 /** The current compiled spec of the guild installation, upcasters included. */
 export function currentSpec(): TelarSpecV1 {
-  return guildInstallation(cfg);
+  return guildInstallation(cfg());
 }
 
 const isSpec = (value: unknown): value is TelarSpecV1 =>
@@ -227,7 +227,7 @@ function alreadyMetOutcome(id: string, title: string, target: TelarSpecV1): Tela
     id: scenarioId(id),
     title,
     stories: [storyId("story-12")],
-    origin: { kind: "plugin-config", config: cfg, spec: legacySpec() },
+    origin: { kind: "plugin-config", config: cfg(), spec: legacySpec() },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open(
@@ -318,7 +318,7 @@ function conversationWithOldRows(id: string, title: string, target: TelarSpecV1)
     id: scenarioId(id),
     title,
     stories: [storyId("story-3")],
-    origin: { kind: "plugin-config", config: cfg, spec: legacySpec() },
+    origin: { kind: "plugin-config", config: cfg(), spec: legacySpec() },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open("$c1", {
@@ -404,7 +404,7 @@ function closingEscalation(id: string, title: string, target: TelarSpecV1): Tela
     id: scenarioId(id),
     title,
     stories: [storyId("story-12")],
-    origin: { kind: "plugin-config", config: cfg, spec: legacySpec() },
+    origin: { kind: "plugin-config", config: cfg(), spec: legacySpec() },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open(
@@ -498,7 +498,7 @@ function askedConsult(id: string, title: string, target: TelarSpecV1): TelarScen
     id: scenarioId(id),
     title,
     stories: [storyId("story-12")],
-    origin: { kind: "plugin-config", config: cfg, spec: legacySpec() },
+    origin: { kind: "plugin-config", config: cfg(), spec: legacySpec() },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open(

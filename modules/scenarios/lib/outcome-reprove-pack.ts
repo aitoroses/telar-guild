@@ -1,5 +1,5 @@
 import { GO } from "./delivery-decisions.ts";
-import { SIZE_REFERENCE, bindChild, outcomeConfig } from "./outcome-template.ts";
+import { SIZE_REFERENCE, bindChild, outcomeFixture } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -68,7 +68,7 @@ const reprove = (finding: typeof CHECK_FINDING) => ({
   decisions: [],
 });
 
-const cfg = outcomeConfig([{ id: FULL, overrides: { readers: "full" } }]);
+const cfg = outcomeFixture([{ id: FULL, overrides: { readers: "full" } }]);
 
 function toShaped(
   id: string,
@@ -80,7 +80,7 @@ function toShaped(
     id: scenarioId(id),
     title,
     stories: [storyId("story-13")],
-    origin: { kind: "compiled-from-config", config: cfg },
+    origin: { kind: "compiled-from-config", config: cfg() },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open(

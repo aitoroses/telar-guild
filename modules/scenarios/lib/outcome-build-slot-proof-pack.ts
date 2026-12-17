@@ -10,13 +10,13 @@ import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 // three outcomes the lead sends to build, two build and the third waits in going with its Go
 // recorded and no stuck seat, and it builds once a running outcome leaves building.
 
-const input = testConfigInput();
-const cfg = testConfig({ ...input, slots: { build: 2 } });
-const PROJECT = input.projects[0]?.id ?? "alpha";
 const design = { _tag: "Design", ...SMALL_DESIGN, changeKind: "same-shape" } as const;
 const go = GO;
 
 export function buildOutcomeBuildSlotProofScenarios(): readonly NamedScenarioFile[] {
+  const input = testConfigInput();
+  const cfg = testConfig({ ...input, slots: { build: 2 } });
+  const PROJECT = input.projects[0]?.id ?? "alpha";
   const open = (n: 1 | 2 | 3) => ({
     protocol: "outcome",
     scope: PROJECT,

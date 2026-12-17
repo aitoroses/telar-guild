@@ -3,7 +3,7 @@ import {
   REOPEN_BREAK,
   buildResult,
   driveToReading,
-  outcomeConfig,
+  outcomeFixture,
 } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
@@ -15,7 +15,7 @@ import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 // worktree starts from the predecessor's pushed branch) is proved by the runner's real-git tests.
 
 const REPO = "alpha-svc";
-const cfg = outcomeConfig([{ id: "alpha" }]);
+const cfg = outcomeFixture([{ id: "alpha" }]);
 
 export function buildOutcomeReseatProofScenarios(): readonly NamedScenarioFile[] {
   const scenario = driveToReading({
@@ -23,7 +23,7 @@ export function buildOutcomeReseatProofScenarios(): readonly NamedScenarioFile[]
     title:
       "Story 47: a builder seat replaced mid-build with an open pull request leaves its successor owing the result, which names the new head",
     stories: ["story-47", "story-12"],
-    config: cfg,
+    config: cfg(),
     project: "alpha",
     head: "head-a",
   })

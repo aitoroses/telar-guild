@@ -7,7 +7,7 @@ import {
   bindChildOn,
   driveToBuilding,
   driveToReading,
-  outcomeConfig,
+  outcomeFixture,
 } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -24,7 +24,7 @@ import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 // 4. Unstubbed PR closure closes Built-head open unmerged PRs while leaving merged and unrelated
 //    PRs untouched, and parts-open refuses withdraw with WITHDRAW_NOT_ALLOWED_IN_STATE.
 
-const cfg = outcomeConfig([{ id: "beta" }, { id: "alpha" }]);
+const cfg = outcomeFixture([{ id: "beta" }, { id: "alpha" }]);
 const PROJECT = "beta";
 const OTHER_PROJECT = "alpha";
 const SLUG = "team/beta-svc";
@@ -51,7 +51,7 @@ export function buildOutcomeWithdrawScenarios(): readonly NamedScenarioFile[] {
     title:
       "Story 12: withdrawing an outcome from designing cancels an open asked consult child and opens no waiting debt for chief-of-staff or user",
     stories: ["story-12"],
-    config: cfg,
+    config: cfg(),
     project: PROJECT,
   })
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
@@ -113,7 +113,7 @@ export function buildOutcomeWithdrawScenarios(): readonly NamedScenarioFile[] {
     title:
       "Story 12: User withdrawing a shaped outcome cancels its waiting escalation and unblocks a builder waiting on the withdrawn outcome",
     stories: [storyId("story-12")],
-    origin: { kind: "compiled-from-config", config: cfg },
+    origin: { kind: "compiled-from-config", config: cfg() },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open(
@@ -224,7 +224,7 @@ export function buildOutcomeWithdrawScenarios(): readonly NamedScenarioFile[] {
     title:
       "Story 12: withdrawing a shaped outcome whose escalation ordered an independent outcome under the conversation cancels the outcome and escalation immediately while keeping the independent outcome open",
     stories: [storyId("story-12")],
-    origin: { kind: "compiled-from-config", config: cfg },
+    origin: { kind: "compiled-from-config", config: cfg() },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open("$conv", {
@@ -397,7 +397,7 @@ export function buildOutcomeWithdrawScenarios(): readonly NamedScenarioFile[] {
     title:
       "Story 12: withdrawing from reading runs github-close-outcome-prs unstubbed, closes open unmerged PRs by Built head, and ignores merged and unrelated PRs",
     stories: ["story-12"],
-    config: cfg,
+    config: cfg(),
     project: PROJECT,
     head: headSha,
   })
@@ -457,7 +457,7 @@ export function buildOutcomeWithdrawScenarios(): readonly NamedScenarioFile[] {
     title:
       "Story 12: a split parent outcome in parts-open refuses withdraw with WITHDRAW_NOT_ALLOWED_IN_STATE and keeps AbandonParts",
     stories: [storyId("story-12")],
-    origin: { kind: "compiled-from-config", config: cfg },
+    origin: { kind: "compiled-from-config", config: cfg() },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open("$o1", {

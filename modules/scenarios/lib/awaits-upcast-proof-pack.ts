@@ -1,7 +1,7 @@
 import { GO } from "./delivery-decisions.ts";
 import { absent, type TelarScenarioV1 } from "telar/scenario";
 import type { TelarSpecV1 } from "telar/spec";
-import { SMALL_DESIGN, bindChild, outcomeConfig } from "./outcome-template.ts";
+import { SMALL_DESIGN, bindChild, outcomeFixture } from "./outcome-template.ts";
 import { storyScenario } from "./story-scenario.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -15,7 +15,7 @@ import { currentSpec, legacySpec } from "./upcast-proof-pack.ts";
 type Rec = Record<string, unknown>;
 
 const PROJECT = "beta";
-const cfg = outcomeConfig([{ id: PROJECT }]);
+const cfg = outcomeFixture([{ id: PROJECT }]);
 
 const isRec = (value: unknown): value is Rec =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -209,7 +209,7 @@ function building(id: string, title: string, origin: TelarSpecV1) {
     id: scenarioId(id),
     title,
     stories: [storyId("story-12")],
-    origin: { kind: "plugin-config", config: cfg, spec: origin },
+    origin: { kind: "plugin-config", config: cfg(), spec: origin },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open(

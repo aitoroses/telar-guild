@@ -1,4 +1,4 @@
-import { bindChildOn, outcomeConfig } from "./outcome-template.ts";
+import { bindChildOn, outcomeFixture } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -8,7 +8,7 @@ import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 // finish while the hold is open. The chief of staff's Drop ends the hold, which never came due and
 // left no debt, and the conversation then closes.
 
-const cfg = outcomeConfig([{ id: "beta" }]);
+const cfg = outcomeFixture([{ id: "beta" }]);
 const conversation = (title: string) =>
   ({
     protocol: "conversation",
@@ -24,7 +24,7 @@ export function buildNoteHoldDropScenarios(): readonly NamedScenarioFile[] {
     id: scenarioId("guild/story-2-chief-drops-a-held-note-that-cannot-come-due"),
     title: "Story 2: the chief of staff drops a held note that waits on its own conversation",
     stories: [storyId("story-2")],
-    origin: { kind: "compiled-from-config", config: cfg },
+    origin: { kind: "compiled-from-config", config: cfg() },
   })
     .open("$c1", conversation("Queue holder"))
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
@@ -58,7 +58,7 @@ export function buildNoteHoldDropScenarios(): readonly NamedScenarioFile[] {
     title:
       "Story 2: a held note up to 2,000 characters is accepted and one character more is refused",
     stories: [storyId("story-2")],
-    origin: { kind: "compiled-from-config", config: cfg },
+    origin: { kind: "compiled-from-config", config: cfg() },
   })
     .open("$c1", conversation("Queue holder"))
     .open("$c2", conversation("Awaited case"))

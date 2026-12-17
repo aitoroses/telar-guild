@@ -13,7 +13,7 @@ import {
   bindChild,
   driveToBuilding,
   driveToMerging,
-  outcomeConfig,
+  outcomeFixture,
   prodSizeOk,
 } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -70,7 +70,7 @@ const LEAD_ESCALATION = {
 } as const;
 const t = (m: number) => `2026-01-01T00:${String(m).padStart(2, "0")}:00Z`;
 
-const cfg = outcomeConfig([
+const cfg = outcomeFixture([
   { id: "alpha" },
   { id: "health-na", productionReady: false },
   { id: "measured", productionReady: false, measureCommand: ["just", "measure"] },
@@ -85,7 +85,7 @@ function toMainChecking(o: {
   readonly resultLines?: number;
 }) {
   const repo = `${o.project}-svc`;
-  return driveToMerging({ ...o, stories: ["story-17", "story-18"], config: cfg })
+  return driveToMerging({ ...o, stories: ["story-17", "story-18"], config: cfg() })
     .worldEvent(ci(repo, o.head, "head", true))
     .answer(
       { case: "$o1", seat: "$lead", payload: MERGE },
@@ -577,7 +577,7 @@ export function buildOutcomeReleasePublishedProofScenarios(): readonly NamedScen
     title:
       "Story 17: an AlreadyMet result goes from accepted to released with no release-waiting and no release.published check",
     stories: ["story-12", "story-17"],
-    config: cfg,
+    config: cfg(),
     project: "health-na",
   })
     .answer(

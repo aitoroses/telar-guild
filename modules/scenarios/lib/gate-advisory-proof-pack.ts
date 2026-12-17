@@ -13,7 +13,6 @@ import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
-const cfg = outcomeConfig([{ id: "beta" }]);
 const PROJECT = "beta";
 const REPO = "beta-svc";
 const PROBE_PROTOCOL = "advisory-probe";
@@ -55,7 +54,6 @@ function probeProtocol(promotedChecks?: Readonly<Record<string, GatePromotion>>)
   });
 }
 
-const advisoryProbe = probeProtocol();
 const PROMOTED_EVIDENCE = [
   { kind: "case", id: "c-000002", title: "Real passing probe case" },
 ] as const;
@@ -68,10 +66,6 @@ const promotedRegistry: Readonly<Record<string, GatePromotion>> = {
     evidence: PROMOTED_EVIDENCE,
   },
 };
-const promotedSpec = guildInstallation(cfg, {
-  extraProtocols: [probeProtocol(promotedRegistry)],
-  promotedChecks: promotedRegistry,
-});
 
 const convData = {
   protocol: "conversation",
@@ -85,6 +79,13 @@ const convData = {
 } as const;
 
 export function buildGateAdvisoryProofScenarios(): readonly NamedScenarioFile[] {
+  const cfg = outcomeConfig([{ id: "beta" }]);
+  const advisoryProbe = probeProtocol();
+  const promotedSpec = guildInstallation(cfg, {
+    extraProtocols: [probeProtocol(promotedRegistry)],
+    promotedChecks: promotedRegistry,
+  });
+
   const brokenDoesNotBlock = storyScenario({
     id: scenarioId("guild/advisory-broken-new-check-does-not-block-case"),
     title:

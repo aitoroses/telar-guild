@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.70.0](https://github.com/aitoroses/telar-guild/compare/v0.69.0...v0.70.0) (2026-12-19)
+
+
+### Features
+
+* **retro:** investigate completed turns and revisit delivered improvements ([#455](https://github.com/aitoroses/telar-guild/issues/455)) ([2f4463a](https://github.com/aitoroses/telar-guild/commit/2f4463ad6e383bee2743caee1ee1ad9e20a6c801)), closes [#202](https://github.com/aitoroses/telar-guild/issues/202)
+
 ## [0.69.0](https://github.com/aitoroses/telar-guild/compare/v0.68.0...v0.69.0) (2026-12-17)
 
 

@@ -37,7 +37,7 @@ function trail() {
   onTestFinished(() => db.close());
   db.exec(`
     CREATE TABLE cases (id TEXT PRIMARY KEY, parent TEXT, protocol TEXT, state TEXT, data TEXT);
-    CREATE TABLE facts (id TEXT PRIMARY KEY, seq INTEGER, at_ms INTEGER);
+    CREATE TABLE facts (id TEXT PRIMARY KEY, seq INTEGER, at_ms INTEGER, case_id TEXT, kind TEXT);
   `);
   const add = (id: string, parent: string | null, protocol: string, state: string, data: object) =>
     db
@@ -52,7 +52,9 @@ function trail() {
     protocol: "garden" | "retro" = "garden",
   ) => {
     for (const fact of proposals)
-      db.prepare("INSERT INTO facts SELECT ?, count(*)+1, 1000 FROM facts").run(fact);
+      db.prepare(
+        "INSERT INTO facts SELECT ?, count(*)+1, 1000, ?, 'answer-recorded' FROM facts",
+      ).run(fact, id);
     add(id, "area", protocol, state, {
       project,
       mode: protocol === "garden" ? "weeds" : "retro",
@@ -70,10 +72,64 @@ function trail() {
         if (!("value" in checked)) throw new Error(JSON.stringify(checked));
         return checked.value;
       });
-  return { add, run, rows };
+  const record = (id: string, owner: string, kind: string) =>
+    db
+      .prepare("INSERT INTO facts SELECT ?, count(*)+1, 1000, ?, ? FROM facts")
+      .run(id, owner, kind);
+  return { add, run, rows, record };
 }
 
 describe("improvement views", () => {
+  it("keeps a sample open without inventing a dependency and distinguishes unchanged results", () => {
+    const { add, run, rows, record } = trail();
+    run(
+      "r",
+      "closed",
+      ["future", "same"],
+      [decision("future", "Accept"), decision("same", "Accept")],
+      "alpha",
+      "retro",
+    );
+    add("pending", "area", "improvement", "observing", {
+      run: "r",
+      proposal: "future",
+      observationReason: "Need more deliveries",
+    });
+    add("past", "area", "improvement", "closed", {
+      run: "r",
+      proposal: "same",
+      assessments: [{ ...assessment, result: "Ineffective" }],
+    });
+    add("delivery", "pending", "outcome", "closed", {});
+    record("early-open", "early", "case-opened");
+    record("shipped", "delivery", "case-closed");
+    const observations = ["early", "other", "later", "later"].map((id, i) => {
+      if (i !== 3) {
+        add(id, null, "outcome", "closed", id === "other" ? { project: "beta" } : {});
+        if (i !== 0) record(id + "-opened", id, "case-opened");
+        record(id + "-closed", id, "case-closed");
+      }
+      record("reading-" + i, "check", "answer-recorded");
+      return {
+        improvement: "pending",
+        sample: id,
+        observation: "Two rounds",
+        evidence,
+        fact: "reading-" + i,
+      };
+    });
+    add("check", "area", "retro", "closed", { observations });
+    expect(rows(improvements)).toMatchObject([
+      {
+        action: "wait",
+        state: "observing",
+        after: [],
+        observationReason: "Need more deliveries",
+        observations: [observations[3]],
+      },
+    ]);
+    expect(rows(improvementHistory)[0]).toMatchObject({ result: "Ineffective" });
+  });
   it("points at the next triage answer and keeps drafts and other projects out", () => {
     const { add, run, rows } = trail();
     run("private", "triaging-1", ["hidden"], [], "beta");

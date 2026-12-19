@@ -67,4 +67,5 @@ export { vitalSigns } from "./lib/vital-signs.ts";
 export { gardenContext, retroWindow } from "./lib/contexts.ts";
 export { improvements, improvementHistory } from "./lib/improvements.ts";
 export { improvementsDue } from "./lib/improvements-due.ts";
+export { retroParticipations } from "./lib/participations.ts";
 export { objectives } from "./lib/objectives.ts";

@@ -63,9 +63,9 @@ describe("improvements-due", () => {
     trail.merge("first", "other");
     trail.end("first");
     trail.open("targeted", "retro", { project, mode: "retro", targetOutcome: "first" });
-    trail.end("targeted");
-    expect(trail.due()).toEqual([]);
     trail.advance(1);
+    expect(trail.due()).toEqual([]);
+    trail.end("targeted");
     expect(trail.due()).toEqual([["retro", 1]]);
     trail.open("run", "retro", { project, mode: "retro" });
     trail.merge("second", "other");

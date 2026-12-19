@@ -8,6 +8,7 @@ import {
   deliveryReviews,
   gardenContext,
   retroWindow,
+  retroParticipations,
 } from "../index.ts";
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -52,6 +53,15 @@ function trail() {
   const verdict = (id: string, state: string) =>
     db.prepare("UPDATE cases SET state=? WHERE id=?").run(state, id);
   return {
+    participants: () =>
+      db
+        .prepare(retroParticipations.sql)
+        .all()
+        .map((row) => {
+          const checked = retroParticipations.row["~standard"].validate(row);
+          if (!("value" in checked)) throw new Error(JSON.stringify(checked));
+          return checked.value;
+        }),
     fact,
     open,
     close,
@@ -72,6 +82,82 @@ function trail() {
 }
 
 const service = { project: "alpha", repo: "service", title: "Repair startup" };
+function setup(participation: string) {
+  const t = trail();
+  t.open("one", "outcome", service);
+  t.open("child", "reading", {}, "one");
+  t.fact("binding", "seat-bound", null, {
+    seat_id: "s",
+    role: "reviewer",
+    binding: { kind: "case", case_id: "child" },
+  });
+  const work = (id: string, outcome = "done") =>
+    t.fact(id, "work-recorded", null, {
+      seat_id: "s",
+      session: "private",
+      outcome,
+      started_at: "1970-01-01T00:00:00.900Z",
+      ended_at: "1970-01-01T00:00:01.100Z",
+    });
+  work("old");
+  t.open("area", "area", { improvementSchedules: [{ project: "alpha", participation }] });
+  t.verdict("area", "open");
+  return { ...t, work };
+}
+describe("participation retros", () => {
+  it("uses the recorded turn, keeps the outcome open and consumes only the investigated work", () => {
+    const t = setup("all");
+    t.work("first");
+    t.work("next", "limited");
+    expect(t.participants()).toEqual([
+      {
+        case: "area",
+        project: "alpha",
+        role: "reviewer",
+        seat: "s",
+        outcome: "one",
+        fact: "first",
+        signal: "idle",
+        answer: {
+          _tag: "OpenParticipationRetro",
+          project: "alpha",
+          targetOutcome: "one",
+          targetWork: "first",
+        },
+      },
+    ]);
+    t.open("inspection", "retro", { project: "alpha", targetOutcome: "one", targetWork: "first" });
+    expect(t.participants()).toEqual([]);
+    t.close("inspection");
+    expect(t.participants()).toMatchObject([{ fact: "next", signal: "limited" }]);
+  });
+  it("skips ordinary work and detects a reopen within the same outcome", () => {
+    const t = setup("friction");
+    t.fact("ready", "answer-recorded", "child", { seat_id: "s", payload: { _tag: "Ready" } });
+    t.work("ordinary");
+    expect(t.participants()).toEqual([]);
+    t.fact("reject", "answer-recorded", "child", { seat_id: "s", payload: { _tag: "Reopen" } });
+    t.work("reopened");
+    expect(t.participants()).toMatchObject([{ fact: "reopened", signal: "reopen" }]);
+  });
+  it("does not investigate a disabled project", () => {
+    const t = setup("off");
+    t.work("bad", "failed");
+    expect(t.participants()).toEqual([]);
+  });
+  it("keeps a shared turn distinct by outcome and skips cost supplements", () => {
+    const t = setup("all");
+    t.open("two", "outcome", service);
+    t.fact("lead", "seat-bound", null, { seat_id: "l", role: "lead", binding: { kind: "all" } });
+    const served = { seat_id: "l", cases: ["one", "child", "two"], outcome: "done" };
+    t.fact("cost", "work-recorded", null, { ...served, work_id: "paid:cost:final" });
+    t.fact("live", "work-recorded", null, { ...served, work_id: "paid" });
+    expect(t.participants()).toMatchObject([{ fact: "live", outcome: "one", role: "lead" }]);
+    t.open("first", "retro", { project: "alpha", targetOutcome: "one", targetWork: "live" });
+    t.close("first");
+    expect(t.participants()).toMatchObject([{ fact: "live", outcome: "two" }]);
+  });
+});
 const findings = [
   { key: "a", title: "Drop duplicate setup" },
   { key: "b", title: "Measure startup" },
@@ -87,6 +173,30 @@ const decisions = choices.map((item, index) => ({
   proposal: index === 0 ? "proposal-b" : "proposal-a",
 }));
 describe("retro-window", () => {
+  it("reuses a participation report without advancing the project cursor", () => {
+    const t = trail();
+    t.open("task", "outcome", service);
+    t.close("task");
+    const report = {
+      basis: "records",
+      environment: "Fast checks",
+      assignment: "Clear",
+      project: "No docs",
+      evidence: [{ kind: "fact", id: "w", title: "Work" }],
+    };
+    t.open("r", "retro", {
+      project: "alpha",
+      targetOutcome: "task",
+      targetWork: "w",
+      summary: "Inspect project setup",
+    });
+    t.fact("finding", "answer-recorded", "r", { payload: { _tag: "Clean", report } });
+    t.close("r");
+    expect(t.retro().map((r) => r["case"])).toEqual(["r", "task"]);
+    expect(retroWindow.row["~standard"].validate(t.retro("task")[1])).toMatchObject({
+      value: { report, targetOutcome: "task", targetWork: "w", summary: "Inspect project setup" },
+    });
+  });
   it("uses the last completed project-wide snapshot and keeps closures during that retro", () => {
     const { open, close, retro } = trail();
     open("old", "outcome", service);

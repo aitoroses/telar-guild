@@ -31,6 +31,29 @@ telar query garden-context alpha alpha-svc --json
 
 The operator handling each manual seat follows [the investigation instructions](../../skills/guild/improvements.md). The host does not launch a runner for those seats. Use `telar case <id>` to find the owing seat. When more than one manual seat can answer, pass `--seat <seat>` to `telar answer`. Schedules are captured when the area opens. If you configured schedules, `telar query improvements-due --json` lists suggested runs for the chief to open.
 
+## Learn from a turn while delivery continues
+
+For example, to inspect difficult turns and review the project every five completed outcomes, replace `retro: true` with this setting before opening the area.
+
+```ts
+const projectPolicy = {
+  retro: { participation: "friction", interviews: true, everyOutcomes: 5 },
+} as const;
+```
+
+Run these queries in order on a normal chief pass. Give delivery priority. If a full Retro is due, run it first.
+
+```sh
+telar query improvements-due --json
+telar query retro-participations --json
+```
+
+The second query suggests the oldest eligible turn per project after area opening. It looks for failures, limits, questions, waits, escalations, reopens and turns with no recorded action. Treat these as leads. A reviewer who researched an issue without answering may have a good reason. Use `"all"` to include routine work. Only turns attributable to an outcome qualify. The query skips investigator and User seats and additional cost records.
+
+Check the suggested area, project, outcome and work fact against the trail. Confirm manual coverage and repeat the query immediately before the chief submits the row's `answer` on its `case`. An active Retro suppresses suggestions for the project. Once examined, the same turn and outcome pair drops out. A shared seat can have worked on two outcomes in one turn. These checks guide the chief and do not lock the queue.
+
+The investigator reads `telar query retro-window alpha OUTCOME --limit 0 --json`, locates `targetWork` in the turn list and follows [the interview procedure](../../skills/guild/improvements.md#retro). A completed report records what the participant could see, what the assignment required and what the project provided. If isolated continuation is unavailable, use records and identify the gap. A schedule or interview permission alone cannot start a session.
+
 ## Decide and measure
 
 A clean run ends without a decision. Otherwise the chief brings the findings to a [ritual](../learn/work-and-roles.md#conversations-and-topics). Approve specific proposals, decline with a reason or defer until named cases end. For example, approve just the input check and ask whether invalid inputs still reach review over the next ten comparable changes.
@@ -41,5 +64,7 @@ telar query improvement-history alpha --json
 ```
 
 The first query shows pending work. The second connects each proposal to its decision and any delivery and assessment. For an accepted change, follow its [outcome](../learn/work-and-roles.md#outcomes-and-orders). After delivery, check the [improvement](../learn/measures-and-health.md#improvements) for evidence of benefit, regression or an inconclusive result.
+
+If you know which cases will supply missing evidence, use `Inconclusive` with those cases. Otherwise the chief can answer `AwaitEvidence` with a reason. The improvement remains visible as `observing` without an outstanding turn. Later Retros use `Observe` to attach evidence. Both queries show the latest observation per comparable outcome once the Retro closes. Only completed outcomes in the same project that started after delivery qualify. The chief checks comparability and the original criterion before recording `Effective`, `Ineffective` or `Regression`. An observation never approves a change.
 
 For example, if two reviews caught the same missed check, reuse the problem key from the history. Have Garden reproduce a past failure and a good change in isolation. Try wiring the check into the standard verification command and trimming the [repository instructions](../learn/configuration-and-seating.md#repository-instructions) to a pointer. Ask a contributor to find and run the check from a clean checkout. After an approved change lands, compare extra review rounds for the same problem across equivalent changes. Leave the result inconclusive until there is enough evidence.

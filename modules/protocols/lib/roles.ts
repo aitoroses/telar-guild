@@ -106,18 +106,53 @@ const investigationBrief: RoleProtocolBriefInput = {
   ],
 };
 const followUpBrief: RoleProtocolBriefInput = {
-  fields: ["project", "run", "proposal", "key", "title", "doneWhen", "after", "assessments"],
+  fields: [
+    "project",
+    "run",
+    "proposal",
+    "key",
+    "title",
+    "doneWhen",
+    "after",
+    "assessments",
+    "observationReason",
+  ],
 };
 
-export function withInvestigationBrief(base: AnyRole, enabled: readonly AnyProtocol[]): AnyRole {
+export function withInvestigationBrief(
+  base: AnyRole,
+  enabled: readonly AnyProtocol[],
+  participations: boolean,
+): AnyRole {
   if (!enabled.length || !isRoleBriefMap(base.brief)) return base;
   const chief = base.name === "chief-of-staff";
   if (!chief && base.name !== "retro" && base.name !== "gardener") return base;
   const brief = { ...base.brief };
   for (const { name } of enabled) {
     if (chief || base.name === name || (base.name === "gardener" && name === "garden"))
-      brief[name] = name === "improvement" ? followUpBrief : investigationBrief;
+      brief[name] =
+        name === "improvement"
+          ? followUpBrief
+          : name === "retro"
+            ? { fields: [...(investigationBrief.fields ?? []), "targetWork", "interviews"] }
+            : investigationBrief;
   }
+  if (base.name === "retro" && base.guide)
+    return {
+      ...base,
+      brief,
+      guide:
+        base.guide +
+        " Follow skills/guild/improvements.md. Reconstruct the assignment at targetWork within targetOutcome. Interview only when permitted with isolated continuation. Ask an open question, verify recollections and record redacted InterviewNote answers. Use Observe for comparable samples of delivered changes before proposing. Include environment, assignment, project and evidence gaps in the report.",
+    };
+  if (chief && participations && base.guide)
+    return {
+      ...base,
+      brief,
+      guide:
+        base.guide +
+        " On normal passes after delivery duties, check retro-participations and improvements. Prioritize a due project window. Confirm isolated manual coverage and recheck the suggestion before opening one Retro per project. Review new observations against the original criterion before deciding.",
+    };
   return { ...base, brief };
 }
 

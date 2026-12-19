@@ -246,6 +246,8 @@ export interface ImprovementSettings {
   readonly retro?:
     | boolean
     | {
+        readonly participation?: "off" | "friction" | "all";
+        readonly interviews?: boolean;
         readonly maxProposals?: number;
         readonly everyOutcomes?: number;
         readonly cadence?: "daily" | "weekly" | "monthly";
@@ -281,6 +283,8 @@ export const improvementFields: {
     Schema.Union([
       Schema.Boolean,
       Schema.Struct({
+        participation: opt(Schema.Literals(["off", "friction", "all"])),
+        interviews: opt(Schema.Boolean),
         maxProposals,
         everyOutcomes: opt(PositiveInt),
         cadence: opt(Schema.Literals(["daily", "weekly", "monthly"])),

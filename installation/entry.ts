@@ -134,6 +134,7 @@ import {
   improvements as improvementsView,
   improvementHistory,
   improvementsDue,
+  retroParticipations,
 } from "../modules/queries/index.ts";
 import {
   DEFAULT_GUILD_SEATING,
@@ -883,6 +884,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
     improvementsView,
     improvementHistory,
     improvementsDue,
+    retroParticipations,
     pendingFindings,
     outcomeWithdrawTargets,
   ],

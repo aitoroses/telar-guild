@@ -36,6 +36,9 @@ const choice = (values: readonly string[]) => {
 };
 function investigationVariants(policies: readonly InvestigationPolicy[]) {
   const retro = policies.filter((p) => p.retro);
+  const participants = retro.filter(
+    (p) => p.retro?.participation && p.retro.participation !== "off",
+  );
   const garden = policies.filter((p) => p.garden);
   const project = retro.length ? choice(retro.map((p) => p.project)) : undefined;
   const target = garden.length
@@ -45,6 +48,15 @@ function investigationVariants(policies: readonly InvestigationPolicy[]) {
       }
     : undefined;
   return {
+    ...(participants.length
+      ? {
+          OpenParticipationRetro: {
+            project: choice(participants.map((p) => p.project)),
+            targetOutcome: caseRef,
+            targetWork: agentText("Work fact from retro-participations for this outcome"),
+          },
+        }
+      : {}),
     ...(project
       ? { OpenRetro: { project }, OpenOutcomeRetro: { project, targetOutcome: caseRef } }
       : {}),
@@ -90,38 +102,60 @@ export const AREA_TURNS: Readonly<Record<string, Turn>> = {
 function areaModel(policies: readonly InvestigationPolicy[]) {
   const areaData = fields({ area: t.string({ nonEmpty: true }), ...scheduleFields(policies) });
   const openAnswer = areaAnswer(policies);
+  const participation = policies.some(
+    (p) => p.retro?.participation && p.retro.participation !== "off",
+  );
   const investigationSteps = (kind: "retro" | "garden") => {
     if (!policies.some((p) => p[kind])) return [];
     const tags =
       kind === "retro"
-        ? (["OpenRetro", "OpenOutcomeRetro"] as const)
+        ? ([
+            "OpenRetro",
+            "OpenOutcomeRetro",
+            ...(participation ? ["OpenParticipationRetro" as const] : []),
+          ] as const)
         : (["OpenGarden", "OpenChallenge"] as const);
     return tags.map((tag) =>
-      step("open-" + tag.slice(4).replace("OutcomeRetro", "outcome-retro").toLowerCase(), {
-        from: "open",
-        to: "open",
-        optional: true,
-        needs: [answer(chiefOfStaff, openAnswer, [tag])],
-        then: [
-          openChild(protocolRef(kind), {
-            for: kind === "retro" ? retroRole : gardener,
-            data: {
-              project: fromAnswer("project"),
-              area: areaData.area,
-              ...(kind === "garden" ? { repo: fromAnswer("repo") } : {}),
-              targetOutcome: tag === "OpenOutcomeRetro" ? fromAnswer("targetOutcome") : "",
-              mode:
-                tag === "OpenChallenge"
-                  ? "challenge"
-                  : kind === "retro"
-                    ? "retro"
-                    : fromAnswer("mode"),
-              prompt: tag === "OpenChallenge" ? fromAnswer("prompt") : "",
-            },
-          }),
-        ],
-        bound: bound("investigations", { max: 500, onLimit: chiefOfStaff }),
-      }),
+      step(
+        "open-" +
+          tag
+            .slice(4)
+            .replace(/(.+)Retro$/, "$1-retro")
+            .toLowerCase(),
+        {
+          from: "open",
+          to: "open",
+          optional: true,
+          needs: [answer(chiefOfStaff, openAnswer, [tag])],
+          then: [
+            openChild(protocolRef(kind), {
+              for: kind === "retro" ? retroRole : gardener,
+              data: {
+                project: fromAnswer("project"),
+                area: areaData.area,
+                ...(kind === "garden" ? { repo: fromAnswer("repo") } : {}),
+                targetOutcome:
+                  tag === "OpenOutcomeRetro" || tag === "OpenParticipationRetro"
+                    ? fromAnswer("targetOutcome")
+                    : "",
+                ...(tag === "OpenParticipationRetro"
+                  ? { targetWork: fromAnswer("targetWork") }
+                  : {}),
+                mode:
+                  tag === "OpenParticipationRetro"
+                    ? "participation"
+                    : tag === "OpenChallenge"
+                      ? "challenge"
+                      : kind === "retro"
+                        ? "retro"
+                        : fromAnswer("mode"),
+                prompt: tag === "OpenChallenge" ? fromAnswer("prompt") : "",
+              },
+            }),
+          ],
+          bound: bound("investigations", { max: 500, onLimit: chiefOfStaff }),
+        },
+      ),
     );
   };
   return { areaData, openAnswer, investigationSteps };

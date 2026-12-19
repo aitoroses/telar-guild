@@ -91,7 +91,7 @@ export default guild.config({
 
 Repeated reopens tell you work took extra passes. They rarely tell you which change would prevent the next one.
 
-**Retro** examines one project's completed work. A full Retro looks back to the start of the last completed full Retro. A targeted Retro examines one outcome and leaves that window intact. For example, two reviews might have caught the same invalid input.
+**Retro** examines work in one project. A full Retro looks back to the start of the last completed full Retro. A targeted Retro examines one outcome or one recorded turn on it and leaves that window intact. For example, a reviewer may have finished while the builder prepares a fix. Retro can inspect the review immediately. The next project review can reuse its report.
 
 **Garden** tests an idea on one repository in isolation. For those two reviews, the gardener might try a validation check against both past inputs and a valid control. A project can use either investigation independently. Neither needs an ideal document.
 
@@ -101,7 +101,7 @@ A promising test still leaves two questions. Should the team adopt it? Did it he
 
 A clean investigation ends immediately. Otherwise the chief of staff reviews the proposals in a [ritual](work-and-roles.md#conversations-and-topics). A declined proposal keeps its reason. A deferred or accepted proposal gets an **improvement** case. A deferral returns to the chief when the named cases end. Acceptance starts an ordinary [outcome](work-and-roles.md#outcomes-and-orders).
 
-After delivery the chief compares the result with the proposal's baseline and criterion. A regression can justify a new proposal to reverse the change. Insufficient evidence leaves the question open. See [Run Retro and Garden](../how-to/run-retro-and-garden.md).
+After delivery the chief compares the result with the proposal's baseline and criterion. Later Retros contribute observations from comparable outcomes. The chief can distinguish a benefit, an ineffective change and a regression. A regression can justify a new proposal to reverse the change. Insufficient evidence leaves the question open. See [Run Retro and Garden](../how-to/run-retro-and-garden.md).
 
 ## Pruning and rounds
 

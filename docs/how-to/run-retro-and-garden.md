@@ -54,6 +54,31 @@ Check the suggested area, project, outcome and work fact against the trail. Conf
 
 The investigator reads `telar query retro-window alpha OUTCOME --limit 0 --json`, locates `targetWork` in the turn list and follows [the interview procedure](../../skills/guild/improvements.md#retro). A completed report records what the participant could see, what the assignment required and what the project provided. If isolated continuation is unavailable, use records and identify the gap. A schedule or interview permission alone cannot start a session.
 
+### Interview a participant
+
+The investigator proposes one question. With `retro.interviews` enabled,
+the operator checks that the seat is closed and the entire native session
+can be used. The work fact identifies that session. Later turns can influence
+the answer, including work on other outcomes.
+
+Run from the operator shell on the installation host. Substitute the seat and
+work fact from the same row of the investigation window.
+
+```sh
+printf '%s\n' 'What told you the work was ready?' | telar interview s-000012 f-000345 - --json
+```
+
+Use the same pair for follow-ups. Each question can cost money. The private
+continuation stays on the host. Check [Telar's interview requirements](https://github.com/aitoroses/telar/blob/main/docs/reference/cli.md#telar-interview)
+for supported clients, storage and isolation.
+
+Compare the returned `recollection` against the record. For example, if
+the participant remembers waiting for a handoff, check the assignment,
+branch ownership and message times before attributing a delay. Record a
+redacted `InterviewNote` with that verification. When the client is
+unavailable or the seat is still active, keep going with records and
+identify the missing evidence. Delivery never waits for the interview.
+
 ## Decide and measure
 
 A clean run ends without a decision. Otherwise the chief brings the findings to a [ritual](../learn/work-and-roles.md#conversations-and-topics). Approve specific proposals, decline with a reason or defer until named cases end. For example, approve just the input check and ask whether invalid inputs still reach review over the next ten comparable changes.

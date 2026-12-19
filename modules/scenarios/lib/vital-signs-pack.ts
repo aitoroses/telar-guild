@@ -513,6 +513,10 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
               health: [],
               decisions: [],
               usd: 0.5,
+              targetOutcome: null,
+              targetWork: null,
+              summary: null,
+              report: null,
               turns: [
                 {
                   fact: "f-000257",
@@ -552,6 +556,10 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
               health: [],
               decisions: [],
               usd: 0.25,
+              targetOutcome: null,
+              targetWork: null,
+              summary: null,
+              report: null,
               turns: [
                 {
                   fact: "f-000259",

@@ -53,7 +53,8 @@ runs AS (
          CASE WHEN r.protocol = 'retro' THEN '' ELSE json_extract(r.data, '$.repo') END AS repo,
          json_extract(r.data, '$.mode') AS mode
   FROM cases r JOIN facts f ON f.case_id = r.id AND f.kind = 'case-opened'
-  WHERE r.protocol IN ('retro', 'garden') AND COALESCE(json_extract(r.data, '$.targetOutcome'), '') = ''
+  WHERE r.protocol IN ('retro', 'garden') AND (r.phase IN ('open','final-pending-effects')
+    OR COALESCE(json_extract(r.data, '$.targetOutcome'), '') = '')
 ),
 windows AS (
   SELECT s.*, COALESCE(MAX(r.seq), 0) AS cursor, COALESCE(MAX(r.at_ms), s.start) AS anchor,

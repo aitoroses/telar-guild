@@ -29,6 +29,12 @@ describe("improvement policies", () => {
     ]);
   });
 
+  it("keeps the selection policy independent of interview permission and cadence", () => {
+    const retro = { participation: "friction", interviews: true, everyOutcomes: 5 } as const;
+    expect(improvementPolicies(testConfig({ retro }))).toEqual([
+      { ...identity, approval: "user", retro: { ...retro, maxProposals: 5 } },
+    ]);
+  });
   it("resolves each project independently and lets a project remove inherited schedules", () => {
     const rotation = { every: "monthly", modes: ["shape", "verify"] } as const;
     const cfg = testConfig({
@@ -81,6 +87,8 @@ describe("improvement policies", () => {
 
   it.each([
     [{ improvements: { approval: "automatic" } }, "improvements.approval"],
+    [{ retro: { participation: "sometimes" } }, "retro.participation"],
+    [{ retro: { interviews: "true" } }, "retro.interviews"],
     [{ retro: { maxProposals: 11 } }, "retro.maxProposals"],
     [{ retro: { maxProposals: 0 } }, "retro.maxProposals"],
     [{ retro: { everyOutcomes: -2 } }, "retro.everyOutcomes"],

@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 import { defineView, type View, type ViewArg } from "telar/spec";
 import { TRAIL_DIMENSION_CTES, compactSql, seatAsOf } from "./catalog.ts";
 import { isoToEpochMsSql } from "./costs.ts";
+import { DecisionEvidenceRefSchema, type DecisionEvidenceRef } from "./decisions.ts";
 
 interface ContextRow {
   readonly case: string;
@@ -29,6 +30,16 @@ interface ContextRow {
 }
 
 interface RetroRow extends ContextRow {
+  readonly targetOutcome: string | null;
+  readonly targetWork: string | null;
+  readonly summary: string | null;
+  readonly report: {
+    readonly basis: "interview" | "records" | "partial";
+    readonly environment: string;
+    readonly assignment: string;
+    readonly project: string;
+    readonly evidence: readonly DecisionEvidenceRef[];
+  } | null;
   readonly consults: readonly string[];
   readonly escalations: readonly string[];
   readonly usd: number | null;
@@ -86,6 +97,20 @@ const context = {
 const gardenRow = Schema.Struct(context);
 const retroRow = Schema.Struct({
   ...context,
+  targetOutcome: nullableText,
+  targetWork: nullableText,
+  summary: nullableText,
+  report: Schema.NullOr(
+    Schema.fromJsonString(
+      Schema.Struct({
+        basis: Schema.Literals(["interview", "records", "partial"]),
+        environment: text,
+        assignment: text,
+        project: text,
+        evidence: Schema.Array(DecisionEvidenceRefSchema),
+      }),
+    ),
+  ),
   consults: references,
   escalations: references,
   usd: nullableNumber,
@@ -150,7 +175,7 @@ const gardenScope = `c.state IN ('released', 'closing', 'closed')`;
 // Inlining a correlated window here repeats timestamp parsing for each fact.
 export const attributedWork: string = `
   reports AS MATERIALIZED (
-    SELECT w.seq, w.id, json_extract(w.payload, '$.seat_id') AS seat, s.role,
+    SELECT w.seq, w.id, json_extract(w.payload, '$.work_id') AS work_id, json_extract(w.payload, '$.seat_id') AS seat, s.role,
            json_extract(w.payload, '$.profile') AS profile,
            json_extract(w.payload, '$.session') AS session,
            json_extract(w.payload, '$.outcome') AS result,
@@ -213,6 +238,15 @@ const work = `${attributedWork}
   ),`;
 
 const retroColumns = `,
+  CASE WHEN c.protocol='retro' THEN NULLIF(json_extract(c.data,'$.targetOutcome'),'') END AS targetOutcome,
+  CASE WHEN c.protocol='retro' THEN json_extract(c.data,'$.targetWork') END AS targetWork,
+  CASE WHEN c.protocol='retro' THEN json_extract(c.data,'$.summary') END AS summary,
+  CASE WHEN c.protocol='retro' AND c.state='closed' THEN (
+    SELECT json_extract(f.payload,'$.payload.report') FROM facts f
+    WHERE f.case_id=c.id AND +f.kind='answer-recorded'
+      AND json_extract(f.payload,'$.payload._tag') IN ('Submit','Clean')
+    ORDER BY f.seq DESC LIMIT 1
+  ) END AS report,
   (SELECT json_group_array(co.case_id ORDER BY co.case_id) FROM case_outcome co
     JOIN case_own child ON child.case_id = co.case_id WHERE co.outcome_id = c.id AND child.protocol = 'consult') AS consults,
   (SELECT json_group_array(co.case_id ORDER BY co.case_id) FROM case_outcome co
@@ -274,7 +308,17 @@ export const retroWindow: View<
   },
   sql: contextSql("retro"),
   row: Schema.toStandardSchemaV1(retroRow),
-  columns: { ...columns, consults: "json", escalations: "json", usd: "money", turns: "json" },
+  columns: {
+    ...columns,
+    targetOutcome: "case",
+    targetWork: "fact",
+    summary: "text",
+    report: "json",
+    consults: "json",
+    escalations: "json",
+    usd: "money",
+    turns: "json",
+  },
   show: ["case", "title", "reopens", "usd"],
   match: ["title"],
   empty: "no visible outcomes or retro decisions in scope",

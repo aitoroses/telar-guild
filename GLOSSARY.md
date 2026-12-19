@@ -61,6 +61,9 @@ _Avoid_: chief architect.
 **Retro**:
 A case that examines completed work in one project. Its `retro` seat reads the evidence and proposes changes. This role replaces the former `maintainer` role. Historical facts keep their original role names (the User, 2026-12-12, [ADR 0122](docs/adr/0122-retro-learns-from-execution.md)).
 
+**Participation**:
+One recorded turn attributed to one outcome. A Retro can examine it while delivery continues. A shared turn can contribute to several outcomes (the User, 2026-12-19, [ADR 0142](docs/adr/0142-investigate-participations-and-revisit-delivered-changes.md)).
+
 **Gardener**:
 The seat that tests proposals for one Garden case in isolation (the User, 2026-12-12, [ADR 0123](docs/adr/0123-garden-tests-proposals-in-isolation.md)).
 

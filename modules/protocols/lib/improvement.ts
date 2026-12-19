@@ -75,6 +75,15 @@ const proposalFields = {
   signal: text,
   criterion: text,
 };
+const report = t.struct({
+  basis: t.enum(["interview", "records", "partial"]),
+  environment: text,
+  assignment: text,
+  project: text,
+  evidence,
+});
+const sample = { improvement: caseRef, sample: caseRef, observation: text, evidence };
+const interviewNote = { question: text, recollection: text, verification: text, evidence };
 const kept = ["key", "title", "doneWhen", "subtraction", "risk", "fact"] as const;
 const approve = { reason, decisions: someDecisions };
 const revisit = { reason, after };
@@ -106,9 +115,19 @@ function investigationModel(kind: Investigation, all: readonly InvestigationPoli
     kind === "garden"
       ? { ...proposalFields, layerShift: text, empiricalEvidence: text }
       : { ...proposalFields, category: text };
+  const finish =
+    kind === "retro" ? { summary: text, report: t.optional(report) } : { summary: text };
   const propose = contract(
     kind + "-finding",
-    t.union({ Propose: schema, Clean: { summary: text }, Submit: { summary: text } }),
+    t.union({
+      Propose: schema,
+      Clean: finish,
+      Submit: finish,
+      ...(kind === "retro" ? { Observe: sample } : {}),
+      ...(kind === "retro" && policies.some((p) => p.retro?.interviews)
+        ? { InterviewNote: interviewNote }
+        : {}),
+    }),
   );
   const slots = Object.fromEntries(
     Array.from({ length: max }, (_, i) =>
@@ -125,6 +144,22 @@ function investigationModel(kind: Investigation, all: readonly InvestigationPoli
     repo: t.optional(text),
     mode: text,
     targetOutcome: t.string(),
+    ...(kind === "retro"
+      ? {
+          targetWork: t.optional(text),
+          observations: engine(t.array(t.struct({ ...sample, fact: text })), {
+            default: [],
+            allowFromParentEffect: false,
+          }),
+          interviews: engine.byField(t.boolean(), {
+            field: "project",
+            values: Object.fromEntries(
+              policies.map((p) => [p.project, p.retro?.interviews === true]),
+            ),
+            default: false,
+          }),
+        }
+      : {}),
     prompt: t.string(),
     proposals: engine(t.array(t.struct({ ...schema, fact: text })), {
       default: [],
@@ -262,6 +297,43 @@ export function investigation(
     }),
     cancel(start),
   ];
+  if (kind === "retro") {
+    // Keep evidence on the investigation. Neither answer can mutate the
+    // participant's seat or decide the referenced improvement.
+    const projects = model.policies.filter((p) => p.retro?.interviews).map((p) => p.project);
+    if (projects.length)
+      steps.push(
+        step("interview-note", {
+          from: start,
+          to: start,
+          optional: true,
+          needs: [
+            ...valid,
+            oneOf(data.project, projects),
+            answer(retroRole, propose, ["InterviewNote"]),
+          ],
+          bound: bound("interview-notes", { max: 12, onLimit: chiefOfStaff }),
+        }),
+      );
+    steps.push(
+      step("observe", {
+        from: start,
+        to: start,
+        optional: true,
+        needs: [...valid, answer(retroRole, propose, ["Observe"])],
+        bound: bound("samples", { max: 50, onLimit: chiefOfStaff }),
+        then: [
+          append(field<readonly Record<string, unknown>[]>("observations"), {
+            improvement: fromAnswer("improvement"),
+            sample: fromAnswer("sample"),
+            observation: fromAnswer("observation"),
+            evidence: fromAnswer("evidence"),
+            fact: cause.fact,
+          }),
+        ],
+      }),
+    );
+  }
   for (let n = 1; n <= max; n++) {
     const collected = "collecting-" + n;
     const review = "triaging-" + n;
@@ -282,6 +354,7 @@ export function investigation(
         fields: [
           data.repo,
           data.targetOutcome,
+          ...(kind === "retro" ? [field<string>("targetWork"), field<boolean>("interviews")] : []),
           data.prompt,
           data.summary,
           data.proposals,
@@ -300,6 +373,7 @@ export const IMPROVEMENT_TURNS: Readonly<Record<string, Turn>> = {
   deferred: "system",
   due: ["chief-of-staff"],
   measuring: ["chief-of-staff"],
+  observing: "system",
   sampling: "system",
 };
 function deliveryModel() {
@@ -313,6 +387,8 @@ function deliveryModel() {
     "improvement-assessment",
     t.union({
       Effective: observation,
+      Ineffective: observation,
+      AwaitEvidence: { reason },
       Regression: observation,
       Inconclusive: { ...observation, waitFor: after },
     }),
@@ -336,6 +412,7 @@ function deliveryModel() {
       allowFromParentEffect: false,
     }),
     reason: engine(t.optional(text), { allowFromParentEffect: false }),
+    observationReason: engine(t.optional(text), { allowFromParentEffect: false }),
   });
   const order = openChild(outcome, {
     for: lead,
@@ -347,9 +424,13 @@ function deliveryModel() {
       subtraction: data.subtraction,
     },
   });
-  const evaluate = (tag: "Effective" | "Regression" | "Inconclusive") =>
-    step(tag.toLowerCase(), {
-      from: "measuring",
+  const evaluate = (
+    tag: "Effective" | "Ineffective" | "Regression" | "Inconclusive",
+    later = false,
+  ) =>
+    step((later ? "observed-" : "") + tag.toLowerCase(), {
+      from: later ? "observing" : "measuring",
+      ...(later ? { optional: true } : {}),
       to: tag === "Inconclusive" ? "sampling" : "closed",
       needs: [answer(chiefOfStaff, assessment, [tag])],
       then: [
@@ -368,10 +449,10 @@ function deliveryModel() {
         ? { bound: bound("resamples", { max: 10, onLimit: chiefOfStaff }) }
         : {}),
     });
-  return { data, reply, order, evaluate };
+  return { data, reply, order, evaluate, assessment };
 }
 export function improvementProtocol(): AnyProtocol {
-  const { data, reply, order, evaluate } = deliveryModel();
+  const { data, reply, order, evaluate, assessment } = deliveryModel();
   return protocol("improvement", {
     states: [
       "pending",
@@ -379,12 +460,14 @@ export function improvementProtocol(): AnyProtocol {
       "deferred",
       "due",
       "measuring",
+      "observing",
       "sampling",
       "closed",
       "declined",
       "undelivered",
     ],
     start: "pending",
+    standing: ["observing"],
     final: ["closed", "declined", "undelivered"],
     children: [outcome],
     data,
@@ -398,6 +481,7 @@ export function improvementProtocol(): AnyProtocol {
         data.disposition,
         data.after,
         data.reason,
+        data.observationReason,
         data.assessments,
       ],
     },
@@ -440,8 +524,17 @@ export function improvementProtocol(): AnyProtocol {
           needs: [childrenEndedIn(outcome, state, { allowEmpty: false })],
         }),
       ),
-      evaluate("Effective"),
-      evaluate("Regression"),
+      step("await-evidence", {
+        from: "measuring",
+        to: "observing",
+        needs: [answer(chiefOfStaff, assessment, ["AwaitEvidence"])],
+        then: [set(data.observationReason, fromAnswer("reason"))],
+        guide: guide`When no comparable cases exist yet, record what the next Retro should look for. Do not invent a wait target.`,
+      }),
+      ...(["Effective", "Ineffective", "Regression"] as const).flatMap((tag) => [
+        evaluate(tag),
+        evaluate(tag, true),
+      ]),
       evaluate("Inconclusive"),
       step("resample", {
         from: "sampling",

@@ -141,6 +141,8 @@ Both are off by default. Use `true` for manual runs or an object to set a schedu
 
 Each project resolves `retro`, `garden` and `improvements` separately. Project overrides take precedence over area overrides, then `defaults`, then top-level settings. Each value replaces the entire inherited setting. Use `retro: false` to disable an inherited retrospective or `retro: true` to keep it manual. Repository overrides cannot change project policy.
 
+Set `retro.participation` to `friction` for turns with signs of difficulty or `all` for every eligible turn. The default is `off`. The chief checks `telar query retro-participations --json` on normal passes. Each suggestion names one recorded turn on one outcome. Set `retro.interviews: true` to permit interview notes when an operator can provide isolated continuation. This grants no runtime access. Interviews default to disabled. See [Run Retro and Garden](../how-to/run-retro-and-garden.md).
+
 For `retro`, set `everyOutcomes` to a positive integer or `cadence` to `daily`, `weekly` or `monthly`. For `garden`, set `weeds` to `weekly` or `{ everyOutcomes: 5 }`. An optional `rotation` takes `every` (`weekly` or `monthly`) and a non-empty list of distinct `modes` drawn from `shape`, `formal`, `verify` and `no-prose`. Challenge requires a manual prompt. Schedules are recorded when an area opens. The chief checks `telar query improvements-due` on normal passes. The query suggests answers for active windows and does not wake a seat.
 
 ## Built-in project kinds

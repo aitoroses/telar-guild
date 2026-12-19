@@ -41,6 +41,8 @@ export interface GuildHostConfigInput {
     readonly approval?: "user" | "tiered";
   };
   readonly retro?: boolean | {
+    readonly participation?: "off" | "friction" | "all";
+    readonly interviews?: boolean;
     readonly maxProposals?: number;
     readonly everyOutcomes?: number;
     readonly cadence?: "daily" | "weekly" | "monthly";
@@ -107,6 +109,8 @@ export interface GuildHostConfigInput {
       readonly approval?: "user" | "tiered";
     };
     readonly retro?: boolean | {
+      readonly participation?: "off" | "friction" | "all";
+      readonly interviews?: boolean;
       readonly maxProposals?: number;
       readonly everyOutcomes?: number;
       readonly cadence?: "daily" | "weekly" | "monthly";
@@ -164,6 +168,8 @@ export interface GuildHostConfigInput {
         readonly approval?: "user" | "tiered";
       };
       readonly retro?: boolean | {
+        readonly participation?: "off" | "friction" | "all";
+        readonly interviews?: boolean;
         readonly maxProposals?: number;
         readonly everyOutcomes?: number;
         readonly cadence?: "daily" | "weekly" | "monthly";
@@ -307,6 +313,8 @@ export interface GuildHostConfigInput {
         readonly approval?: "user" | "tiered";
       };
       readonly retro?: boolean | {
+        readonly participation?: "off" | "friction" | "all";
+        readonly interviews?: boolean;
         readonly maxProposals?: number;
         readonly everyOutcomes?: number;
         readonly cadence?: "daily" | "weekly" | "monthly";

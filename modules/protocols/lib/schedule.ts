@@ -7,6 +7,7 @@ type Schedule = {
   readonly modes: readonly string[];
   readonly everyOutcomes: number;
   readonly cadence: "daily" | "weekly" | "monthly" | "none";
+  readonly participation?: "all" | "friction";
 };
 
 const schedule = t.struct({
@@ -15,6 +16,7 @@ const schedule = t.struct({
   modes: t.array(t.string({ nonEmpty: true }), { nonEmpty: true }),
   everyOutcomes: t.int({ min: 0 }),
   cadence: t.enum(["daily", "weekly", "monthly", "none"]),
+  participation: t.optional(t.enum(["all", "friction"])),
 });
 
 // A source poll has no read principal. Project these rules into the area so that
@@ -29,9 +31,11 @@ export function scheduleFields(
       list.push(entry);
       byArea.set(area, list);
     };
-    if (retro?.everyOutcomes || retro?.cadence) {
+    const participation = retro?.participation === "off" ? undefined : retro?.participation;
+    if (retro && (retro.everyOutcomes || retro.cadence || participation)) {
       add({
         project,
+        ...(participation ? { participation } : {}),
         repo: "",
         modes: ["retro"],
         everyOutcomes: retro.everyOutcomes ?? 0,

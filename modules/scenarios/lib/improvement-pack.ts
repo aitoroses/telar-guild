@@ -1,5 +1,5 @@
 import { testConfig } from "../../config/index.ts";
-import { improvements, improvementHistory } from "../../queries/index.ts";
+import { improvements, improvementHistory, retroParticipations } from "../../queries/index.ts";
 import { bindChildOn, driveOutcome } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -37,7 +37,7 @@ const approved = {
 } as const;
 const submitted = { _tag: "Submit", summary: "Prevent duplicates" } as const;
 const invalid = { expect: { result: { ok: false, code: "INVALID_ANSWER_SHAPE" } } } as const;
-const launch = (id: string, title: string, tiered = false) =>
+const launch = (id: string, title: string, tiered = false, participation = false) =>
   storyScenario({
     id: scenarioId("guild/" + id),
     title,
@@ -45,7 +45,10 @@ const launch = (id: string, title: string, tiered = false) =>
     origin: {
       kind: "compiled-from-config",
       config: testConfig({
-        retro: { maxProposals: 2 },
+        retro: {
+          maxProposals: 2,
+          ...(participation ? { participation: "all" as const, interviews: true } : {}),
+        },
         garden: { maxProposals: 1 },
         improvements: { approval: tiered ? "tiered" : "user" },
       }),
@@ -67,6 +70,8 @@ const expected = {
   ...details,
   after: [],
   assessments: [],
+  observations: [],
+  observationReason: null,
   at: 1767225600000,
   category: null,
   project,
@@ -75,7 +80,92 @@ const expected = {
   run: "c-000002",
 };
 export function improvementScenarios(): readonly NamedScenarioFile[] {
+  const recorded = (id: string) =>
+    launch(id, "A builder finishes a turn while delivery continues", false, true)
+      .open("$o", {
+        protocol: "outcome",
+        scope: project,
+        data: {
+          project,
+          title: "Add a check",
+          doneWhen: "Catch duplicates",
+          subtraction: "Remove manual check",
+        },
+      })
+      .bindSeat("$builder", { binding: "case", role: "builder", case: "$o" })
+      .runnerReport({
+        seat: "$builder",
+        report: {
+          ref: "run",
+          state: "idle",
+          work: [
+            {
+              id: "w1",
+              startedAt: "2026-01-01T00:00:00Z",
+              endedAt: "2026-01-01T00:00:01Z",
+              evidence: { readings: { usd: 1 }, readingsScope: "turn" },
+            },
+          ],
+        },
+      });
+  const fact = "f-000013";
+  const participationAnswer = {
+    _tag: "OpenParticipationRetro",
+    project,
+    targetOutcome: "c-000002",
+    targetWork: fact,
+  } as const;
+  const inspected = recorded("improvement-participation")
+    .answer(
+      { case: "$a", seat: "$cos", payload: participationAnswer },
+      { bind: { $r: bindChildOn("$a", "retro", "retro") } },
+    )
+    .bindSeat("$retro", { binding: "case", role: "retro", case: "$r" })
+    .answer({
+      case: "$r",
+      seat: "$retro",
+      payload: {
+        _tag: "InterviewNote",
+        question: "How did you start?",
+        recollection: "Read the assignment",
+        verification: "Consistent with scope",
+        evidence: [{ kind: "fact", id: fact, title: "Turn" }],
+      },
+    })
+    .answer(
+      {
+        case: "$r",
+        seat: "$retro",
+        payload: {
+          _tag: "Clean",
+          summary: "No supported change",
+          report: {
+            basis: "interview",
+            environment: "Checks discoverable",
+            assignment: "Scope clear",
+            project: "No source snapshot",
+            evidence: [{ kind: "fact", id: fact, title: "Completed turn" }],
+          },
+        },
+      },
+      { expect: { states: { $r: "closed", $o: "designing" } } },
+    )
+    .build();
   const clean = openRetro("improvement-clean", "A clean retro finishes without triage")
+    .answer(
+      {
+        case: "$r",
+        seat: "$retro",
+        payload: {
+          _tag: "InterviewNote",
+          question: "What happened?",
+          recollection: "Done",
+          verification: "Consistent",
+          evidence: finding.evidence,
+        },
+      },
+      invalid,
+    )
     .answer(
       { case: "$r", seat: "$retro", payload: { _tag: "Clean", summary: "No recurring problems" } },
       { expect: { states: { $r: "closed" } } },
@@ -170,7 +260,7 @@ export function improvementScenarios(): readonly NamedScenarioFile[] {
     mode: "retro",
     repo: null,
   };
-  const adoption = driveOutcome(delivery, {
+  const parked = driveOutcome(delivery, {
     case: "$o",
     lead: "$lead",
     prefix: "ship",
@@ -197,14 +287,39 @@ export function improvementScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $i: "measuring" } } },
     )
     .answer(
-      { case: "$i", seat: "$cos", payload: { _tag: "Effective", ...observation } },
-      { expect: { states: { $i: "closed" } } },
+      {
+        case: "$i",
+        seat: "$cos",
+        payload: { _tag: "AwaitEvidence", reason: "Need more changes with imports" },
+      },
+      { expect: { states: { $i: "observing" } } },
     )
+    .open("$later", {
+      protocol: "outcome",
+      scope: project,
+      data: {
+        project,
+        title: "Reorganize imports",
+        doneWhen: "Imports checked",
+        subtraction: "Remove old imports",
+      },
+    });
+  const reading = { observation: "Duplicate caught before review", evidence: finding.evidence };
+  const adoption = driveOutcome(parked, {
+    case: "$later",
+    lead: "$lead",
+    prefix: "later",
+    project,
+    repo,
+    head: "later-head",
+    from: "designing",
+    to: "closed",
+  })
     .answer(
       {
         case: "$a",
         seat: "$cos",
-        payload: { _tag: "OpenOutcomeRetro", project, targetOutcome: "$o" },
+        payload: { _tag: "OpenOutcomeRetro", project, targetOutcome: "$later" },
       },
       {
         bind: { $target: bindChildOn("$a", "retro", "retro") },
@@ -216,7 +331,30 @@ export function improvementScenarios(): readonly NamedScenarioFile[] {
       { expect: { result: { ok: false, code: "SEAT_NOT_ELIGIBLE" } } },
     )
     .bindSeat("$fresh", { binding: "case", role: "retro", case: "$target" })
-    .answer({ case: "$target", seat: "$fresh", payload: { _tag: "Clean", summary: "No findings" } })
+    .answer({
+      case: "$target",
+      seat: "$fresh",
+      payload: {
+        _tag: "Observe",
+        improvement: "$i",
+        sample: "$o",
+        observation: "Delivery itself must not count",
+        evidence: finding.evidence,
+      },
+    })
+    .answer({
+      case: "$target",
+      seat: "$fresh",
+      payload: { _tag: "Observe", improvement: "$i", sample: "$later", ...reading },
+    })
+    .answer(
+      { case: "$target", seat: "$fresh", payload: { _tag: "Clean", summary: "No new proposals" } },
+      { expect: { states: { $i: "observing", $target: "closed" } } },
+    )
+    .answer(
+      { case: "$i", seat: "$cos", payload: { _tag: "Effective", ...observation } },
+      { expect: { states: { $i: "closed" } } },
+    )
     .build();
   const garden = launch(
     "improvement-weeds",
@@ -340,6 +478,33 @@ export function improvementScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
   return [
+    {
+      scenario: recorded("improvement-participation-due").build(),
+      fileName: "improvement-participation-due.scenario.json",
+      queryProofs: [
+        {
+          view: retroParticipations,
+          args: {},
+          rows: [
+            {
+              case: "c-000001",
+              project,
+              role: "builder",
+              seat: "s-000002",
+              outcome: "c-000002",
+              fact,
+              signal: "idle",
+              answer: participationAnswer,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      scenario: inspected,
+      fileName: "improvement-participation.scenario.json",
+      queryProofs: [{ view: retroParticipations, args: {}, rows: [] }],
+    },
     { scenario: duplicate, fileName: "improvement-duplicate.scenario.json" },
     { scenario: challenge, fileName: "improvement-challenge.scenario.json" },
     { scenario: clean, fileName: "improvement-clean.scenario.json" },
@@ -362,10 +527,14 @@ export function improvementScenarios(): readonly NamedScenarioFile[] {
               reason,
               disposition: "accepted",
               result: "Effective",
+              observationReason: "Need more changes with imports",
+              observations: [
+                { ...reading, improvement: "c-000004", sample: "c-000007", fact: "f-000278" },
+              ],
               after: ["c-000003"],
               assessments: [
                 { ...observation, fact: "f-000154", result: "Inconclusive" },
-                { ...observation, fact: "f-000164", result: "Effective" },
+                { ...observation, fact: "f-000289", result: "Effective" },
               ],
             },
             {

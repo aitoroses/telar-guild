@@ -22,6 +22,12 @@ request for a reply. Garden keeps its independent pruning and experiment loop.
 
 ## Consequences
 
+Withdrawal leaves an outcome in its last working state with a cancelled phase.
+Return the decision to the chief on the same improvement. Allow one replacement
+with User evidence for delivery, or end the improvement as undelivered.
+The original order owns the allowance under [ADR 0139](0139-preserve-acceptance-and-budget-across-attempts.md).
+Only a delivered outcome starts the observation window.
+
 The chief reads suggestions after delivery duties on normal passes. Keep
 work attribution out of status and calendar scheduling. Materialize the turn
 boundaries once before matching actions. This avoids parsing timestamps per

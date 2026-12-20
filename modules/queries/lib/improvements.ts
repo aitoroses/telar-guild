@@ -152,7 +152,7 @@ lifecycle AS (
          COALESCE(i.state, s.stage) AS state,
          CASE WHEN i.state = 'due' THEN 'revisit'
               WHEN i.state = 'measuring' THEN 'evaluate'
-              WHEN i.state = 'delivering' THEN 'deliver'
+              WHEN i.state IN ('delivering','redelivering') THEN CASE WHEN o.id IS NULL THEN 'revisit' ELSE 'deliver' END
               WHEN i.state IN ('deferred','sampling','pending','observing') THEN 'wait'
               WHEN s.triage IS NULL AND s.stage = 'triaging-' || (s.position + 1) THEN 'triage'
          END AS action
@@ -161,6 +161,7 @@ lifecycle AS (
     AND json_extract(i.data, '$.run') = s.run
     AND json_extract(i.data, '$.proposal') = s.proposal AND json_extract(i.data, '$.project') = :project
   LEFT JOIN cases o ON o.parent = i.id AND o.protocol = 'outcome' AND json_extract(o.data, '$.project') = :project
+    AND o.phase != 'cancelled'
   LEFT JOIN observed seen ON seen.improvement=i.id
 )
 SELECT COALESCE(CASE WHEN action = 'deliver' THEN outcome END, improvement, run) AS "case",

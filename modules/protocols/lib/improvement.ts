@@ -1,5 +1,6 @@
 import {
   answer,
+  anyChildEndedIn,
   anyOf,
   append,
   authorize,
@@ -7,7 +8,7 @@ import {
   casesEnded,
   caseRef,
   cause,
-  childrenEndedIn,
+  childrenEnded,
   contract,
   currentCase,
   engine,
@@ -369,7 +370,8 @@ export function investigation(
 
 export const IMPROVEMENT_TURNS: Readonly<Record<string, Turn>> = {
   pending: "system",
-  delivering: "system",
+  delivering: ["chief-of-staff"],
+  redelivering: ["chief-of-staff"],
   deferred: "system",
   due: ["chief-of-staff"],
   measuring: ["chief-of-staff"],
@@ -451,12 +453,55 @@ function deliveryModel() {
     });
   return { data, reply, order, evaluate, assessment };
 }
+function deliverySteps({ data, order }: ReturnType<typeof deliveryModel>) {
+  const recovery = contract(
+    "improvement-recovery",
+    t.union({ RetryDelivery: approve, EndUndelivered: { reason } }),
+  );
+  const ended = childrenEnded({ protocol: outcome, allowEmpty: false });
+  return [
+    // Withdrawal cancels the child in its last working state. Only a closed
+    // outcome can settle delivery. A replacement has a cancelled sibling.
+    ...(["delivering", "redelivering"] as const).flatMap((from) => [
+      step(from + "-shipped", {
+        from,
+        to: "measuring",
+        needs: [ended, anyChildEndedIn(outcome, "closed")],
+      }),
+      step(from + "-stopped", {
+        from,
+        to: "undelivered",
+        needs: [ended, anyChildEndedIn(outcome, ["abandoned", "escalation-closed"])],
+      }),
+      step(from + "-withdrawn", {
+        from,
+        to: "undelivered",
+        needs: [ended, answer(chiefOfStaff, recovery, ["EndUndelivered"])],
+        then: [set(data.reason, fromAnswer("reason"))],
+        guide: guide`After withdrawal, record why delivery stopped. Never measure a cancelled outcome.`,
+      }),
+    ]),
+    step("retry-delivery", {
+      from: "delivering",
+      to: "redelivering",
+      needs: [
+        ended,
+        answer(chiefOfStaff, recovery, ["RetryDelivery"]),
+        authorize(approveImprovement),
+      ],
+      then: [set(data.reason, fromAnswer("reason")), order],
+      guide: guide`Only after withdrawal and with User evidence authorizing delivery, order one replacement with the same scope. Otherwise use EndUndelivered.`,
+    }),
+  ];
+}
 export function improvementProtocol(): AnyProtocol {
-  const { data, reply, order, evaluate, assessment } = deliveryModel();
+  const model = deliveryModel();
+  const { data, reply, order, evaluate, assessment } = model;
   return protocol("improvement", {
     states: [
       "pending",
       "delivering",
+      "redelivering",
       "deferred",
       "due",
       "measuring",
@@ -517,13 +562,7 @@ export function improvementProtocol(): AnyProtocol {
           then: [set(data.reason, fromAnswer("reason")), set(data.disposition, "declined")],
         }),
       ),
-      ...(["closed", "abandoned", "escalation-closed"] as const).map((state) =>
-        step("outcome-" + state, {
-          from: "delivering",
-          to: state === "closed" ? "measuring" : "undelivered",
-          needs: [childrenEndedIn(outcome, state, { allowEmpty: false })],
-        }),
-      ),
+      ...deliverySteps(model),
       step("await-evidence", {
         from: "measuring",
         to: "observing",

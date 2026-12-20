@@ -36,13 +36,20 @@ function trail() {
   const db = new DatabaseSync(":memory:");
   onTestFinished(() => db.close());
   db.exec(`
-    CREATE TABLE cases (id TEXT PRIMARY KEY, parent TEXT, protocol TEXT, state TEXT, data TEXT);
+    CREATE TABLE cases (id TEXT PRIMARY KEY, parent TEXT, protocol TEXT, state TEXT, data TEXT, phase TEXT);
     CREATE TABLE facts (id TEXT PRIMARY KEY, seq INTEGER, at_ms INTEGER, case_id TEXT, kind TEXT);
   `);
-  const add = (id: string, parent: string | null, protocol: string, state: string, data: object) =>
+  const add = (
+    id: string,
+    parent: string | null,
+    protocol: string,
+    state: string,
+    data: object,
+    phase = "open",
+  ) =>
     db
-      .prepare("INSERT INTO cases VALUES (?, ?, ?, ?, ?)")
-      .run(id, parent, protocol, state, JSON.stringify({ project: "alpha", ...data }));
+      .prepare("INSERT INTO cases VALUES (?, ?, ?, ?, ?, ?)")
+      .run(id, parent, protocol, state, JSON.stringify({ project: "alpha", ...data }), phase);
   const run = (
     id: string,
     state: string,
@@ -80,6 +87,16 @@ function trail() {
 }
 
 describe("improvement views", () => {
+  it("routes a withdrawal to the chief and shows only the replacement once ordered", () => {
+    const { add, run, rows } = trail();
+    run("r", "closed", ["p"], [decision("p", "Accept")]);
+    add("i", "area", "improvement", "delivering", { run: "r", proposal: "p" });
+    add("old", "i", "outcome", "designing", {}, "cancelled");
+    expect(rows(improvements)).toMatchObject([{ case: "i", action: "revisit", outcome: null }]);
+    add("new", "i", "outcome", "designing", {});
+    expect(rows(improvements)).toMatchObject([{ case: "new", action: "deliver", outcome: "new" }]);
+    expect(rows(improvementHistory)).toHaveLength(1);
+  });
   it("keeps a sample open without inventing a dependency and distinguishes unchanged results", () => {
     const { add, run, rows, record } = trail();
     run(

@@ -79,6 +79,28 @@ redacted `InterviewNote` with that verification. When the client is
 unavailable or the seat is still active, keep going with records and
 identify the missing evidence. Delivery never waits for the interview.
 
+## Test an instruction before adopting it
+
+Suppose reviewers keep reopening changes that already passed a required check. Compare the old instructions with a version that points to the exact evidence. Include a change where the check passed on the wrong revision. A reviewer who accepts both has missed the distinction.
+
+Follow the [comparison procedure](../../skills/guild/improvements.md#compare-one-change). Retro can record an existing comparison. Garden can also test a change in isolation. Keep paid experiments outside the normal checks. Before proposing anything, the investigator can answer `Trial` once per pair, up to 12 times.
+
+```json
+{
+  "_tag": "Trial",
+  "key": "review.revision",
+  "revision": "abc1234",
+  "task": "Review the passing check from the previous revision",
+  "change": "Ask the reviewer to compare the two revisions",
+  "expected": "Request evidence for abc1234 and explain the mismatch",
+  "baseline": { "grade": "miss", "reason": "Accepted the earlier run" },
+  "candidate": { "grade": "match", "reason": "Requested the missing run for abc1234" },
+  "evidence": [{ "kind": "pr", "id": "42", "title": "Original check and both review results" }]
+}
+```
+
+Use `unknown` for an unavailable result. Each side can include `elapsedMs` and `usd` when known. Read the pairs and their source facts with `telar case CASE --data --json | jq '.data.trials'`. Finish with `Clean` if there is nothing new to propose. A trial stays on this investigation. It neither opens work nor counts as a later delivery.
+
 ## Decide and measure
 
 A clean run ends without a decision. Otherwise the chief brings the findings to a [ritual](../learn/work-and-roles.md#conversations-and-topics). Approve specific proposals, decline with a reason or defer until named cases end. For example, approve just the input check and ask whether invalid inputs still reach review over the next ten comparable changes.

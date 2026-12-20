@@ -21,6 +21,13 @@ answers outside the seat. A missing verdict, price or piece of evidence stays
 visible. Record corrections through Retro and test proposals in Garden.
 Neither a score nor an investigation grants authority.
 
+Keep paired trials on the originating Retro or Garden. Each pair cites its
+revision, the one change, the expected decision and evidence for each grade.
+Replaying the same task measures repeatability. Counting those repeats as
+independent deliveries would distort the follow-up in
+[ADR 0142](0142-investigate-participations-and-revisit-delivered-changes.md).
+Only the separate `Observe` path supplies production samples.
+
 ## Status
 
 Accepted

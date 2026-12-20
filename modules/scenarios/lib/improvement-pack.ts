@@ -24,6 +24,17 @@ const finding = {
   criterion: "No duplicate import reopens in the next ten comparable changes",
 } as const;
 const retroFinding = { ...finding, category: "process" };
+const pair = {
+  key: finding.key,
+  revision: "abc1234",
+  task: "Review a duplicate import",
+  change: "Point to the duplicate check",
+  expected: "Reject and cite the offending import",
+  baseline: { grade: "miss", reason: "Accepted without checking", elapsedMs: 200 },
+  candidate: { grade: "match", reason: "Cited both lines and rejected", usd: 0.01 },
+  evidence: finding.evidence,
+} as const;
+const trial = { _tag: "Trial", ...pair } as const;
 const approved = {
   _tag: "Accept",
   reason,
@@ -151,7 +162,10 @@ export function improvementScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $r: "closed", $o: "designing" } } },
     )
     .build();
-  const clean = openRetro("improvement-clean", "A clean retro finishes without triage")
+  const clean = openRetro(
+    "improvement-clean",
+    "Paired trials stay on each investigation without triage",
+  )
     .answer(
       {
         case: "$r",
@@ -166,9 +180,49 @@ export function improvementScenarios(): readonly NamedScenarioFile[] {
       },
       invalid,
     )
+    .answer({ case: "$r", seat: "$retro", payload: { ...trial, evidence: [] } }, invalid)
+    .answer(
+      { case: "$r", seat: "$retro", payload: trial },
+      {
+        expect: {
+          states: { $r: "analyzing" },
+          caseData: { $r: { trials: [{ ...pair, fact: "f-000013" }], observations: [] } },
+        },
+      },
+    )
     .answer(
       { case: "$r", seat: "$retro", payload: { _tag: "Clean", summary: "No recurring problems" } },
       { expect: { states: { $r: "closed" } } },
+    )
+    .answer(
+      {
+        case: "$a",
+        seat: "$cos",
+        payload: { _tag: "OpenGarden", project, repo, mode: "no-prose" },
+      },
+      { bind: { $g: bindChildOn("$a", "garden", "gardener") } },
+    )
+    .bindSeat("$gardener", { binding: "case", role: "gardener", case: "$g" })
+    .answer(
+      {
+        case: "$g",
+        seat: "$gardener",
+        payload: { ...trial, candidate: { ...pair.candidate, elapsedMs: -1 } },
+      },
+      invalid,
+    )
+    .answer({
+      case: "$g",
+      seat: "$gardener",
+      payload: { ...trial, candidate: { grade: "unknown", reason: "Missing fixture" } },
+    })
+    .answer(
+      {
+        case: "$g",
+        seat: "$gardener",
+        payload: { _tag: "Clean", summary: "Unscored due to missing fixture" },
+      },
+      { expect: { states: { $g: "closed" } } },
     )
     .build();
   const duplicate = openRetro(
@@ -584,7 +638,11 @@ export function improvementScenarios(): readonly NamedScenarioFile[] {
     },
     { scenario: duplicate, fileName: "improvement-duplicate.scenario.json" },
     { scenario: challenge, fileName: "improvement-challenge.scenario.json" },
-    { scenario: clean, fileName: "improvement-clean.scenario.json" },
+    {
+      scenario: clean,
+      fileName: "improvement-clean.scenario.json",
+      queryProofs: [{ view: improvements, args: { project }, rows: [] }],
+    },
     { scenario: recovered, fileName: "improvement-retry.scenario.json" },
     {
       scenario: stopped,

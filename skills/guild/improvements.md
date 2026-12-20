@@ -43,6 +43,16 @@ Read `telar query garden-context PROJECT REPO --limit 0 --json`. Inspect the rep
 
 For a repository instruction gap, try removing the cause first. Then try a check in the standard verification command, a local skill for a longer procedure or a short pointer in the applicable `AGENTS.md`. Remove obsolete text. In a clean copy, repeat the task with only repository instructions. Record whether the old failure is caught, a good change still passes and a contributor can discover the check without Guild. Keep project procedures out of shared role guides.
 
+### Compare one change
+
+Before the first proposal, either investigator can record up to 12 paired comparisons with `Trial`. Retro imports existing results. Garden can also run local experiments under the [workspace rules](improvement-workspace.md). A trial grants no permission to launch agents. Only an authorized operator can supply paid runs outside the investigation.
+
+1. Pick one decision that went wrong. Freeze the expected action and supporting evidence before testing. Include a valid control, an invalid one and an unseen example. Reserve repeats for the original failure.
+2. Keep the revision, task, tools, model and limits fixed. Use fresh isolated copies. Change one thing. Keep the rubric and previous answers outside both copies. Grade the reasoning and the decision before revealing which copy changed. Count requests to repeat a check separately from actual executions.
+3. Record one answer per pair using the same problem key. Cite the source and both results. Mark a missing result `unknown` and omit unavailable timings or prices. Exclude incomplete or mismatched pairs from the comparison. Report tradeoffs and the number of distinct tasks in the summary.
+
+Keep historical trials out of `Observe` and production sample counts. The chief can inspect `data.trials` on the investigation before deciding whether a proposal merits delivery.
+
 ### Submit findings
 
 Answer `Clean` with a summary if nothing warrants action. Otherwise deduplicate and rank first. Answer `Propose` once per finding within the configured limit, **strongest last**. Supply the key, target, title, change, subtraction, done condition, risk and typed evidence. Name a baseline, signal and success criterion. For example, measure invalid inputs reaching review. If two of the last ten changes had the defect, aim for zero in the next ten comparable changes. Retro adds a category. Garden names the enforcement change in `layerShift` and the revision, experiment and measured result in `empiricalEvidence`. End with `Submit` and a short summary.

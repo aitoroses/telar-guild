@@ -84,6 +84,22 @@ const report = t.struct({
   evidence,
 });
 const sample = { improvement: caseRef, sample: caseRef, observation: text, evidence };
+const reading = t.struct({
+  grade: t.enum(["match", "miss", "unknown"]),
+  reason: text,
+  elapsedMs: t.optional(t.int({ min: 0 })),
+  usd: t.optional(t.number({ min: 0 })),
+});
+const trial = {
+  key: text,
+  revision: text,
+  task: text,
+  change: text,
+  expected: text,
+  baseline: reading,
+  candidate: reading,
+  evidence,
+};
 const interviewNote = { question: text, recollection: text, verification: text, evidence };
 const kept = ["key", "title", "doneWhen", "subtraction", "risk", "fact"] as const;
 const approve = { reason, decisions: someDecisions };
@@ -122,6 +138,7 @@ function investigationModel(kind: Investigation, all: readonly InvestigationPoli
     kind + "-finding",
     t.union({
       Propose: schema,
+      Trial: trial,
       Clean: finish,
       Submit: finish,
       ...(kind === "retro" ? { Observe: sample } : {}),
@@ -162,6 +179,10 @@ function investigationModel(kind: Investigation, all: readonly InvestigationPoli
         }
       : {}),
     prompt: t.string(),
+    trials: engine(t.array(t.struct({ ...trial, fact: text })), {
+      default: [],
+      allowFromParentEffect: false,
+    }),
     proposals: engine(t.array(t.struct({ ...schema, fact: text })), {
       default: [],
       allowFromParentEffect: false,
@@ -274,6 +295,22 @@ function collectionSteps(
     }),
   ];
 }
+function recordTrial({ start, analyst, valid, propose }: InvestigationModel) {
+  return step("record-trial", {
+    from: start,
+    to: start,
+    optional: true,
+    needs: [...valid, answer(analyst, propose, ["Trial"])],
+    bound: bound("trials", { max: 12, onLimit: chiefOfStaff }),
+    then: [
+      append(field<readonly Record<string, unknown>[]>("trials"), {
+        ...Object.fromEntries(Object.keys(trial).map((k) => [k, fromAnswer(k)])),
+        fact: cause.fact,
+      }),
+    ],
+  });
+}
+
 export function investigation(
   kind: Investigation,
   all: readonly InvestigationPolicy[],
@@ -297,6 +334,7 @@ export function investigation(
       then: [set(data.summary, fromAnswer("summary"))],
     }),
     cancel(start),
+    recordTrial(model),
   ];
   if (kind === "retro") {
     // Keep evidence on the investigation. Neither answer can mutate the

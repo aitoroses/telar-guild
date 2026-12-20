@@ -143,7 +143,15 @@ export function withInvestigationBrief(
       brief,
       guide:
         base.guide +
-        " Follow skills/guild/improvements.md. Reconstruct the assignment at targetWork within targetOutcome. Interview only when permitted with isolated continuation. Ask an open question, verify recollections and record redacted InterviewNote answers. Use Observe for comparable samples of delivered changes before proposing. Include environment, assignment, project and evidence gaps in the report.",
+        " Follow skills/guild/improvements.md. Reconstruct the assignment at targetWork within targetOutcome. Interview only when permitted with isolated continuation. Ask an open question, verify recollections and record redacted InterviewNote answers. Before proposing, use Trial for existing paired experiments and Observe for comparable production outcomes. Report environment, assignment, project and evidence gaps.",
+    };
+  if (base.name === "gardener" && base.guide)
+    return {
+      ...base,
+      brief,
+      guide:
+        base.guide +
+        " For paired experiments follow skills/guild/improvements.md and record Trial before proposing.",
     };
   if (chief && participations && base.guide)
     return {

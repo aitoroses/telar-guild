@@ -190,59 +190,136 @@ export function improvementScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $r: "cancelled" } } },
     )
     .build();
-  const delivery = openRetro(
+  const accepted = (id: string, title: string) =>
+    openRetro(id, title)
+      .answer({ case: "$r", seat: "$retro", payload: { ...retroFinding, evidence: [] } }, invalid)
+      .answer({
+        case: "$r",
+        seat: "$retro",
+        payload: { ...retroFinding, key: "review", title: "Add a second review" },
+      })
+      .answer({ case: "$r", seat: "$retro", payload: retroFinding })
+      .answer(
+        { case: "$r", seat: "$retro", payload: { ...retroFinding, key: "third" } },
+        { expect: { result: { ok: false, code: "INVALID_ANSWER_SHAPE" } } },
+      )
+      .answer(
+        { case: "$r", seat: "$retro", payload: submitted },
+        {
+          bind: { $topic: bindChildOn("$a", "conversation", "topic") },
+          expect: { states: { $r: "triaging-2" } },
+        },
+      )
+      .answer(
+        {
+          case: "$r",
+          seat: "$cos",
+          payload: { ...approved, decisions: [{ decision: "Enable", why: reason, evidence: [] }] },
+        },
+        { expect: { result: { ok: false, code: "MISSING_AUTHORIZATION_EVIDENCE" } } },
+      )
+      .answer(
+        { case: "$r", seat: "$cos", payload: approved },
+        {
+          bind: {
+            $i: bindChildOn("$a", "improvement", "chief-of-staff"),
+            $o: { kind: "case", protocol: "outcome", forRole: "lead", index: -1 },
+          },
+          expect: {
+            states: { $r: "triaging-1", $i: "delivering" },
+            caseData: { $i: { project, title: finding.title, doneWhen: finding.doneWhen } },
+          },
+        },
+      )
+      .answer({ case: "$r", seat: "$cos", payload: { _tag: "Decline", reason: "" } }, invalid)
+      .answer(
+        {
+          case: "$r",
+          seat: "$cos",
+          payload: { _tag: "Decline", reason: "The compiler catches these" },
+        },
+        { expect: { states: { $r: "closed", $o: "designing" } } },
+      )
+      .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: project });
+  const delivery = accepted(
     "improvement-adoption",
     "The chief considers the highest priority proposal first and needs evidence of approval to order work",
-  )
-    .answer({ case: "$r", seat: "$retro", payload: { ...retroFinding, evidence: [] } }, invalid)
-    .answer({
-      case: "$r",
-      seat: "$retro",
-      payload: { ...retroFinding, key: "review", title: "Add a second review" },
-    })
-    .answer({ case: "$r", seat: "$retro", payload: retroFinding })
-    .answer(
-      { case: "$r", seat: "$retro", payload: { ...retroFinding, key: "third" } },
-      { expect: { result: { ok: false, code: "INVALID_ANSWER_SHAPE" } } },
-    )
-    .answer(
-      { case: "$r", seat: "$retro", payload: submitted },
-      {
-        bind: { $topic: bindChildOn("$a", "conversation", "topic") },
-        expect: { states: { $r: "triaging-2" } },
-      },
-    )
-    .answer(
-      {
-        case: "$r",
-        seat: "$cos",
-        payload: { ...approved, decisions: [{ decision: "Enable", why: reason, evidence: [] }] },
-      },
-      { expect: { result: { ok: false, code: "MISSING_AUTHORIZATION_EVIDENCE" } } },
-    )
-    .answer(
-      { case: "$r", seat: "$cos", payload: approved },
-      {
-        bind: {
-          $i: bindChildOn("$a", "improvement", "chief-of-staff"),
-          $o: { kind: "case", protocol: "outcome", forRole: "lead", index: -1 },
+  );
+  const retry = {
+    case: "$i",
+    seat: "$cos",
+    payload: { ...approved, _tag: "RetryDelivery" },
+  } as const;
+  const replacement = (id: string, title: string) =>
+    accepted(id, title)
+      .answer(retry, { expect: { result: { ok: false, code: "OPEN_CHILDREN_REMAIN" } } })
+      .withdraw(
+        { case: "$o", seat: "$cos", reason: "Premature order" },
+        { expect: { phases: { $o: "cancelled" }, states: { $i: "delivering" } } },
+      )
+      .answer(
+        {
+          ...retry,
+          payload: {
+            ...retry.payload,
+            decisions: [{ decision: "Retry", why: reason, evidence: [] }],
+          },
         },
+        { expect: { result: { ok: false, code: "MISSING_AUTHORIZATION_EVIDENCE" } } },
+      )
+      .answer(retry, {
+        bind: { $next: { kind: "case", protocol: "outcome", forRole: "lead", index: -1 } },
         expect: {
-          states: { $r: "triaging-1", $i: "delivering" },
-          caseData: { $i: { project, title: finding.title, doneWhen: finding.doneWhen } },
+          states: { $i: "redelivering", $next: "designing" },
+          caseData: {
+            $next: {
+              project,
+              title: finding.title,
+              doneWhen: finding.doneWhen,
+              subtraction: finding.subtraction,
+            },
+          },
         },
-      },
-    )
-    .answer({ case: "$r", seat: "$cos", payload: { _tag: "Decline", reason: "" } }, invalid)
+      });
+  const recovered = driveOutcome(
+    replacement(
+      "improvement-retry",
+      "An approved replacement goes through ordinary delivery before measurement",
+    ),
+    {
+      case: "$next",
+      lead: "$lead",
+      prefix: "replacement",
+      project,
+      repo,
+      head: "new-head",
+      from: "designing",
+      to: "closed",
+    },
+  )
     .answer(
       {
-        case: "$r",
+        case: "$i",
         seat: "$cos",
-        payload: { _tag: "Decline", reason: "The compiler catches these" },
+        payload: { _tag: "AwaitEvidence", reason: "Await a comparable change" },
       },
-      { expect: { states: { $r: "closed", $o: "designing" } } },
+      { expect: { states: { $i: "observing" } } },
     )
-    .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: project });
+    .build();
+  const stopped = replacement(
+    "improvement-stop",
+    "A second withdrawal ends without measurement or another order",
+  )
+    .withdraw({ case: "$next", seat: "$cos", reason: "Scope withdrawn" })
+    .answer(
+      {
+        case: "$i",
+        seat: "$cos",
+        payload: { _tag: "EndUndelivered", reason: "No delivery remains" },
+      },
+      { expect: { states: { $i: "undelivered" } } },
+    )
+    .build();
   const observation = {
     before: "2 reopens in ten changes",
     after: "0 reopens in ten comparable changes",
@@ -508,6 +585,12 @@ export function improvementScenarios(): readonly NamedScenarioFile[] {
     { scenario: duplicate, fileName: "improvement-duplicate.scenario.json" },
     { scenario: challenge, fileName: "improvement-challenge.scenario.json" },
     { scenario: clean, fileName: "improvement-clean.scenario.json" },
+    { scenario: recovered, fileName: "improvement-retry.scenario.json" },
+    {
+      scenario: stopped,
+      fileName: "improvement-stop.scenario.json",
+      queryProofs: [{ view: improvements, args: { project }, rows: [] }],
+    },
     {
       scenario: adoption,
       fileName: "improvement-adoption.scenario.json",

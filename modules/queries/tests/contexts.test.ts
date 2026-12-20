@@ -69,6 +69,7 @@ function trail() {
     garden,
     delivery,
     verdict,
+    cancel: (id: string) => db.prepare("UPDATE cases SET phase='cancelled' WHERE id=?").run(id),
     holds: (now: number) => {
       db.prepare("UPDATE clock SET now_ms=?").run(now);
       return db.prepare(deliveryHoldsSql).all();
@@ -438,6 +439,42 @@ describe("delivery budget", () => {
     maxElapsedMinutes: 1,
     maxReopenRounds: 2,
   };
+  it("keeps the original allowance and follows the replacement through closure", () => {
+    const { open, cancel, fact, budget, holds, objectives, close, setTime } = trail();
+    open("proposal", "improvement", service);
+    open(
+      "first",
+      "outcome",
+      { ...service, deliveryBudgets: [{ ...rule, orderKind: "Order", mode: "enforce" }] },
+      "proposal",
+    );
+    fact("paid", "work-recorded", null, {
+      seat_id: "pool",
+      cases: ["first"],
+      evidence: { readingsScope: "turn", readings: { usd: 3 } },
+    });
+    fact("fix", "step-taken", "first", { step: "reopen" });
+    cancel("first");
+    open("next", "outcome", service, "proposal");
+    fact("cap", "answer-recorded", "next", {
+      shape: "outcome-lead-answer",
+      payload: { _tag: "Go", budget: { maxCostUsd: 4 } },
+    });
+    expect(holds(61000)).toMatchObject([
+      { caseId: "next", reason: "Delivery first reached its time limit. User decision required." },
+    ]);
+    expect(budget("next")).toMatchObject([
+      { root: "first", knownUsd: 3, maxCostUsd: 4, reopens: 1 },
+    ]);
+    expect(objectives()).toMatchObject([
+      { root: "first", attempts: 2, next: "next active (unknown)" },
+    ]);
+    close("next");
+    setTime("close-next", 2600);
+    expect(objectives()).toMatchObject([
+      { root: "first", state: "closed", next: "delivered", elapsedMs: 1600 },
+    ]);
+  });
   it("uses the live clock, with a precise next check and no cross-project holds", () => {
     const { open, fact, holds, close, budget } = trail();
     open("root", "outcome", {

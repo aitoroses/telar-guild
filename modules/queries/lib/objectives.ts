@@ -119,7 +119,8 @@ export function objectives(turns: Turns): View<Objective, NoViewArgs> {
         WHEN u.reopens>=u.maxReopenRounds THEN 'review allowance used'
         WHEN u.unknownTurns>0 THEN 'incomplete cost'
         ELSE '' END risk
-    FROM usage u JOIN cases c ON c.id=u.root JOIN history h USING(root)
+    FROM usage u LEFT JOIN improvement_retries r ON r.original=u.root
+    JOIN cases c ON c.id=COALESCE(r.successor,u.root) JOIN history h USING(root)
     JOIN recent z USING(root) JOIN facts f ON f.seq=z.seq
     JOIN facts o ON o.case_id=u.root AND o.kind='case-opened' LEFT JOIN actions a USING(root)
     ORDER BY (c.phase='open') DESC, (risk!='') DESC, z.seq DESC, u.root

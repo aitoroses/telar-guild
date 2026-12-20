@@ -37,6 +37,14 @@ const row: Schema.Decoder<BudgetResult> = Schema.Struct({
 // A replacement's parent can be a different conversation. Only a recorded,
 // same-project link can move it into this tree. UNION collapses duplicate paths.
 export const ownership = (live: boolean): string => `
+improvement_retries AS MATERIALIZED (
+ SELECT a.id original,b.id successor
+ FROM cases p JOIN cases a ON a.parent=p.id JOIN cases b ON b.parent=p.id AND a.id<>b.id
+ JOIN facts first ON first.case_id=a.id AND +first.kind='case-opened'
+ JOIN facts second ON second.case_id=b.id AND +second.kind='case-opened' AND second.seq>first.seq
+ WHERE p.protocol='improvement' AND a.protocol='outcome' AND a.phase='cancelled' AND b.protocol='outcome'
+ AND json_extract(a.data,'$.project')=json_extract(b.data,'$.project')
+),
 links AS MATERIALIZED (
  SELECT DISTINCT a.id original, b.id successor
  FROM cases p CROSS JOIN json_each(p.data,'$.partReplacements') pair
@@ -44,6 +52,7 @@ links AS MATERIALIZED (
  CROSS JOIN cases b ON b.id=json_extract(pair.value,'$.by')
  WHERE p.protocol='outcome' AND a.protocol='outcome' AND b.protocol='outcome'
  AND a.id<>b.id AND json_extract(a.data,'$.project')=json_extract(b.data,'$.project')
+ UNION ALL SELECT original,successor FROM improvement_retries
 ),
 edges AS (
  SELECT c.parent parent,c.id child FROM cases c JOIN cases p ON p.id=c.parent
@@ -66,17 +75,19 @@ selected AS (
 // Keep correlated lookups on the case index. A kind scan per root multiplies trail reads.
 const clocks = `
 lead_limits AS (
- SELECT a.case_id,MIN(json_extract(a.payload,'$.payload.budget.maxElapsedMinutes')) minutes,
+ SELECT COALESCE(r.original,a.case_id) case_id,MIN(json_extract(a.payload,'$.payload.budget.maxElapsedMinutes')) minutes,
  MIN(json_extract(a.payload,'$.payload.budget.maxCostUsd')) usd,MIN(json_extract(a.payload,'$.payload.budget.maxReopenRounds')) rounds
- FROM facts a WHERE a.kind='answer-recorded' AND json_extract(a.payload,'$.shape')='outcome-lead-answer'
- AND json_extract(a.payload,'$.payload._tag')='Go' AND json_type(a.payload,'$.payload.budget')='object' GROUP BY a.case_id
+ FROM facts a LEFT JOIN improvement_retries r ON r.successor=a.case_id
+ WHERE a.kind='answer-recorded' AND json_extract(a.payload,'$.shape')='outcome-lead-answer'
+ AND json_extract(a.payload,'$.payload._tag')='Go' AND json_type(a.payload,'$.payload.budget')='object' GROUP BY COALESCE(r.original,a.case_id)
 ),
 delivery_clock AS (
- SELECT selected.root,c.state,json_extract(c.data,'$.project') project,b.value budget,json_extract(c.data,'$.deliveryExtensions') extensions,
+ SELECT selected.root,active.state,json_extract(c.data,'$.project') project,b.value budget,json_extract(c.data,'$.deliveryExtensions') extensions,
  COALESCE((SELECT MIN(f.at_ms) FROM facts f WHERE f.case_id=selected.root AND +f.kind='step-taken' AND json_extract(f.payload,'$.step')='start'),
  CASE WHEN c.state!='ordered' THEN o.opened_at END) started,
- COALESCE((SELECT MAX(f.at_ms) FROM facts f WHERE f.case_id=selected.root AND +f.kind='case-closed'),(SELECT now_ms FROM clock)) ended
+ COALESCE((SELECT MAX(f.at_ms) FROM facts f WHERE f.case_id=active.id AND +f.kind='case-closed'),(SELECT now_ms FROM clock)) ended
  FROM selected JOIN cases c ON c.id=selected.root JOIN case_own o ON o.case_id=selected.root
+ LEFT JOIN improvement_retries r ON r.original=c.id JOIN cases active ON active.id=COALESCE(r.successor,c.id)
  LEFT JOIN json_each(c.data,'$.deliveryBudgets') b ON json_extract(b.value,'$.orderKind')=
  CASE WHEN COALESCE(json_extract(c.data,'$.specRef'),'')='' THEN 'Order' ELSE 'OrderPart' END
 ),

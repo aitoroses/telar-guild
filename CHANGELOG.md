@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.71.0](https://github.com/aitoroses/telar-guild/compare/v0.70.3...v0.71.0) (2026-12-20)
+
+
+### Features
+
+* record paired trials in Retro and Garden ([7ad36e1](https://github.com/aitoroses/telar-guild/commit/7ad36e15416b595f4867d3cd6a7a93307ec089b5))
+* record paired trials in Retro and Garden ([2049043](https://github.com/aitoroses/telar-guild/commit/2049043e6b22b8762312ed74a5c78a2b7c482106))
+
 ## [0.70.3](https://github.com/aitoroses/telar-guild/compare/v0.70.2...v0.70.3) (2026-12-20)
 
 

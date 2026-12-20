@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.70.3](https://github.com/aitoroses/telar-guild/compare/v0.70.2...v0.70.3) (2026-12-20)
+
+
+### Bug Fixes
+
+* recover a withdrawn improvement delivery without resetting its budget ([7c040ef](https://github.com/aitoroses/telar-guild/commit/7c040ef8e054d380e32f6c08a3bf4bcc72014333))
+* recover a withdrawn improvement delivery without resetting its budget ([861e0e6](https://github.com/aitoroses/telar-guild/commit/861e0e65b01f02d2131360b8062c8d8b837f941f)), closes [#202](https://github.com/aitoroses/telar-guild/issues/202)
+
 ## [0.70.2](https://github.com/aitoroses/telar-guild/compare/v0.70.1...v0.70.2) (2026-12-19)
 
 

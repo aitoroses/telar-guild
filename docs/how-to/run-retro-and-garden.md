@@ -4,7 +4,18 @@ Choose [Retro or Garden](../learn/measures-and-health.md#retro-and-garden) by th
 
 ## Enable investigations
 
-Add `retro: true` and `garden: true` to the top level of the existing team configuration. For a single project, put them in that project's `overrides` instead. See [Retro and garden settings](../reference/config.md#retro-and-garden) for proposal limits and schedules.
+Add either or both settings to your team configuration. For a single project, put them in that project's `overrides`.
+
+```ts
+const investigations = {
+  retro: true,
+  garden: true,
+} as const;
+```
+
+The chief sees a Retro suggestion every five completed outcomes per project and a Garden suggestion every ten per repository. To try Garden after the next delivery, use `garden: { everyOutcomes: 1 }`. Pick any positive integer for either role. [Retro and garden settings](../reference/config.md#retro-and-garden) lists the optional controls.
+
+One successful outcome counts once, even if it took four parts. If it touched two repos, each gets one delivery. Cancelled or escalated work does not count. A successful full investigation starts its next count from the time it opened, so work delivered during the investigation counts next time. A targeted Retro leaves the project count intact.
 
 If upgrading, remove `maintainer` from seating, machine roles and routing. Leave `retro` and `gardener` on their default [manual seating](../learn/configuration-and-seating.md#seating-and-runners). Arrange a disposable, offline VM for [source inspection](../../skills/guild/improvement-workspace.md).
 
@@ -31,15 +42,17 @@ To start with Garden, ask “Can we give callers one obvious way to validate inp
 telar query garden-context alpha alpha-svc --json
 ```
 
-The operator handling each manual seat follows [the investigation instructions](../../skills/guild/improvements.md). The host does not launch a runner for those seats. Use `telar case <id>` to find the owing seat. When more than one manual seat can answer, pass `--seat <seat>` to `telar answer`. Schedules are captured when the area opens. If you configured schedules, `telar query improvements-due --json` lists suggested runs for the chief to open.
+Run `telar query improvements-due --json` to see the chief's suggestions. An existing area uses its history as soon as it adopts the new policy. Even after 50 deliveries, a project gets one Retro suggestion. If the area stays pinned, check the open child named by `telar check` before expecting the schedule to change.
+
+The operator handling each manual seat follows [the investigation instructions](../../skills/guild/improvements.md). The host does not launch a runner for those seats. Use `telar case <id>` to find the owing seat. When more than one manual seat can answer, pass `--seat <seat>` to `telar answer`.
 
 ## Learn from a turn while delivery continues
 
-For example, to inspect difficult turns and review the project every five completed outcomes, replace `retro: true` with this setting before opening the area.
+To also suggest individual turns that showed signs of difficulty, replace `retro: true` with this setting.
 
 ```ts
 const projectPolicy = {
-  retro: { participation: "friction", interviews: true, everyOutcomes: 5 },
+  retro: { participation: "friction" },
 } as const;
 ```
 
@@ -58,7 +71,8 @@ The investigator reads `telar query retro-window alpha OUTCOME --limit 0 --json`
 
 ### Interview a participant
 
-The investigator proposes one question. With `retro.interviews` enabled,
+Retro includes interviews by default. When the record leaves a decision
+unclear, the investigator proposes one question. Before asking it,
 the operator checks that the seat is closed and the entire native session
 can be used. The work fact identifies that session. Later turns can influence
 the answer, including work on other outcomes.

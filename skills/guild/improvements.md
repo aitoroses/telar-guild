@@ -6,7 +6,7 @@ Choose by the question. Ask Retro why an agent made a decision. Ask Garden wheth
 
 Ask what the User wants to learn. Use the project's open area. Check current cases and `telar query improvements-due --json` on your normal pass. Each due row suggests an area answer. Recheck before answering to avoid duplicate runs. A schedule creates no wake itself.
 
-- `OpenRetro` takes a project. `OpenOutcomeRetro` adds a completed `targetOutcome` from that project.
+- `OpenRetro` takes a project. `OpenOutcomeRetro` adds a completed `targetOutcome` from that project. Use one full run for the whole window even when several intervals have passed.
 - For opted-in projects, after delivery duties and due project reviews, check `telar query retro-participations --json`. Recheck before using the suggested `OpenParticipationRetro` on its area. Confirm that `targetWork` belongs to `targetOutcome`. Run at most one Retro per project at a time. Never hold the source outcome for an interview.
 - `OpenGarden` takes a project, its repo id and one mode below. For an explicit challenge use `OpenChallenge` with a `prompt` naming the goal and constraints.
 
@@ -42,6 +42,7 @@ Try deleting a redundant path first. Then clarify module ownership, narrow an AP
 
 Read `telar query garden-context PROJECT REPO --limit 0 --json`. Inspect the repo's own tests, terminology and decisions. Choose one question. Use these companions when available within the same isolation limits. Otherwise run the described experiment with local tools.
 
+- **garden** — Choose the one change that would make the next routine task easier to get right. Follow a recent change through the code, pick the appropriate experiment below and measure the result. A clean report is enough if the evidence supports keeping the current design.
 - **weeds** — Find two occurrences. Show a proposed check catches a past mistake and passes a good control. Prefer design or types, then lint or a behavioral test. Try `pstack:correct` and `pstack:principle-encode-lessons-in-structure`.
 - **shape** — Simplify a frequently changed boundary. Remove an invalid state or a redundant API and rerun checks at the interface. Try `codebase-design`, `improve-codebase-architecture`, `pstack:architect`, `pstack:statechart` and `pstack:thermo-nuclear-code-quality-review`.
 - **formal** — Check a high-consequence invariant and a deliberately broken variant. Report any counterexample. Try `pstack:statechart`, `pstack:create-formal-verification-skill` or `pstack:maintain-formal-verification-skill`.

@@ -58,7 +58,7 @@ const launch = (id: string, title: string, tiered = false, participation = false
       config: testConfig({
         retro: {
           maxProposals: 2,
-          ...(participation ? { participation: "all" as const, interviews: true } : {}),
+          ...(participation ? { participation: "all" as const } : { interviews: false }),
         },
         garden: { maxProposals: 1 },
         improvements: { approval: tiered ? "tiered" : "user" },
@@ -223,6 +223,19 @@ export function improvementScenarios(): readonly NamedScenarioFile[] {
         payload: { _tag: "Clean", summary: "Unscored due to missing fixture" },
       },
       { expect: { states: { $g: "closed" } } },
+    )
+    .answer(
+      { case: "$a", seat: "$cos", payload: { _tag: "OpenGarden", project, repo, mode: "garden" } },
+      { bind: { $general: bindChildOn("$a", "garden", "gardener") } },
+    )
+    .bindSeat("$generalist", { binding: "case", role: "gardener", case: "$general" })
+    .answer(
+      {
+        case: "$general",
+        seat: "$generalist",
+        payload: { _tag: "Clean", summary: "One clear path" },
+      },
+      { expect: { states: { $general: "closed" } } },
     )
     .build();
   const duplicate = openRetro(

@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 import { defineView, type NoViewArgs, type View } from "telar/spec";
 import { TRAIL_DIMENSION_CTES, compactSql } from "./catalog.ts";
 import { attributedWork } from "./contexts.ts";
+import { investigationSchedules } from "./investigation-schedules.ts";
 import { isoToEpochMsSql } from "./costs.ts";
 
 interface Participation {
@@ -41,13 +42,11 @@ const row = Schema.Struct({
 // Keep this separate from status and the inexpensive calendar query. A shared
 // turn can serve several cases. Only attribute actions in the same outcome.
 const sql = compactSql(`
-WITH RECURSIVE policies AS MATERIALIZED (
-  SELECT a.id AS area, f.seq AS start, json_extract(p.value,'$.project') AS project,
+WITH RECURSIVE ${investigationSchedules}, policies AS MATERIALIZED (
+  SELECT a.area, a.opened AS start, json_extract(p.value,'$.project') AS project,
          json_extract(p.value,'$.participation') AS policy
-  FROM cases a JOIN facts f ON f.case_id=a.id AND f.kind='case-opened',
-       json_each(a.data,'$.improvementSchedules') p
-  WHERE a.protocol='area' AND a.phase='open' AND a.state='open'
-    AND json_extract(p.value,'$.participation') IN ('all','friction')
+  FROM area_rules a, json_each(a.rules) p
+  WHERE json_extract(p.value,'$.participation') IN ('all','friction')
 ), runs AS MATERIALIZED (
   SELECT json_extract(data,'$.project') AS project, json_extract(data,'$.targetWork') AS work,
          json_extract(data,'$.targetOutcome') AS outcome, phase

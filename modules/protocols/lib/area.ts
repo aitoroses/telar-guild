@@ -28,7 +28,7 @@ const agentText = (description: string) =>
 
 const MAX_TOPICS_PER_AREA = 500;
 
-const modes = ["weeds", "shape", "formal", "verify", "no-prose"] as const;
+const modes = ["garden", "weeds", "shape", "formal", "verify", "no-prose"] as const;
 const choice = (values: readonly string[]) => {
   const [first, ...rest] = [...new Set(values)];
   if (!first) throw new Error("Cannot offer an empty choice");

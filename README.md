@@ -117,6 +117,8 @@ Two builders missed the same check. **Retro** reconstructs what each builder saw
 
 Either can start independently. Garden can simplify a module or speed up a slow check even when every review passes. After a change ships, the chief looks at comparable work. Did the extra review round disappear?
 
+Set `retro: true` and `garden: true` in your team config. The chief sees a Retro suggestion every five completed outcomes per project and a Garden suggestion every ten per repository. Retro includes interviews when a decision needs explaining.
+
 [Choose an investigation](docs/learn/measures-and-health.md#retro-and-garden) · [Run Retro and Garden](docs/how-to/run-retro-and-garden.md) · [Improve with measures](docs/how-to/improve-with-measures.md)
 
 <a id="how-to-read-guild"></a>

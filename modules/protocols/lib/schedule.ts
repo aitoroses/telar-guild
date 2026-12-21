@@ -42,8 +42,9 @@ export function scheduleFields(
         cadence: retro.cadence ?? "none",
       });
     }
-    const { weeds, rotation } = garden ?? {};
+    const { everyOutcomes, weeds, rotation } = garden ?? {};
     for (const repo of repos) {
+      if (everyOutcomes) add({ project, repo, modes: ["garden"], everyOutcomes, cadence: "none" });
       if (weeds) {
         add({
           project,
@@ -58,13 +59,18 @@ export function scheduleFields(
       }
     }
   }
-  return byArea.size === 0
-    ? {}
-    : {
-        improvementSchedules: engine.byField(t.array(schedule), {
-          field: "area",
-          values: Object.fromEntries(byArea),
-          default: [],
-        }),
-      };
+  if (!byArea.size) return {};
+  const schedules = t.array(schedule);
+  // Areas opened before schedules existed have no snapshot. Their adopted
+  // spec supplies the policy without rewriting a historical opening fact.
+  return {
+    improvementSchedules: {
+      ...engine.byField(schedules, {
+        field: "area",
+        values: Object.fromEntries(byArea),
+        default: [],
+      }),
+      schema: t.optional(schedules),
+    },
+  };
 }

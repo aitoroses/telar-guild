@@ -20,6 +20,7 @@ function trail() {
   onTestFinished(() => db.close());
   db.exec(`
     CREATE TABLE clock (now_ms INTEGER);INSERT INTO clock VALUES(1000);
+    CREATE TABLE spec_artifacts (cases_hash TEXT PRIMARY KEY, canonical_json TEXT);
     CREATE TABLE cases (id TEXT PRIMARY KEY, protocol TEXT, parent TEXT, state TEXT, phase TEXT, data TEXT);
     CREATE TABLE facts (
       seq INTEGER PRIMARY KEY, id TEXT UNIQUE, at_ms INTEGER, kind TEXT, case_id TEXT,

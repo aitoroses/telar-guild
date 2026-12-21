@@ -10,7 +10,7 @@ Ask what the User wants to learn. Use the project's open area. Check current cas
 - For opted-in projects, after delivery duties and due project reviews, check `telar query retro-participations --json`. Recheck before using the suggested `OpenParticipationRetro` on its area. Confirm that `targetWork` belongs to `targetOutcome`. Run at most one Retro per project at a time. Never hold the source outcome for an interview.
 - `OpenGarden` takes a project, its repo id and one mode below. For an explicit challenge use `OpenChallenge` with a `prompt` naming the goal and constraints.
 
-Confirm an operator can cover the manual seat before opening. If the scope is wrong or a draft contains duplicate problem keys, answer `Cancel` with the reason and start a corrected run. A clean run needs no review.
+For automated seats named in the chief's guide, open one due run after delivery duties and let the host return its report. Check the evidence before triage. For a manual seat confirm operator coverage first. If the scope is wrong or a draft contains duplicate problem keys, answer `Cancel` with the reason and start a corrected run. A clean run needs no review.
 
 ## Both investigators
 

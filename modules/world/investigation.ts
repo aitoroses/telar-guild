@@ -1,4 +1,15 @@
-/** Current runner and ACP launch specs cannot isolate an untrusted repository or remove ambient credentials. */
+import * as Schema from "effect/Schema";
+import {
+  defineRunner,
+  RunnerError,
+  type ProcessGrantDecl,
+  type Runner,
+  type RunnerReport,
+  type RunnerSeatRef,
+  type WorldPowers,
+} from "telar/spec";
+
+/** Ordinary ACP and shell seats inherit authority an investigator must never get. */
 export const investigationSeats = {
   retro: { manual: true },
   gardener: { manual: true },
@@ -8,3 +19,157 @@ export const isInvestigator = (role: string): boolean => Object.hasOwn(investiga
 
 export const isolationRequired =
   "Investigation requires isolation from credentials, network and host workspaces.";
+
+export const investigationId = "guild/runner/investigation/1";
+const executable = "guild-investigate";
+export const investigationGrants: readonly ProcessGrantDecl[] = ["start", "poll", "end"].map(
+  (op) => ({
+    executable,
+    args: [op],
+  }),
+);
+
+function invalid(reason: string): never {
+  throw new RunnerError("INVESTIGATION_FAILED", reason);
+}
+
+function key(seat: RunnerSeatRef): string {
+  const { installation, role, binding } = seat;
+  if (!isInvestigator(role) || binding.kind !== "case")
+    invalid("Expected a case-bound investigator");
+  return [installation, seat.seat, binding.case_id, role].join(":");
+}
+
+function call(powers: WorldPowers, op: string, input: object) {
+  const result = powers.process({
+    executable,
+    args: [op],
+    stdin: JSON.stringify(input),
+    timeoutMs: 5000,
+  });
+  if (result.exitCode !== 0) invalid("Investigation worker failed to " + op);
+  return result.stdout;
+}
+
+const fields = Schema.Record(Schema.String, Schema.Unknown);
+const decode = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Union([
+      Schema.Struct({ state: Schema.Literal("working") }),
+      Schema.Struct({ state: Schema.Literal("failed") }),
+      Schema.Struct({
+        state: Schema.Literal("done"),
+        startedAt: Schema.NonEmptyString,
+        endedAt: Schema.NonEmptyString,
+        usd: Schema.optional(Schema.Number.check(Schema.isGreaterThanOrEqualTo(0))),
+        analystUsd: Schema.optional(Schema.Number.check(Schema.isGreaterThanOrEqualTo(0))),
+        summary: Schema.NonEmptyString,
+        proposal: Schema.optional(fields),
+        interview: Schema.optional(fields),
+        report: Schema.optional(fields),
+      }),
+    ]),
+  ),
+);
+
+// Workers return findings only. The runner owns the target and the answer tags.
+// The host checks each answer against the live case and acting seat.
+function poll(ref: string, powers: WorldPowers): RunnerReport {
+  const [, , id, role] = ref.split(":");
+  if (!id || !role || !isInvestigator(role)) invalid("Invalid investigation reference");
+  const current = powers.read.case(id);
+  if (
+    !current ||
+    current.phase !== "open" ||
+    current.protocol !== (role === "retro" ? "retro" : "garden") ||
+    !["analyzing", "gardening", "collecting-1"].includes(current.state)
+  )
+    return { ref, state: "idle" };
+  const result = decode(call(powers, "poll", { ref }));
+  if (result.state === "working") return { ref, state: "working" };
+  if (result.state === "failed")
+    return {
+      ref,
+      state: "idle",
+      lastReply: "Investigation failed. Check the worker before retrying.",
+    };
+  const { startedAt, endedAt, usd, summary, interview, proposal, report } = result;
+  const answers = [];
+  if (current.state !== "collecting-1") {
+    if (interview) {
+      if (role !== "retro" || current.data["interviews"] !== true)
+        invalid("Interview not permitted");
+      answers.push({ case: id, payload: { ...interview, _tag: "InterviewNote" } });
+    }
+    if (proposal) answers.push({ case: id, payload: { ...proposal, _tag: "Propose" } });
+  }
+  answers.push({
+    case: id,
+    payload: {
+      _tag: proposal ? "Submit" : "Clean",
+      summary,
+      ...(report && role === "retro" ? { report } : {}),
+    },
+  });
+  return {
+    ref,
+    state: "idle",
+    answers,
+    work: [
+      {
+        id: ref,
+        startedAt,
+        endedAt,
+        cases: [id],
+        ...(usd === undefined && result.analystUsd === undefined
+          ? {}
+          : {
+              evidence: {
+                readings: usd === undefined ? { "analyst.usd": result.analystUsd } : { usd },
+                readingsScope: "turn",
+              },
+            }),
+      },
+    ],
+  };
+}
+
+export const investigationRunner: Runner<
+  typeof investigationId,
+  Record<string, never>
+> = defineRunner({
+  id: investigationId,
+  options: Schema.toStandardSchemaV1(Schema.Record(Schema.String, Schema.Never)),
+  wake({ seat, debts, ref }, powers) {
+    const identity = key(seat);
+    if (ref !== undefined && ref !== identity) invalid("Mismatched investigation");
+    const id = seat.binding.kind === "case" ? seat.binding.case_id : "";
+    const current = powers.read.case(id);
+    if (
+      !current ||
+      current.phase !== "open" ||
+      current.protocol !== (seat.role === "retro" ? "retro" : "garden") ||
+      !debts.some((d) => d.case === id && d.role === seat.role)
+    )
+      invalid("No matching investigation debt");
+    if (ref === undefined) {
+      const { project, repo, mode, prompt, targetOutcome, targetWork, interviews } = current.data;
+      call(powers, "start", {
+        ref: identity,
+        project,
+        repo,
+        mode,
+        prompt,
+        targetOutcome,
+        targetWork,
+        interviews,
+      });
+    }
+    return { ref: identity, state: "working" };
+  },
+  poll: ({ ref }, powers) => poll(ref, powers),
+  end({ seat, ref }, powers) {
+    if (ref !== key(seat)) invalid("Mismatched investigation");
+    call(powers, "end", { ref });
+  },
+});

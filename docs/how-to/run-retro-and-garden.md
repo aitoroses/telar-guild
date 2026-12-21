@@ -17,7 +17,7 @@ The chief sees a Retro suggestion every five completed outcomes per project and 
 
 One successful outcome counts once, even if it took four parts. If it touched two repos, each gets one delivery. Cancelled or escalated work does not count. A successful full investigation starts its next count from the time it opened, so work delivered during the investigation counts next time. A targeted Retro leaves the project count intact.
 
-If upgrading, remove `maintainer` from seating, machine roles and routing. Leave `retro` and `gardener` on their default [manual seating](../learn/configuration-and-seating.md#seating-and-runners). Arrange a disposable, offline VM for [source inspection](../../skills/guild/improvement-workspace.md).
+If upgrading, remove `maintainer` from seating, machine roles and routing. Choose [automated](#automate-investigations) or [manual seating](../learn/configuration-and-seating.md#seating-and-runners) independently for each role.
 
 Check the configuration. Let the host adopt it on its next pass or run one pass yourself.
 
@@ -45,6 +45,25 @@ telar query garden-context alpha alpha-svc --json
 Run `telar query improvements-due --json` to see the chief's suggestions. An existing area uses its history as soon as it adopts the new policy. Even after 50 deliveries, a project gets one Retro suggestion. If the area stays pinned, check the open child named by `telar check` before expecting the schedule to change.
 
 The operator handling each manual seat follows [the investigation instructions](../../skills/guild/improvements.md). The host does not launch a runner for those seats. Use `telar case <id>` to find the owing seat. When more than one manual seat can answer, pass `--seat <seat>` to `telar answer`.
+
+## Automate investigations
+
+The chief can open a due investigation during a normal turn. A dedicated runner takes the case, collects evidence and returns a report. A clean report closes the case. A proposal goes to the chief for triage under the existing approval policy. Schedules alone never start a paid turn.
+
+The host needs a trusted `guild-investigate` executable on its service path. The installation owns its model, authentication, process isolation and spend limits. Use [the worker contract](../reference/runners.md#guildrunnerinvestigation1) and the [reference analysis](../../scripts/investigation-analysis.ts) to connect those services. Keep the executable outside project worktrees. Without it, leave the seats manual.
+
+Review which projects can send selected records, instructions and tooling excerpts to that provider. Retro can also [interview a participant](#interview-a-participant) through Telar. Confirm permission for the entire source session or set `retro: { interviews: false }`.
+
+Add these entries to the existing `seating.roles` and run `telar check`. The explicit `manual: false` replaces the manual default.
+
+```ts
+const investigator = { manual: false, runner: "guild/runner/investigation/1" } as const;
+const roles = { retro: investigator, gardener: investigator };
+```
+
+Run `telar query improvements-due --json`. Ask the chief to open one suggestion. Follow it with `telar case <id> --data --json` and check its summary, proposal and evidence. A failed worker leaves the run open. Check its user service in the journal before cancelling and reopening. To return to manual operation, finish or cancel open investigations first, then remove the runner entries.
+
+The reference analysis samples one outcome in the window and up to ten recent outcomes for context. Give it pinned Git objects and keep repository code out of the analysis process. Use [manual investigation](../../skills/guild/improvement-workspace.md) for experiments requiring a build or a writable copy. An interview can cost extra. If its price is unknown the worker can report just the analyst subtotal in `analyst.usd`.
 
 ## Learn from a turn while delivery continues
 

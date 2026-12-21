@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_GUILD_SEATING,
   GUILD_ACP_RUNTIME_ID,
+  GUILD_RUNNERS,
   admitRunnerSurfaces,
   deriveRunnerProcessGrants,
   guildAcpRuntime,
@@ -19,7 +20,7 @@ const profile = {
 const merged = (settings: GuildSeating) => mergeSeating(DEFAULT_GUILD_SEATING, settings) ?? {};
 
 describe.each(["retro", "gardener"])("%s isolation", (role) => {
-  it("stays manual under a team's ACP seating and rejects every launch override", () => {
+  it("stays manual under a team's ACP seating and rejects general purpose overrides", () => {
     const ordinary = merged({ roles: { builder: { profile } } });
     expect(ordinary.roles?.[role]).toEqual({ manual: true });
     expect(admitRunnerSurfaces(ordinary)).toEqual([]);
@@ -36,6 +37,92 @@ describe.each(["retro", "gardener"])("%s isolation", (role) => {
       expect(problems[0]?.message).toContain("isolation");
       expect(deriveRunnerProcessGrants(setting)).toEqual({ guild: [], std: [] });
     }
+  });
+
+  it("only grants the investigation worker its three fixed operations", () => {
+    const runner = GUILD_RUNNERS[1].id;
+    const enabled = merged({ roles: { [role]: { manual: false, runner } } });
+    expect(admitRunnerSurfaces(enabled)).toEqual([]);
+    expect(deriveRunnerProcessGrants(enabled)).toEqual({
+      guild: ["start", "poll", "end"].map((op) => ({
+        executable: "guild-investigate",
+        args: [op],
+      })),
+      std: [],
+    });
+    expect(admitRunnerSurfaces(merged({ roles: { [role]: { runner } } }))).not.toEqual([]);
+    expect(admitRunnerSurfaces({ roles: { builder: { runner } } })).not.toEqual([]);
+    expect(admitRunnerSurfaces({ runner })).not.toEqual([]);
+  });
+
+  it("binds the relay to its case, resumes polling and ignores output after closure", () => {
+    const runner = GUILD_RUNNERS[1];
+    const id = "c-000001";
+    const seat = {
+      installation: "team",
+      role,
+      seat: "s-000001",
+      binding: { kind: "case", case_id: id },
+    } as const;
+    const current = {
+      id,
+      protocol: role === "retro" ? "retro" : "garden",
+      state: role === "retro" ? "analyzing" : "gardening",
+      data: { project: "app", interviews: role === "retro" },
+      parent: null,
+      scope: null,
+      phase: "open" as const,
+    };
+    const operations: string[] = [];
+    let response: object = { state: "working" };
+    const startedAt = "2026-01-01T00:00:00Z",
+      endedAt = "2026-01-01T00:00:01Z";
+    const powers: WorldPowers = {
+      read: fakeRead({ cases: [current] }),
+      roots: {},
+      files: fakeFiles(),
+      network() {
+        throw new Error("network");
+      },
+      process(req) {
+        operations.push(...(req.args ?? []));
+        return { stdout: JSON.stringify(response), stderr: "", exitCode: 0, startedAt, endedAt };
+      },
+    };
+    const input = {
+      seat,
+      options: {},
+      continuing: false,
+      prompt: "",
+      debts: [{ case: id, role, shape: "answer" }],
+    };
+    expect(() => runner.wake({ ...input, debts: [] }, powers)).toThrow();
+    const { ref } = runner.wake(input, powers);
+    runner.wake({ ...input, ref, continuing: true }, powers);
+    expect(runner.poll({ ref, options: {} }, powers).state).toBe("working");
+    response = {
+      state: "done",
+      summary: "One fix",
+      startedAt,
+      endedAt,
+      usd: 0.1,
+      proposal: { _tag: "Accept", title: "One fix" },
+      case: "c-999999",
+    };
+    const done = runner.poll({ ref, options: {} }, powers);
+    expect(done.answers).toEqual([
+      { case: id, payload: { _tag: "Propose", title: "One fix" } },
+      { case: id, payload: { _tag: "Submit", summary: "One fix" } },
+    ]);
+    expect(done.work?.[0]?.evidence?.readingsScope).toBe("turn");
+    expect(
+      runner.poll(
+        { ref, options: {} },
+        { ...powers, read: fakeRead({ cases: [{ ...current, phase: "cancelled" }] }) },
+      ).answers,
+    ).toBeUndefined();
+    runner.end({ seat, ref, options: {} }, powers);
+    expect(operations).toEqual(["start", "poll", "poll", "end"]);
   });
 
   it("refuses direct launch before reading files, opening worktrees or starting a process", () => {

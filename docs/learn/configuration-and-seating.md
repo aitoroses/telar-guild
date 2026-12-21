@@ -35,7 +35,7 @@ Binding a role's model or runner directly inside protocol rules would force prot
 
 Guild's default seating seats no automated role, and no other role takes an unseated role's work: `telar check` refuses a configuration that leaves a role the work needs without a seat, with `UNKNOWN_RUNNER`. The bb runner `guild/runner/bb/1` was removed ([ADR 0129](../adr/0129-the-bb-runner-is-unregistered-and-bb-stays-a-surface.md)), and admission refuses a seating that names it with `RETIRED_RUNNER`. bb stays available as the [`guild/surface/bb/1`](../reference/runners.md#guildsurfacebb1) inbox and attach surface.
 
-The `retro` and `gardener` seats require manual operation. Guild refuses a runner or runtime for them because neither can isolate an experiment from host credentials and the original checkout.
+Retro and Garden default to manual seats. To [automate investigations](../how-to/run-retro-and-garden.md#automate-investigations), explicitly seat either on `guild/runner/investigation/1`. The analyst receives selected evidence and returns findings. Ordinary development runtimes inherit authority these roles cannot use.
 
 <details>
 <summary>Seating versus the priority role</summary>

@@ -21,18 +21,29 @@ import {
   type AdmittedGuildConfig,
 } from "../config/index.ts";
 import { GUILD_ROLE_NAMES, type GuildRole } from "../primitives/index.ts";
-import { investigationSeats, isInvestigator, isolationRequired } from "./investigation.ts";
+import {
+  investigationSeats,
+  isInvestigator,
+  isolationRequired,
+  investigationRunner,
+  investigationId,
+  investigationGrants,
+} from "./investigation.ts";
 import { GUILD_ACP_RUNTIME_ID } from "./runtime/acp.ts";
 import { SEAT_BASE_GRANT, SEAT_RETURN_GRANTS } from "./workspace/index.ts";
 
-export type GuildRunners = readonly [typeof claudeCodeRunner];
-export const GUILD_RUNNERS: GuildRunners = Object.freeze([claudeCodeRunner] as const);
+export type GuildRunners = readonly [typeof claudeCodeRunner, typeof investigationRunner];
+export const GUILD_RUNNERS: GuildRunners = Object.freeze([
+  claudeCodeRunner,
+  investigationRunner,
+] as const);
 
 export type RunnerSurface = "interactive" | "headless";
 export type GuildRunnerId = GuildRunners[number]["id"];
 
 export const GUILD_RUNNER_SURFACES: Readonly<Record<GuildRunnerId, RunnerSurface>> = Object.freeze({
   [CLAUDE_CODE_RUNNER_ID]: "headless",
+  [investigationId]: "headless",
 });
 
 export const INTERACTIVE_GUILD_ROLES: readonly GuildRole[] = Object.freeze([
@@ -58,10 +69,27 @@ export function admitRunnerSurfaces(seating: GuildSeating): readonly AdmissionPr
     message: RETIRED_RUNNER_REASON,
     fix: RETIRED_RUNNER_FIX,
   }));
+  if (seating.runner === investigationId)
+    problems.push({
+      path: "seating.runner",
+      message: "Investigation runner cannot be the default",
+      fix: "Assign it to retro or gardener only.",
+    });
+  for (const [role, entry] of Object.entries(seating.roles ?? {})) {
+    if (entry.runner === investigationId && !isInvestigator(role))
+      problems.push({
+        path: "seating.roles." + role,
+        message: "Expected an investigator",
+        fix: "Assign it to retro or gardener only.",
+      });
+  }
   for (const role of Object.keys(investigationSeats)) {
     const entry = seating.roles?.[role];
     if (
       entry === undefined ||
+      (entry.manual === false &&
+        entry.runner === investigationId &&
+        Object.keys(entry).every((key) => key === "manual" || key === "runner")) ||
       (entry.manual === true && Object.keys(entry).every((key) => key === "manual"))
     ) {
       continue;
@@ -69,7 +97,7 @@ export function admitRunnerSurfaces(seating: GuildSeating): readonly AdmissionPr
     problems.push({
       path: "seating.roles." + role,
       message: isolationRequired,
-      fix: "Remove the role from machine.roles and seating.roles, or use a manual seat.",
+      fix: "Use a manual seat or explicitly select the investigation runner with manual: false.",
     });
   }
   for (const role of INTERACTIVE_GUILD_ROLES) {
@@ -394,15 +422,19 @@ export function deriveRunnerProcessGrants(
     runners.add(seating.runner);
   }
   let usesGuildRuntime = false;
+  let investigates = false;
   for (const [name, role] of Object.entries(roles)) {
+    if (isInvestigator(name) && role.manual === false && role.runner === investigationId)
+      investigates = true;
     if (isInvestigator(name) || role.manual === true) continue;
     const profiles = roleProfiles(role);
     if (profiles === undefined) runners.add(role.runner ?? seating.runner);
     else if (profiles.some((p) => p.runtime === GUILD_ACP_RUNTIME_ID)) usesGuildRuntime = true;
   }
-  const guild = usesGuildRuntime
-    ? Object.freeze([...GIT_WORKSPACE_GRANT, SEAT_BASE_GRANT, ...SEAT_RETURN_GRANTS])
-    : Object.freeze([]);
+  const guild = Object.freeze([
+    ...(usesGuildRuntime ? [...GIT_WORKSPACE_GRANT, SEAT_BASE_GRANT, ...SEAT_RETURN_GRANTS] : []),
+    ...(investigates ? investigationGrants : []),
+  ]);
   const std = runners.has(CLAUDE_CODE_RUNNER_ID)
     ? [Object.freeze({ executable: "claude", argsPrefix: Object.freeze([] as const) })]
     : [];
@@ -456,7 +488,7 @@ export function attachRunnerGrants(
     out[key] = Object.freeze({
       ...existing,
       process: Object.freeze([...(existing?.process ?? []), ...list]),
-      ...(key === "guild"
+      ...(key === "guild" && list.includes(SEAT_BASE_GRANT)
         ? {
             roots: mergeRoots(existing?.roots, GUILD_RUNNER_ROOTS),
             files: mergeFiles(existing?.files, GUILD_RUNNER_FILES),

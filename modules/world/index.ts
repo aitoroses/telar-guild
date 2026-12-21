@@ -18,6 +18,7 @@ import {
   type RunnerSurface,
 } from "./grants.ts";
 import { guildObservers, type GuildObservers } from "./observers.ts";
+import { investigationId, investigationSeats } from "./investigation.ts";
 
 export {
   DEFAULT_GUILD_SEATING,
@@ -101,6 +102,7 @@ export interface GuildWorldOptions {
 }
 
 export interface GuildWorld {
+  readonly automatedInvestigators: readonly string[];
   readonly observers: GuildObservers;
   readonly grants: Readonly<Record<string, GranteeGrantsDecl>>;
   readonly runners: GuildRunners;
@@ -109,6 +111,10 @@ export interface GuildWorld {
 /** Single entry point for everything guild contributes to the world: observers, grants, and runners. */
 export function guildWorld(config: AdmittedGuildConfig, options?: GuildWorldOptions): GuildWorld {
   return Object.freeze({
+    automatedInvestigators: Object.keys(investigationSeats).filter((role) => {
+      const seat = options?.seating?.roles?.[role];
+      return seat?.manual === false && seat.runner === investigationId;
+    }),
     observers: guildObservers(config, options?.grants?.githubApi),
     grants: guildRosterGrants(config, options?.grants, options?.seating),
     runners: GUILD_RUNNERS,

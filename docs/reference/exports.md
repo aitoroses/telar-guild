@@ -178,7 +178,14 @@ import type {
 
 export const checkRoleSeating = (
   roleSeating: RoleSeating,
-): ({ readonly manual?: boolean } & GuildRunnerChoice) | RuntimeSeating => roleSeating;
+):
+  | ({ readonly manual?: boolean } & GuildRunnerChoice)
+  | RuntimeSeating
+  | {
+      readonly manual: false;
+      readonly runner: "guild/runner/investigation/1";
+      readonly options?: never;
+    } => roleSeating;
 ```
 
 Per-role entry under [`Seating`](#seating)`.roles`. Set `manual: true` for human-driven seats (such as `user`), seat the role on runtime profiles with a [`RuntimeSeating`](#runtimeseating), or supply a [`GuildRunnerChoice`](#guildrunnerchoice) to override the default runner or options for that role.

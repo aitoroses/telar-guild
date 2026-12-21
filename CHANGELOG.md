@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.73.0](https://github.com/aitoroses/telar-guild/compare/v0.72.0...v0.73.0) (2026-12-21)
+
+
+### Features
+
+* run Retro and Garden through a case-bound investigation runner ([#470](https://github.com/aitoroses/telar-guild/issues/470)) ([b942ca3](https://github.com/aitoroses/telar-guild/commit/b942ca3d2062dd5c5c3bbcc91d8414e658080b81))
+
 ## [0.72.0](https://github.com/aitoroses/telar-guild/compare/v0.71.1...v0.72.0) (2026-12-21)
 
 

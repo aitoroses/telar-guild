@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.71.1](https://github.com/aitoroses/telar-guild/compare/v0.71.0...v0.71.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* distinguish Retro and Garden in investigation guidance ([c13e9e9](https://github.com/aitoroses/telar-guild/commit/c13e9e9c53abcf1284041ceb280b55d9dd96edad))
+* distinguish Retro and Garden in investigation guidance ([39e546d](https://github.com/aitoroses/telar-guild/commit/39e546d64cb03ae0a7ca00a1a1ba09f8a6e26dc3))
+
 ## [0.71.0](https://github.com/aitoroses/telar-guild/compare/v0.70.3...v0.71.0) (2026-12-20)
 
 

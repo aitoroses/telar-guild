@@ -8,6 +8,8 @@ Use the tools in [mise.toml](mise.toml). Run `pnpm install --frozen-lockfile`, t
 
 **Could a team with an unfamiliar toolchain use this instruction unchanged?** Keep role duties and delivery guarantees in Guild. Put project procedures in the repository that owns them. Prefer a check that contributors can run. When it covers a rule, remove the redundant prompt text. Keep a short pointer where judgment is still needed. Apply [ADR 0132](docs/adr/0132-repositories-own-their-working-instructions.md) to Guild itself.
 
+**Retro improves the decisions agents make. Garden reduces the decisions agents need to make.** When changing these roles, keep both investigations independent. See [ADR 0143](docs/adr/0143-retro-and-garden.md).
+
 ## The truth
 
 Decisions decide, and everything else derives from them. Before you design, write a ticket, or call a question open, search these, newest first:

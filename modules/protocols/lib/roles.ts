@@ -119,6 +119,9 @@ const followUpBrief: RoleProtocolBriefInput = {
   ],
 };
 
+const retroPurpose = "Retro improves the decisions agents make.";
+const gardenPurpose = "Garden reduces the decisions agents need to make.";
+
 export function withInvestigationBrief(
   base: AnyRole,
   enabled: readonly AnyProtocol[],
@@ -142,6 +145,8 @@ export function withInvestigationBrief(
       ...base,
       brief,
       guide:
+        retroPurpose +
+        " " +
         base.guide +
         " Follow skills/guild/improvements.md. Reconstruct the assignment at targetWork within targetOutcome. Interview only when permitted with isolated continuation. Ask an open question, verify recollections and record redacted InterviewNote answers. Before proposing, use Trial for existing paired experiments and Observe for comparable production outcomes. Report environment, assignment, project and evidence gaps.",
     };
@@ -150,16 +155,21 @@ export function withInvestigationBrief(
       ...base,
       brief,
       guide:
+        gardenPurpose +
+        " " +
         base.guide +
-        " For paired experiments follow skills/guild/improvements.md and record Trial before proposing.",
+        " Look for choices to remove in code, module boundaries and tooling, even when reviews pass. Measure the cost of safeguards. Follow skills/guild/improvements.md and record paired experiments with Trial before proposing.",
     };
-  if (chief && participations && base.guide)
+  if (chief && base.guide)
     return {
       ...base,
       brief,
       guide:
         base.guide +
-        " On normal passes after delivery duties, check retro-participations and improvements. Prioritize a due project window. Confirm isolated manual coverage and recheck the suggestion before opening one Retro per project. Review new observations against the original criterion before deciding.",
+        ` ${retroPurpose} ${gardenPurpose} Each can start independently where enabled. Reuse the problem key when findings overlap.` +
+        (participations
+          ? " On normal passes after delivery duties, check retro-participations and improvements. Prioritize a due project window. Confirm isolated manual coverage and recheck the suggestion before opening one Retro per project. Review new observations against the original criterion before deciding."
+          : ""),
     };
   return { ...base, brief };
 }

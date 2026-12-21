@@ -89,11 +89,15 @@ export default guild.config({
 
 ## Retro and Garden
 
-Repeated reopens tell you work took extra passes. They rarely tell you which change would prevent the next one.
+Every contributor puts new code in the right module. Does the module boundary make the choice obvious, or does each contributor have to ask the same question?
 
-**Retro** examines work in one project. A full Retro looks back to the start of the last completed full Retro. A targeted Retro examines one outcome or one recorded turn on it and leaves that window intact. For example, a reviewer may have finished while the builder prepares a fix. Retro can inspect the review immediately. The next project review can reuse its report.
+**Retro improves the decisions agents make.** It starts with real work in one project. Which clues did the builder use to choose the module? Which ones were missing? Retro can ask the participant and check the answer against the code and the record at that revision.
 
-**Garden** tests an idea on one repository in isolation. For those two reviews, the gardener might try a validation check against both past inputs and a valid control. A project can use either investigation independently. Neither needs an ideal document.
+A full Retro looks back to the start of the last completed full Retro. A targeted Retro examines one outcome or one recorded turn on it and leaves that window intact. For example, Retro can inspect a finished review while the builder prepares a fix. The next project review can reuse its report.
+
+**Garden reduces the decisions agents need to make.** It starts with one repository. If three modules offer the same operation, the gardener can try exposing it through one public API. In an isolated copy, the gardener checks that existing callers still work and that a new caller has one obvious place to start.
+
+Either investigation can start on its own. Garden needs no prior incident. Neither needs an ideal document.
 
 ## Improvements
 

@@ -528,6 +528,19 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     }
   });
 
+  it("gives each investigator its purpose and the chief both routing cues", () => {
+    const { roles } = guildInstallation(testConfig({ retro: true, garden: true }));
+    for (const [name, purpose] of [
+      ["retro", "Retro improves the decisions agents make."],
+      ["gardener", "Garden reduces the decisions agents need to make."],
+    ] as const) {
+      const summary = roles[name]?.guide?.split("\n\n")[0] ?? "";
+      expect(summary).toContain(purpose);
+      expect(summary.length).toBeLessThanOrEqual(800);
+      expect(roles["chief-of-staff"]?.guide).toContain(purpose);
+    }
+  });
+
   it("keeps the default config spec cases hash stable with no observers", () => {
     const canon = (value: unknown): string => {
       if (Array.isArray(value)) return `[${value.map(canon).join(",")}]`;

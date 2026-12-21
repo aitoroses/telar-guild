@@ -1,6 +1,6 @@
 # Run Retro and Garden
 
-Find out why reviews keep catching the same issue, test a fix and check whether it helps. Start with a [configured team](configure-your-team.md) and a project with completed work. This example uses project `alpha` and repo `alpha-svc`. Replace both with your own ids.
+Choose [Retro or Garden](../learn/measures-and-health.md#retro-and-garden) by the question you want answered. Start with a [configured team](configure-your-team.md). This example uses project `alpha` and repo `alpha-svc`. Replace both with your own ids.
 
 ## Enable investigations
 
@@ -23,7 +23,9 @@ Ask “Which review findings keep coming back in alpha?” The chief opens [Retr
 telar query retro-window alpha all --limit 0 --json
 ```
 
-Look for matching findings across outcomes. If two reviews caught the same invalid input, ask for a Garden `weeds` pass in `alpha-svc` to test whether a check would catch both. You can also start with Garden directly.
+Look for matching findings across outcomes. Ask which evidence the reviewer had when they accepted each change.
+
+To start with Garden, ask “Can we give callers one obvious way to validate input in `alpha-svc`?” The chief can open a `shape` investigation even if no review has flagged a problem.
 
 ```sh
 telar query garden-context alpha alpha-svc --json

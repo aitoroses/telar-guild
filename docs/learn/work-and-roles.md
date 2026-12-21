@@ -42,8 +42,8 @@ Each role has a seat binding and a trail view.
 | `builder`        | The **builder** building an outcome's change from the design                                                                      | `case`          | `lineage` |
 | `verifier`       | The **verifier** writing and running an outcome's proof blindly                                                                   | `case`          | `blind`   |
 | `reviewer`       | The **reviewer** trying to break the result and auditing tests                                                                    | `case`          | `blind`   |
-| `retro`          | Examines the history of completed work for one project                                                                            | `case`          | `all`     |
-| `gardener`       | Tests proposed changes to one repository in isolation                                                                             | `case`          | `all`     |
+| `retro`          | Reconstructs decisions in real work and identifies what would help agents choose well                                             | `case`          | `all`     |
+| `gardener`       | Finds choices a repository can eliminate and tests simpler defaults in isolation                                                  | `case`          | `all`     |
 
 A `blind` view restricts a seat to its own case and parent metadata. A `lineage` view exposes the case's ancestor chain. An `all` view sees every case in the installation. Each role also declares a concise `brief` (case fields and a recent `decisions` section) so `telar show` prints compact text (`telar.show/2`) under 8 KB per debt, while `telar case <id>` renders each protocol's declared `display` title, ordered fields, and `decisions` section.
 

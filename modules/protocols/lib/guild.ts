@@ -304,7 +304,12 @@ function installationRoles(
     (p) => p.retro?.participation === "all" || p.retro?.participation === "friction",
   );
   const roles: readonly AnyRole[] = guildRoles.map((original) => {
-    const base = withInvestigationBrief(original, improvementProtocols, participations);
+    const base = withInvestigationBrief(
+      original,
+      improvementProtocols,
+      participations,
+      options?.world?.automatedInvestigators,
+    );
     const withBrief =
       config.data.federation && (base.name === "user" || base.name === "chief-of-staff")
         ? { ...base, brief: withDelegationBrief(base.brief) }

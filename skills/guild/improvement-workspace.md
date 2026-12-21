@@ -1,6 +1,6 @@
 # Inspect a pinned snapshot
 
-Retro and Garden use manual seats. For Retro, start with the closed cases and their evidence. Only prepare source when you need to verify a claim. For Garden, choose the repository named in the case. In both cases check that the repository belongs to the case's project.
+Use this procedure for manual investigations that need a source copy. The [automated worker](../../docs/how-to/run-retro-and-garden.md#automate-investigations) reads selected Git objects without running repository code. For Retro, start with the closed cases and their evidence. Only prepare source when you need to verify a claim. For Garden, choose the repository named in the case. In both cases check that the repository belongs to the case's project.
 
 ## Export the source
 

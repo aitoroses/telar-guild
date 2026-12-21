@@ -253,7 +253,10 @@ describe("guildWorld", () => {
 
 describe("admitRunnerSurfaces", () => {
   it("classifies guild runners and refuses headless runners on interactive roles", () => {
-    expect(GUILD_RUNNER_SURFACES).toEqual({ [CLAUDE_CODE_RUNNER_ID]: "headless" });
+    expect(GUILD_RUNNER_SURFACES).toEqual({
+      [CLAUDE_CODE_RUNNER_ID]: "headless",
+      "guild/runner/investigation/1": "headless",
+    });
     expect(INTERACTIVE_GUILD_ROLES).toEqual(["chief-of-staff", "area", "area-architect", "topic"]);
 
     expect(admitRunnerSurfaces(DEFAULT_GUILD_SEATING)).toEqual([]);

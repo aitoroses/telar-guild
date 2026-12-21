@@ -134,6 +134,7 @@ export type RuntimeSeating = {
 );
 
 export type RoleSeating =
+  | { readonly manual: false; readonly runner: "guild/runner/investigation/1"; readonly options?: never }
   | ({
       readonly manual?: boolean;
     } & GuildRunnerChoice)

@@ -126,6 +126,7 @@ export function withInvestigationBrief(
   base: AnyRole,
   enabled: readonly AnyProtocol[],
   participations: boolean,
+  automated: readonly string[] = [],
 ): AnyRole {
   if (!enabled.length || !isRoleBriefMap(base.brief)) return base;
   const chief = base.name === "chief-of-staff";
@@ -166,9 +167,13 @@ export function withInvestigationBrief(
       brief,
       guide:
         base.guide +
-        ` ${retroPurpose} ${gardenPurpose} Each can start independently where enabled. Confirm manual coverage and recheck improvements-due before opening a suggested run. Reuse the problem key when findings overlap.` +
+        ` ${retroPurpose} ${gardenPurpose} Each can start independently where enabled. Reuse the problem key when findings overlap.` +
+        (automated.length
+          ? ` Automated seats: ${automated.join(", ")}. After delivery duties, recheck improvements-due and open one due run for these seats without asking. Wait for the report before opening another. Triage proposals under the existing approval policy.`
+          : " Recheck improvements-due before opening a suggested run.") +
+        " Confirm coverage for manual seats." +
         (participations
-          ? " On normal passes after delivery duties, check retro-participations and improvements. Prioritize a due project window. Confirm isolated manual coverage and recheck the suggestion before opening one Retro per project. Review new observations against the original criterion before deciding."
+          ? " On normal passes after delivery duties, check retro-participations and improvements. Prioritize a due project window. Recheck the suggestion before opening one Retro per project. Review new observations against the original criterion before deciding."
           : ""),
     };
   return { ...base, brief };

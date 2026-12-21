@@ -19,13 +19,30 @@ describe("improvement policies", () => {
     const admitted = testConfig({ garden: true, projects: [{ ...project, repos: [repo] }] });
     expect(admitted.projects[0]?.data.repos[0]).not.toHaveProperty("idealPath");
   });
-  it("omits unconfigured projects and keeps both protocols manual by default", () => {
+  it("keeps both off until enabled and includes interviews with Retro", () => {
     const ordinary = testConfig();
     expect(ordinary.data.defaults).not.toHaveProperty("retro");
     expect(improvementPolicies(ordinary)).toEqual([]);
     expect(improvementPolicies(testConfig({ improvements: { approval: "tiered" } }))).toEqual([]);
     expect(improvementPolicies(testConfig({ retro: true, garden: true }))).toEqual([
-      { ...identity, approval: "user", retro: { maxProposals: 5 }, garden: { maxProposals: 5 } },
+      {
+        ...identity,
+        approval: "user",
+        retro: { maxProposals: 5, everyOutcomes: 5, interviews: true },
+        garden: { maxProposals: 5, everyOutcomes: 10 },
+      },
+    ]);
+    expect(
+      improvementPolicies(
+        testConfig({ retro: { everyOutcomes: 2 }, garden: { everyOutcomes: 3 } }),
+      ),
+    ).toEqual([
+      {
+        ...identity,
+        approval: "user",
+        retro: { maxProposals: 5, everyOutcomes: 2, interviews: true },
+        garden: { maxProposals: 5, everyOutcomes: 3 },
+      },
     ]);
   });
 
@@ -56,10 +73,15 @@ describe("improvement policies", () => {
       {
         ...identity,
         approval: "tiered",
-        retro: { everyOutcomes: 5, maxProposals: 5 },
+        retro: { everyOutcomes: 5, maxProposals: 5, interviews: true },
         garden: { maxProposals: 3, weeds: "weekly", rotation },
       },
-      { project: "manual", area: "core", approval: "user", retro: { maxProposals: 5 } },
+      {
+        project: "manual",
+        area: "core",
+        approval: "user",
+        retro: { maxProposals: 5, everyOutcomes: 5, interviews: true },
+      },
     ]);
     expect(improvementPolicies(testConfig(cfg.raw))).toEqual(improvementPolicies(cfg));
   });
@@ -70,7 +92,7 @@ describe("improvement policies", () => {
       areas: base.areas.map((a) => ({
         ...a,
         overrides: {
-          retro: { maxProposals: 10, cadence: "daily" },
+          retro: { maxProposals: 10, cadence: "daily", interviews: false },
           garden: { weeds: { everyOutcomes: 1 }, maxProposals: 1 },
         },
       })),
@@ -79,7 +101,7 @@ describe("improvement policies", () => {
       {
         ...identity,
         approval: "user",
-        retro: { maxProposals: 10, cadence: "daily" },
+        retro: { maxProposals: 10, cadence: "daily", interviews: false },
         garden: { weeds: { everyOutcomes: 1 }, maxProposals: 1 },
       },
     ]);
@@ -92,6 +114,8 @@ describe("improvement policies", () => {
     [{ retro: { maxProposals: 11 } }, "retro.maxProposals"],
     [{ retro: { maxProposals: 0 } }, "retro.maxProposals"],
     [{ retro: { everyOutcomes: -2 } }, "retro.everyOutcomes"],
+    [{ garden: { everyOutcomes: 0 } }, "garden.everyOutcomes"],
+    [{ garden: { everyOutcomes: 1.5 } }, "garden.everyOutcomes"],
     [{ defaults: { retro: { cadence: "sometimes" } } }, "defaults.retro.cadence"],
     [{ garden: { weeds: { everyOutcomes: 0.1 } } }, "garden.weeds.everyOutcomes"],
     [{ garden: { rotation: { every: "daily", modes: ["verify"] } } }, "garden.rotation.every"],

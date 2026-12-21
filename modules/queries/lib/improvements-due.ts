@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import { defineView, type NoViewArgs, type View } from "telar/spec";
 import { compactSql } from "./catalog.ts";
+import { investigationSchedules } from "./investigation-schedules.ts";
 
 interface Due {
   readonly case: string;
@@ -36,41 +37,51 @@ const row = Schema.Struct({
 // Use the opening sequence of a successful run. Events during the investigation
 // still count, including on a tied clock. A targeted retro never drains the window.
 // The first calendar boundary follows area opening, weeks start Monday in UTC.
+// Filter cases before looking up facts by (case_id, seq). With the reverse
+// join order SQLite can scan the unindexed case projection for each fact.
 const sql = compactSql(`
-WITH schedules AS (
-  SELECT a.id AS area, f.at_ms AS start, j.key AS slot,
+WITH ${investigationSchedules}, schedules AS (
+  SELECT a.area, a.opened, a.start, j.key AS slot,
          json_extract(j.value, '$.project') AS project,
          json_extract(j.value, '$.repo') AS repo,
          json_extract(j.value, '$.modes') AS modes,
          json_extract(j.value, '$.everyOutcomes') AS threshold,
          json_extract(j.value, '$.cadence') AS cadence
-  FROM cases a JOIN facts f ON f.case_id = a.id AND f.kind = 'case-opened',
-       json_each(a.data, '$.improvementSchedules') j
-  WHERE a.protocol = 'area' AND a.phase = 'open' AND a.state = 'open'
+  FROM area_rules a, json_each(a.rules) j
 ),
-runs AS (
+runs AS MATERIALIZED (
   SELECT r.phase, r.state, f.seq, f.at_ms, json_extract(r.data, '$.project') AS project,
          CASE WHEN r.protocol = 'retro' THEN '' ELSE json_extract(r.data, '$.repo') END AS repo,
          json_extract(r.data, '$.mode') AS mode
-  FROM cases r JOIN facts f ON f.case_id = r.id AND f.kind = 'case-opened'
+  FROM cases r CROSS JOIN facts f ON f.case_id = r.id AND f.kind = 'case-opened'
   WHERE r.protocol IN ('retro', 'garden') AND (r.phase IN ('open','final-pending-effects')
     OR COALESCE(json_extract(r.data, '$.targetOutcome'), '') = '')
 ),
 windows AS (
-  SELECT s.*, COALESCE(MAX(r.seq), 0) AS cursor, COALESCE(MAX(r.at_ms), s.start) AS anchor,
+  SELECT s.*, COALESCE(MAX(r.seq), s.opened) AS cursor, COALESCE(MAX(r.at_ms), s.start) AS anchor,
          json_extract(s.modes, '$[' || (COUNT(r.seq) % json_array_length(s.modes)) || ']') AS mode
   FROM schedules s LEFT JOIN runs r ON r.project = s.project AND r.repo = s.repo
-    AND r.phase = 'closed' AND r.state = 'closed' AND r.mode IN (SELECT value FROM json_each(s.modes))
+    AND r.seq > s.opened AND r.phase = 'closed' AND r.state = 'closed' AND r.mode IN (SELECT value FROM json_each(s.modes))
   WHERE NOT EXISTS (SELECT 1 FROM runs active WHERE active.project = s.project
     AND active.repo = s.repo AND active.phase IN ('open', 'final-pending-effects'))
   GROUP BY s.area, s.slot
 ),
+outcomes AS MATERIALIZED (
+  SELECT id, parent, phase, state, json_extract(data,'$.project') AS project,
+         json_extract(data,'$.repo') AS repo, COALESCE(json_extract(data,'$.outcomeTier'),'root') AS tier
+  FROM cases WHERE protocol='outcome'
+),
 activity AS (
   SELECT w.*, COUNT(DISTINCT o.id) AS activity
-  FROM windows w JOIN cases o ON o.protocol = 'outcome' AND json_extract(o.data, '$.project') = w.project
-  JOIN facts f ON f.case_id = o.id AND f.seq > w.cursor
-  WHERE (w.mode = 'retro' AND f.kind = 'case-closed') OR
-        (w.mode != 'retro' AND w.repo = json_extract(o.data, '$.repo') AND f.kind = 'step-taken'
+  FROM windows w JOIN outcomes o ON o.project = w.project
+  CROSS JOIN facts f ON f.case_id = o.id AND f.seq > w.cursor AND f.kind IN ('case-closed', 'step-taken')
+  WHERE (w.mode IN ('retro','garden') AND f.kind='case-closed' AND o.phase='closed' AND o.state='closed'
+         AND o.tier='root'
+         AND (w.mode='retro' OR w.repo=o.repo OR EXISTS (
+           SELECT 1 FROM outcomes part WHERE part.parent=o.id AND part.project=w.project
+             AND part.phase='closed' AND part.state='closed' AND part.repo=w.repo
+         ))) OR
+        (w.mode NOT IN ('retro','garden') AND w.repo = o.repo AND f.kind='step-taken'
          AND json_extract(f.payload, '$.step') = 'merged')
   GROUP BY w.area, w.slot
 ),

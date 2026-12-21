@@ -144,20 +144,37 @@ export interface ImprovementPolicy {
   };
 }
 
-/** One policy per opted-in project. A boolean true enables manual runs only. */
+/** Normalize shorthand once. Explicit schedules keep their original cadence. */
 export function improvementPolicies(config: AdmittedGuildConfig): readonly ImprovementPolicy[] {
   return config.projects.flatMap(({ data }) => {
     const settings = resolveSettings(config, { projectId: data.id, areaId: data.area });
-    const retro = settings.retro?.value;
-    const garden = settings.garden?.value;
+    const retro = settings.retro?.value === true ? {} : settings.retro?.value;
+    const garden = settings.garden?.value === true ? {} : settings.garden?.value;
     if (!retro && !garden) return [];
     return [
       {
         project: data.id,
         area: data.area,
         approval: settings.improvements?.value?.approval ?? "user",
-        ...(retro ? { retro: { maxProposals: 5, ...(retro === true ? {} : retro) } } : {}),
-        ...(garden ? { garden: { maxProposals: 5, ...(garden === true ? {} : garden) } } : {}),
+        ...(retro
+          ? {
+              retro: {
+                maxProposals: 5,
+                interviews: true,
+                ...(retro.cadence ? {} : { everyOutcomes: 5 }),
+                ...retro,
+              },
+            }
+          : {}),
+        ...(garden
+          ? {
+              garden: {
+                maxProposals: 5,
+                ...(garden.weeds || garden.rotation ? {} : { everyOutcomes: 10 }),
+                ...garden,
+              },
+            }
+          : {}),
       },
     ];
   });

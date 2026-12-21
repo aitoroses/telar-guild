@@ -166,7 +166,7 @@ export function withInvestigationBrief(
       brief,
       guide:
         base.guide +
-        ` ${retroPurpose} ${gardenPurpose} Each can start independently where enabled. Reuse the problem key when findings overlap.` +
+        ` ${retroPurpose} ${gardenPurpose} Each can start independently where enabled. Confirm manual coverage and recheck improvements-due before opening a suggested run. Reuse the problem key when findings overlap.` +
         (participations
           ? " On normal passes after delivery duties, check retro-participations and improvements. Prioritize a due project window. Confirm isolated manual coverage and recheck the suggestion before opening one Retro per project. Review new observations against the original criterion before deciding."
           : ""),

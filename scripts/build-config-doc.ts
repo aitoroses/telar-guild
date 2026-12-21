@@ -80,8 +80,8 @@ function isSection(value: string): value is Section {
 
 const RAW_META_ROWS = `
 improvements.approval | top | \`"user"\` | Choose \`"user"\` (default) or \`"tiered"\` | Approval policy shared by retro and garden | Project policy | |
-retro | top | \`{ everyOutcomes: 5 }\` | Positive outcome count, valid cadence and proposal limit | Enable retrospectives for each project | Project policy | |
-garden | top | \`{ weeds: "weekly" }\` | Valid weeds schedule, rotation and proposal limit | Enable project maintenance | Project policy | |
+retro | top | \`true\` | Boolean or settings with a positive outcome count | Suggest Retro every five completed outcomes per project | Project policy | |
+garden | top | \`true\` | Boolean or settings with a positive outcome count | Suggest Garden every ten completed outcomes per repo | Project policy | |
 defaults.improvements.approval | defaults | \`"tiered"\` | Same as \`improvements.approval\` | Override the top-level approval policy | Project policy | |
 defaults.retro | defaults | \`{ cadence: "monthly" }\` | Same as \`retro\` | Replace the top-level retro setting | Project policy | |
 defaults.garden | defaults | \`true\` | Same as \`garden\` | Replace the top-level garden setting | Project policy | |
@@ -417,13 +417,15 @@ export function renderConfigReference(
     "",
     "## Retro and garden",
     "",
-    "Both are off by default. Use `true` for manual runs or an object to set a schedule or proposal limit. Each run accepts up to `maxProposals` proposals (1 to 10, default 5). Set `improvements.approval` to `user` (default) or `tiered` for both.",
+    "Both are off by default. Set `retro: true` to suggest Retro every five completed outcomes per project. Set `garden: true` to suggest Garden every ten per repository. Change either interval with a positive integer, for example `garden: { everyOutcomes: 3 }`. See [Run Retro and Garden](../how-to/run-retro-and-garden.md).",
     "",
-    "Each project resolves `retro`, `garden` and `improvements` separately. Project overrides take precedence over area overrides, then `defaults`, then top-level settings. Each value replaces the entire inherited setting. Use `retro: false` to disable an inherited retrospective or `retro: true` to keep it manual. Repository overrides cannot change project policy.",
+    "Retro includes interviews when the investigator needs to clarify a decision. Set `retro: { interviews: false }` to use records alone. Interviews still require permission and isolated continuation. The chief checks `telar query improvements-due` on normal passes. Suggestions never wake a seat or launch a session.",
     "",
-    "Set `retro.participation` to `friction` for turns with signs of difficulty or `all` for every eligible turn. The default is `off`. The chief checks `telar query retro-participations --json` on normal passes. Each suggestion names one recorded turn on one outcome. Set `retro.interviews: true` to permit interview notes when an operator can provide isolated continuation. This grants no runtime access. Interviews default to disabled. See [Run Retro and Garden](../how-to/run-retro-and-garden.md).",
+    "Each project resolves `retro`, `garden` and `improvements` separately. Project overrides take precedence over area overrides, then `defaults`, then top-level settings. Each value replaces the entire inherited setting. Use `false` to disable an inherited investigation. Repository overrides cannot change project policy.",
     "",
-    "For `retro`, set `everyOutcomes` to a positive integer or `cadence` to `daily`, `weekly` or `monthly`. For `garden`, set `weeds` to `weekly` or `{ everyOutcomes: 5 }`. An optional `rotation` takes `every` (`weekly` or `monthly`) and a non-empty list of distinct `modes` drawn from `shape`, `formal`, `verify` and `no-prose`. Challenge requires a manual prompt. Schedules are recorded when an area opens. The chief checks `telar query improvements-due` on normal passes. The query suggests answers for active windows and does not wake a seat.",
+    "Each run accepts up to `maxProposals` proposals (1 to 10, default 5). Set `improvements.approval` to `user` (default) or `tiered` for both. Set `retro.participation` to `friction` for turns with signs of difficulty or `all` for every eligible turn. The default is `off`. The chief finds these separate suggestions with `telar query retro-participations --json`.",
+    "",
+    "Existing schedules keep their timing. An explicit `retro.cadence` (`daily`, `weekly` or `monthly`) replaces the default interval. The same applies to Garden with `weeds` (`weekly` or `{ everyOutcomes: 5 }`) or `rotation` (`every` set to `weekly` or `monthly` and distinct `modes` from `shape`, `formal`, `verify` and `no-prose`). These specialized Garden schedules count merged outcomes. Challenge requires a manual prompt.",
     "",
     "## Built-in project kinds",
     "",

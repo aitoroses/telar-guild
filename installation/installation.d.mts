@@ -48,6 +48,7 @@ export interface GuildHostConfigInput {
     readonly cadence?: "daily" | "weekly" | "monthly";
   };
   readonly garden?: boolean | {
+    readonly everyOutcomes?: number;
     readonly maxProposals?: number;
     readonly weeds?: "weekly" | {
       readonly everyOutcomes: number;
@@ -116,6 +117,7 @@ export interface GuildHostConfigInput {
       readonly cadence?: "daily" | "weekly" | "monthly";
     };
     readonly garden?: boolean | {
+      readonly everyOutcomes?: number;
       readonly maxProposals?: number;
       readonly weeds?: "weekly" | {
         readonly everyOutcomes: number;
@@ -175,6 +177,7 @@ export interface GuildHostConfigInput {
         readonly cadence?: "daily" | "weekly" | "monthly";
       };
       readonly garden?: boolean | {
+        readonly everyOutcomes?: number;
         readonly maxProposals?: number;
         readonly weeds?: "weekly" | {
           readonly everyOutcomes: number;
@@ -320,6 +323,7 @@ export interface GuildHostConfigInput {
         readonly cadence?: "daily" | "weekly" | "monthly";
       };
       readonly garden?: boolean | {
+        readonly everyOutcomes?: number;
         readonly maxProposals?: number;
         readonly weeds?: "weekly" | {
           readonly everyOutcomes: number;

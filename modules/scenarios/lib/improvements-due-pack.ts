@@ -19,13 +19,13 @@ export function improvementsDueProof(): NamedScenarioFile {
       },
     ],
     {
-      retro: { everyOutcomes: 1, cadence: "daily" },
-      garden: { rotation: { every: "monthly", modes: ["verify", "shape"] } },
+      retro: { everyOutcomes: 1 },
+      garden: { everyOutcomes: 1 },
     },
   );
   const opened = storyScenario({
     id: scenarioId("guild/story-37-active-improvement-windows"),
-    title: "The chief sees one answer per active project or repository after the UTC boundary",
+    title: "One completed delivery can make both independent investigations due",
     stories: [storyId("story-37")],
     origin: { kind: "compiled-from-config", config },
   })
@@ -64,8 +64,8 @@ export function improvementsDueProof(): NamedScenarioFile {
           {
             ...common,
             repo,
-            mode: "verify",
-            answer: { _tag: "OpenGarden", project, repo, mode: "verify" },
+            mode: "garden",
+            answer: { _tag: "OpenGarden", project, repo, mode: "garden" },
           },
         ],
       },

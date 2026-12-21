@@ -10,8 +10,9 @@ const repo = "alpha-svc";
 function fixture() {
   const db = new DatabaseSync(":memory:");
   db.exec(`
-    CREATE TABLE cases (id TEXT PRIMARY KEY, protocol TEXT, phase TEXT, state TEXT, data TEXT);
-    CREATE TABLE facts (seq INTEGER PRIMARY KEY, case_id TEXT, kind TEXT, at_ms INTEGER, payload TEXT);
+    CREATE TABLE cases (id TEXT PRIMARY KEY, protocol TEXT, phase TEXT, state TEXT, data TEXT, parent TEXT);
+    CREATE TABLE facts (seq INTEGER PRIMARY KEY, case_id TEXT, kind TEXT, at_ms INTEGER, payload TEXT, spec_version TEXT DEFAULT 'next');
+    CREATE TABLE spec_artifacts (cases_hash TEXT PRIMARY KEY, canonical_json TEXT);
     CREATE TABLE clock (now_ms INTEGER);
   `);
   db.prepare("INSERT INTO clock VALUES (?)").run(sunday);
@@ -19,11 +20,12 @@ function fixture() {
     db
       .prepare("INSERT INTO facts(case_id,kind,at_ms,payload) SELECT ?,?,now_ms,? FROM clock")
       .run(id, kind, JSON.stringify({ step }));
-  const open = (id: string, protocol: string, data: object) => {
-    db.prepare("INSERT INTO cases VALUES (?, ?, 'open', 'open', ?)").run(
+  const open = (id: string, protocol: string, data: object, parent: string | null = null) => {
+    db.prepare("INSERT INTO cases VALUES (?, ?, 'open', 'open', ?, ?)").run(
       id,
       protocol,
       JSON.stringify(data),
+      parent,
     );
     event(id, "case-opened");
   };
@@ -32,6 +34,7 @@ function fixture() {
     event(id, "case-closed");
   };
   open("a", "area", {
+    area: "core",
     improvementSchedules: [
       { project, repo: "", modes: ["retro"], everyOutcomes: 2, cadence: "weekly" },
       { project, repo, modes: ["weeds"], everyOutcomes: 2, cadence: "none" },
@@ -43,6 +46,17 @@ function fixture() {
     event(id, "step-taken", "merged");
   };
   return {
+    adopt(everyOutcomes: number) {
+      const core = [
+        { project, repo: "", modes: ["retro"], everyOutcomes, cadence: "none" },
+        { project, repo, modes: ["garden"], everyOutcomes, cadence: "none" },
+      ];
+      const improvementSchedules = { byField: { values: { core } } };
+      db.prepare("INSERT INTO spec_artifacts VALUES ('next', ?)").run(
+        JSON.stringify({ protocols: { area: { engineManagedFields: { improvementSchedules } } } }),
+      );
+      event("a", "case-moved");
+    },
     open,
     end,
     merge,
@@ -58,6 +72,29 @@ function fixture() {
 }
 
 describe("improvements-due", () => {
+  it("uses the adopted frequency and counts a successful split once when its root closes", () => {
+    using t = fixture();
+    t.adopt(1);
+    t.open("failed", "outcome", { project, repo });
+    t.end("failed", "abandoned");
+    t.open("root", "outcome", { project });
+    for (const id of ["one", "two"]) {
+      t.open(id, "outcome", { project, repo, outcomeTier: "part" }, "root");
+      t.end(id);
+    }
+    expect(t.due()).toEqual([]);
+    t.end("root");
+    expect(t.due()).toEqual([
+      ["retro", 1],
+      ["garden", 1],
+    ]);
+    t.open("run", "garden", { project, repo, mode: "garden" });
+    t.end("run");
+    expect(t.due()).toEqual([["retro", 1]]);
+    t.merge("third", "other");
+    t.end("third");
+    expect(t.due()).toEqual([["retro", 2]]);
+  });
   it("uses only new closed outcomes since the last full retro started even on a tied clock", () => {
     using trail = fixture();
     trail.merge("first", "other");

@@ -255,6 +255,7 @@ export interface ImprovementSettings {
   readonly garden?:
     | boolean
     | {
+        readonly everyOutcomes?: number;
         readonly maxProposals?: number;
         readonly weeds?: "weekly" | { readonly everyOutcomes: number };
         readonly rotation?: {
@@ -295,6 +296,7 @@ export const improvementFields: {
     Schema.Union([
       Schema.Boolean,
       Schema.Struct({
+        everyOutcomes: opt(PositiveInt),
         maxProposals,
         weeds: opt(
           Schema.Union([Schema.Literal("weekly"), Schema.Struct({ everyOutcomes: PositiveInt })]),

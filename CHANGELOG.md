@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.72.0](https://github.com/aitoroses/telar-guild/compare/v0.71.1...v0.72.0) (2026-12-21)
+
+
+### Features
+
+* simplify Retro and Garden configuration ([b7def23](https://github.com/aitoroses/telar-guild/commit/b7def23d8b72816ca235e2c39f368cd368dbdee4))
+* simplify Retro and Garden configuration ([9513484](https://github.com/aitoroses/telar-guild/commit/95134846b808b17876f32f80c7fecc6cbc3799d3))
+
 ## [0.71.1](https://github.com/aitoroses/telar-guild/compare/v0.71.0...v0.71.1) (2026-12-21)
 
 

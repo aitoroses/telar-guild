@@ -59,13 +59,13 @@ The role that answers for quality and order across one area (the User, 2026-11-3
 _Avoid_: chief architect.
 
 **Retro**:
-A case that examines completed work in one project. Its `retro` seat reads the evidence and proposes changes. This role replaces the former `maintainer` role. Historical facts keep their original role names (the User, 2026-12-12, [ADR 0122](docs/adr/0122-retro-learns-from-execution.md)).
+A case that examines decisions in one project's work. Its `retro` seat reconstructs what an agent knew at the time and proposes ways to improve future decisions ([ADR 0143](docs/adr/0143-retro-and-garden.md)). This role replaces the former `maintainer` role. Historical facts keep their original role names (the User, 2026-12-12, [ADR 0122](docs/adr/0122-retro-learns-from-execution.md)).
 
 **Participation**:
 One recorded turn attributed to one outcome. A Retro can examine it while delivery continues. A shared turn can contribute to several outcomes (the User, 2026-12-19, [ADR 0142](docs/adr/0142-investigate-participations-and-revisit-delivered-changes.md)).
 
 **Gardener**:
-The seat that tests proposals for one Garden case in isolation (the User, 2026-12-12, [ADR 0123](docs/adr/0123-garden-tests-proposals-in-isolation.md)).
+The seat that looks for choices a repository can remove and tests a simpler default in isolation ([ADR 0143](docs/adr/0143-retro-and-garden.md)).
 
 **Seating**:
 The configuration of which model and effort sit in each role, kept apart from the rules. It is not a lease of an account, which the priority role makes while running (the User, 2026-11-27, decision 7; [ADR 0005](docs/adr/0005-seating-and-account-pools-replace-the-roster.md)). In telar's terms it is part of a version's roster part ([telar ADR 0009](https://github.com/aitoroses/telar/blob/main/docs/adr/0009-a-version-has-a-cases-part-and-a-roster-part.md)).
@@ -275,7 +275,7 @@ How far a codebase is from its ideal. Guild checks the repo's declared measures 
 _Avoid_: health file (it is a view), vital signs (those are guild's).
 
 **Garden**:
-A case that investigates one repository and tests a way to improve it (the User, 2026-12-12, [ADR 0123](docs/adr/0123-garden-tests-proposals-in-isolation.md)).
+A case that investigates how one repository's code, architecture or tooling can make the right action the default ([ADR 0143](docs/adr/0143-retro-and-garden.md)).
 _Avoid_: codebase quality, tech debt.
 
 **Gardening**:

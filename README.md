@@ -110,15 +110,14 @@ for and who can move it forward. A stopped attempt remains visible.
 
 ## How does the team improve?
 
-Two builders missed the same check. A reviewer caught it twice. Put that check in the repository's standard verification command and point to it from `AGENTS.md`. Now anyone running that command gets the feedback before review.
+> **Retro improves the decisions agents make.**\
+> **Garden reduces the decisions agents need to make.**
 
-Start with `telar query vital-signs`. If reviews keep reopening for the same reason, look at the findings behind the number.
+Two builders missed the same check. **Retro** reconstructs what each builder saw and why both thought the work was ready. **Garden** asks why anyone had to remember a separate command. It tries adding the check to the default command, measures the cost and tests whether the reminder can go.
 
-- **Retro** examines completed work. Where did the team lose time, and what keeps going wrong?
-- **Garden** tests a concrete improvement in an isolated copy. Could a type, check or test catch the same mistake earlier?
-- **Follow-up** connects the proposal to its decision, the delivered outcome and a later measurement. Did the extra review round disappear?
+Either can start independently. Garden can simplify a module or speed up a slow check even when every review passes. After a change ships, the chief looks at comparable work. Did the extra review round disappear?
 
-[Run Retro and Garden](docs/how-to/run-retro-and-garden.md) describes the opt-in workflow in this branch. Both roles require manual seats. For the release pinned above, start with [Improve with measures](docs/how-to/improve-with-measures.md).
+[Choose an investigation](docs/learn/measures-and-health.md#retro-and-garden) · [Run Retro and Garden](docs/how-to/run-retro-and-garden.md) · [Improve with measures](docs/how-to/improve-with-measures.md)
 
 <a id="how-to-read-guild"></a>
 <a id="reading-order"></a>

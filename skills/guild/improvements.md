@@ -2,6 +2,8 @@
 
 ## Chief of staff
 
+Choose by the question. Ask Retro why an agent made a decision. Ask Garden whether the repository can remove the need for that decision. Either can start independently. If both find the same problem, reuse its key and combine their evidence before ordering work.
+
 Ask what the User wants to learn. Use the project's open area. Check current cases and `telar query improvements-due --json` on your normal pass. Each due row suggests an area answer. Recheck before answering to avoid duplicate runs. A schedule creates no wake itself.
 
 - `OpenRetro` takes a project. `OpenOutcomeRetro` adds a completed `targetOutcome` from that project.
@@ -18,6 +20,8 @@ Use an [isolated snapshot](improvement-workspace.md) for any source. Only Garden
 
 ### Retro
 
+**Retro improves the decisions agents make.** Identify the decision, what the agent knew then and what could have changed the outcome. Include sound decisions that prevented a mistake.
+
 1. Reconstruct the goal, exclusions, first observable plan, decisions, checks and handoff. Compare the participant's change with inherited work. Check which instructions were visible at that revision and when each message arrived. For a participation, anchor the account to `targetWork`. Label later evidence separately.
 2. Choose a question from the gap between the assignment and result. With `interviews` enabled, give the operator the closed seat ID, work fact ID and one question. The operator runs `telar interview SEAT WORK - --json` from an operator shell and supplies the question on stdin. The client resumes a private copy of the whole session, which can include later work. Check permission for that scope. Reuse the pair for follow-ups. Leave history on the host. Never drop your seat context, attach to delivery or start a replacement session. If the seat is active, permission is missing or the command is unavailable or refused, use records and state the gap.
 3. Ask for the participant's account before revealing a diagnosis. “What did you understand you had to deliver, and how did you decide you were done?” Follow one decision at a time. Ask what they could see, what they expected and what would have changed their choice. Then show the discrepancy and check their explanation against evidence. Use `InterviewNote` for a useful exchange, with a redacted `question`, `recollection`, independent `verification` and typed `evidence`. Keep at most twelve notes before proposing.
@@ -31,6 +35,10 @@ Look for reopens, weak designs, repeated detours and review findings accepted wi
 When two workers miss the same repository check, compare their instructions at the relevant revisions with the actual scripts and CI. Cite the missed steps and extra review rounds. Reuse the same problem key across roles. A one-off documentation gap with no evidence of harm can stay a note.
 
 ### Gardener
+
+**Garden reduces the decisions agents need to make.** Walk a routine change through the repository. Where does a contributor have to guess, remember a special command or choose between equivalent paths? Start even if every delivery passed.
+
+Try deleting a redundant path first. Then clarify module ownership, narrow an API or make an invalid state unrepresentable. Put the right action on the default path. For remaining mistakes, try a fast deterministic check or lint rule that explains how to fix the problem. A ratchet can prevent a measured regression while existing debt shrinks. Compare the same workload before and after, including the cost of the safeguard. Name the decision or instruction the change removes.
 
 Read `telar query garden-context PROJECT REPO --limit 0 --json`. Inspect the repo's own tests, terminology and decisions. Choose one question. Use these companions when available within the same isolation limits. Otherwise run the described experiment with local tools.
 

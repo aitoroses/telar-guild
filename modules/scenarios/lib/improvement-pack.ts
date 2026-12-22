@@ -3,6 +3,7 @@ import {
   deliveryBudget,
   improvements,
   improvementHistory,
+  investigationCost,
   type objectives,
   retroParticipations,
 } from "../../queries/index.ts";
@@ -782,6 +783,20 @@ export function improvementScenarios(
   const withdrawalProofs = (next: string) =>
     [
       { view: deliveryBudget, args: { case: "all" }, rows: [budgetRow] },
+      {
+        view: investigationCost,
+        args: { case: "c-000002" },
+        rows: [
+          {
+            run: "c-000002",
+            turns: 0,
+            unknownTurns: 0,
+            sharedTurns: 0,
+            linkedUsd: null,
+            wholeTurnsUsd: null,
+          },
+        ],
+      },
       { view: guildObjectives, args: {}, rows: [objectiveRow(next)] },
     ] as const;
   const pending = withdrawalProofs("chief-of-staff: reconcile disposition");

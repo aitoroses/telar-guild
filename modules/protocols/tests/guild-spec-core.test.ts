@@ -595,6 +595,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     for (const [name, cue] of [
       ["area", "stuck-notice"],
       ["chief-of-staff", "improvements-due"],
+      ["chief-of-staff", "investigation-cost"],
     ] as const) {
       const summary = roles[name]?.guide?.split("\n\n")[0] ?? "";
       expect(summary).toContain(cue);

@@ -7,6 +7,7 @@ import {
   deliveryHoldsSql,
   deliveryReviews,
   gardenContext,
+  investigationCost,
   retroWindow,
   retroParticipations,
 } from "../index.ts";
@@ -82,6 +83,7 @@ function trail() {
     objectives: () => db.prepare(objectivesView({ outcome: { building: ["builder"] } }).sql).all(),
     contract: (id: string) => db.prepare(deliveryContract.sql).all({ case: id }),
     budget: (id: string) => db.prepare(deliveryBudget.sql).all({ case: id }),
+    investigation: (id: string) => db.prepare(investigationCost.sql).all({ case: id }),
     setTime: (id: string, ms: number) =>
       db.prepare("UPDATE facts SET at_ms=? WHERE id=?").run(ms, id),
   };
@@ -453,6 +455,52 @@ it("retains the original acceptance and first approved design across replacement
     { acceptance: "Keep the receipt" },
   ]);
 });
+it("separates investigation shares from the price of whole turns without billing the area twice", () => {
+  const { open, fact, investigation, cancel } = trail();
+  open("area", "area", {});
+  open("run", "garden", service, "area");
+  open("brief", "conversation", { improvementRun: "run" }, "area");
+  open("check", "clarity", {}, "brief");
+  open("change", "improvement", { run: "run" }, "area");
+  open("first", "outcome", service, "change");
+  cancel("first");
+  open(
+    "second",
+    "outcome",
+    { ...service, partReplacements: [{ part: "part", by: "new" }] },
+    "change",
+  );
+  open("part", "outcome", service, "second");
+  open("new", "outcome", service, "area");
+  open("review", "reading", {}, "new");
+  open("other", "retro", service, "area");
+  const charge = (id: string, cases: string[], usd?: number) =>
+    fact(id, "work-recorded", null, {
+      seat_id: "pool",
+      cases,
+      evidence: { readingsScope: "turn", readings: { usd } },
+    });
+  charge("shared", ["area", "run", "brief", "first"], 4);
+  charge("approve", ["check"], 1);
+  charge("correct", ["second", "review"], 2);
+  charge("another", ["area"], 100);
+  charge("unpriced", ["other", "change"]);
+  expect(investigation("run")).toEqual([
+    {
+      run: "run",
+      turns: 4,
+      unknownTurns: 1,
+      sharedTurns: 2,
+      linkedUsd: 6,
+      wholeTurnsUsd: 7,
+    },
+  ]);
+  expect(investigation("other")).toMatchObject([
+    { turns: 1, unknownTurns: 1, linkedUsd: null, wholeTurnsUsd: null },
+  ]);
+  expect(investigation("area")).toEqual([]);
+});
+
 describe("delivery budget", () => {
   const rule = {
     mode: "observe",

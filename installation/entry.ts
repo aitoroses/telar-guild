@@ -133,6 +133,7 @@ import {
   gardenContext,
   improvements as improvementsView,
   improvementHistory,
+  investigationCost,
   improvementsDue,
   retroParticipations,
 } from "../modules/queries/index.ts";
@@ -887,6 +888,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
     gardenContext,
     improvementsView,
     improvementHistory,
+    investigationCost,
     improvementsDue,
     retroParticipations,
     pendingFindings,

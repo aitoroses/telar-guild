@@ -7,7 +7,7 @@ import {
   type objectives,
   retroParticipations,
 } from "../../queries/index.ts";
-import { finding, approved } from "./improvement-fixtures.ts";
+import { finding, approved, builderTurn, interviewTurn } from "./improvement-fixtures.ts";
 import { bindChildOn, driveOutcome } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -90,21 +90,7 @@ export function improvementScenarios(
         },
       })
       .bindSeat("$builder", { binding: "case", role: "builder", case: "$o" })
-      .runnerReport({
-        seat: "$builder",
-        report: {
-          ref: "run",
-          state: "idle",
-          work: [
-            {
-              id: "w1",
-              startedAt: "2026-01-01T00:00:00Z",
-              endedAt: "2026-01-01T00:00:01Z",
-              evidence: { readings: { usd: 1 }, readingsScope: "turn" },
-            },
-          ],
-        },
-      });
+      .runnerReport(builderTurn);
   const fact = "f-000013";
   const participationAnswer = {
     _tag: "OpenParticipationRetro",
@@ -118,6 +104,7 @@ export function improvementScenarios(
       { bind: { $r: bindChildOn("$a", "retro", "retro") } },
     )
     .bindSeat("$retro", { binding: "case", role: "retro", case: "$r" })
+    .runnerReport(interviewTurn)
     .answer({
       case: "$r",
       seat: "$retro",
@@ -880,7 +867,23 @@ export function improvementScenarios(
     {
       scenario: inspected,
       fileName: "improvement-participation.scenario.json",
-      queryProofs: [{ view: retroParticipations, args: {}, rows: [] }],
+      queryProofs: [
+        { view: retroParticipations, args: {}, rows: [] },
+        {
+          view: investigationCost,
+          args: { case: "c-000003" },
+          rows: [
+            {
+              run: "c-000003",
+              turns: 1,
+              unknownTurns: 1,
+              sharedTurns: 0,
+              linkedUsd: 0.25,
+              wholeTurnsUsd: 0.25,
+            },
+          ],
+        },
+      ],
     },
     { scenario: duplicate, fileName: "improvement-duplicate.scenario.json" },
     { scenario: challenge, fileName: "improvement-challenge.scenario.json" },

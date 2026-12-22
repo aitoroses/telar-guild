@@ -186,7 +186,9 @@ The query follows the run, its approval conversation, improvements and delivery 
 
 Suppose one $4 turn serves the area, Garden, the approval and a delivery. The three linked cases account for $3 in `linkedUsd`. The full turn costs $4 in `wholeTurnsUsd`. Reserve for the full turn when checking headroom. It can include other work. Adding the two amounts, adding the delivery budget's spend or summing whole turns across runs can count work twice.
 
-`sharedTurns` counts turns that also served cases outside the run. `unknownTurns` counts turns without a usable price. Both amounts include only known prices and stay null when none are available. Call them subtotals while work is running or prices are missing. Check separately for work that touched only the area, such as preparation before a run opened.
+`sharedTurns` counts turns that also served cases outside the run. `unknownTurns` counts turns without a complete price. If the analyst reports $0.25 and the interview has no price, the query includes $0.25 in the subtotal and counts one unknown turn. A full turn price takes precedence over the analyst amount. Both amounts stay null when no price is available.
+
+Report a subtotal while work is running or prices are missing. Include the final coordination turn once it finishes. Check separately for work that touched only the area, such as preparation before a run opened.
 
 ## Decide and measure
 

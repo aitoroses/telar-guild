@@ -24,3 +24,35 @@ export const approved = {
     },
   ],
 } as const;
+
+export const builderTurn = {
+  seat: "$builder",
+  report: {
+    ref: "run",
+    state: "idle",
+    work: [
+      {
+        id: "w1",
+        startedAt: "2026-01-01T00:00:00Z",
+        endedAt: "2026-01-01T00:00:01Z",
+        evidence: { readingsScope: "turn", readings: { usd: 1 } },
+      },
+    ],
+  },
+} as const;
+
+export const interviewTurn = {
+  seat: "$retro",
+  report: {
+    ref: "analysis",
+    state: "idle",
+    work: [
+      {
+        id: "interview",
+        startedAt: "2026-01-01T00:00:02Z",
+        endedAt: "2026-01-01T00:00:03Z",
+        evidence: { readingsScope: "turn", readings: { "analyst.usd": 0.25 } },
+      },
+    ],
+  },
+} as const;

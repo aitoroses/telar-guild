@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.38](https://github.com/aitoroses/telar-guild/compare/v0.75.37...v0.75.38) (2026-12-22)
+
+
+### Bug Fixes
+
+* **improvements:** check contract limits before approval ([#554](https://github.com/aitoroses/telar-guild/issues/554)) ([aaf1555](https://github.com/aitoroses/telar-guild/commit/aaf15556de7323a76afe51ed0a6c34aab7453fa8))
+
 ## [0.75.37](https://github.com/aitoroses/telar-guild/compare/v0.75.36...v0.75.37) (2026-12-22)
 
 

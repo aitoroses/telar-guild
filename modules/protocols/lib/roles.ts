@@ -209,10 +209,14 @@ function guildRole<const Name extends OperatingRole>(
   return role(name, { ...options, guide: textGuide(summary + "\n\n" + procedure.template) });
 }
 
+const spendGuidance =
+  " Count reviews and shared turn costs once. If delivery-budget lacks a total, report visible case shares as a subtotal. Flag running turns and missing prices.";
+
 export const chiefOfStaff: Role<"chief-of-staff"> = guildRole("chief-of-staff", {
   purpose: "Keep every approved objective accounted for, including when your inbox is empty.",
   context:
-    "Before a status report or disposition, run telar query objectives. Check telar status for host health and disk risk. Follow relevant holds, decision evidence, delivery-budget and delivery-reviews.",
+    "Before a status report or disposition, run telar query objectives. Check telar status for host health and disk risk. Follow relevant holds, decision evidence, delivery-budget and delivery-reviews." +
+    spendGuidance,
   principle:
     "Act within the existing mandate. A stopped attempt leaves intent unresolved until fulfilled, explicitly cancelled or deferred with a review condition.",
   responsibility:
@@ -280,7 +284,8 @@ export const topic: Role<"topic"> = guildRole("topic", {
 export const lead: Role<"lead"> = guildRole("lead", {
   purpose: "Deliver the accepted result with the fewest necessary rounds.",
   context:
-    "Read the delivery contract, shared budget, prior rounds and all required verdicts before spending another round.",
+    "Read the delivery contract, shared budget, prior rounds and all required verdicts before spending another round." +
+    spendGuidance,
   principle:
     "Consolidate blockers. Accept once the required evidence holds. A missing verdict is neither rejection nor approval.",
   responsibility:
@@ -330,7 +335,8 @@ export const lead: Role<"lead"> = guildRole("lead", {
 });
 export const builder: Role<"builder"> = guildRole("builder", {
   purpose: "Finish the smallest change that satisfies the order.",
-  context: "Check the design, prior findings, repository instructions and actual revision.",
+  context:
+    "Check the design, repository instructions and actual revision. After a Reopen, match each requested observation in priorFindings to the assertion or evidence that proves it at this revision. Flag gaps before Built.",
   principle: "Keep working checks and preserve unrelated edits.",
   responsibility:
     "Show the failing control and the passing result. Ask about a broken premise before changing scope.",

@@ -78,6 +78,7 @@ describe("investigation evidence", () => {
           objective: task.prompt,
           source: "one query per row",
         });
+        expect(context).not.toHaveProperty("correctionRequests");
         return {
           summary: "One query per row",
           proposal: {
@@ -137,7 +138,7 @@ describe("investigation evidence", () => {
       ...io,
       query: () => [withdrawn],
       ask(instruction: string, evidence: object) {
-        expect(evidence).toMatchObject({ cancellation });
+        expect(evidence).toMatchObject({ cancellation, recordedOutcomeUsd: null });
         expect(evidence).not.toHaveProperty("follow");
         return io.ask(instruction, evidence);
       },
@@ -179,12 +180,34 @@ describe("investigation evidence", () => {
           : [
               {
                 ...sample,
+                usd: 2.5,
                 turns: [...sample.turns, final, { ...final, result: "limited", fact: "f-000039" }],
               },
             ],
-      data: (id) => ({ ...io.data(id), decisions: [decision] }),
+      data: (id) => ({
+        ...io.data(id),
+        decisions: [decision],
+        invariants: ["Preserve order"],
+        outOfScope: ["No schema change", "No migration"],
+        priorFindings: [
+          {
+            title: "Check both reads",
+            detail: "Read at creation and again after restart. See /home/private-path/file",
+            evidence: [{ title: "private-reference" }],
+          },
+        ],
+      }),
       ask(prompt, context) {
         expect(context).toMatchObject({
+          invariants: ["Preserve order"],
+          recordedOutcomeUsd: 2.5,
+          limits: ["No schema change", "No migration"],
+          correctionRequests: [
+            {
+              title: "Check both reads",
+              detail: "Read at creation and again after restart. See [private path]",
+            },
+          ],
           decisions: [{ fact: decision.fact, choices: decision.decisions }],
           history: [{ key: "already-fixed", reason: "Declined after verification" }],
         });

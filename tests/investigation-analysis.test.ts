@@ -145,14 +145,42 @@ describe("investigation evidence", () => {
   it("uses the verified integration as a separate source from the build head", () => {
     const { io } = fixture();
     const merged = { commit: "b".repeat(40), fact: "f-000077" };
-    analyze(retro, {
+    const result = analyze(retro, {
       ...io,
       query: () => [{ ...sample, merged }],
+      data: () => ({ ...io.data(sample.case), decisions: [batch("lead", "f-000076")] }),
       ask(instruction, evidence) {
         expect(evidence).toMatchObject({ buildHead: "revision", merged });
         return io.ask(instruction, evidence);
       },
     });
+    expect(result["summary"]).toContain("Integrated · bbbbbbbb (f-000077).");
+    expect(record(result["report"])["evidence"]).toEqual(
+      expect.arrayContaining([
+        { kind: "fact", id: "f-000076", title: "Latest recorded decision" },
+        { kind: "fact", id: merged.fact, title: "Verified integration" },
+        { kind: "commit", id: merged.commit, title: "Integrated revision" },
+      ]),
+    );
+    expect(analyze(retro, io)["summary"]).not.toContain("Integrated ·");
+  });
+  it("keeps revision claims out of the analyst's assessment", () => {
+    const { io } = fixture();
+    const merged = { commit: "b".repeat(40), fact: "f-000077" };
+    const answer = (summary: string) =>
+      analyze(retro, {
+        ...io,
+        query: () => [{ ...sample, merged }],
+        data: () => ({ ...io.data(sample.case), head: "a".repeat(40) }),
+        ask: (prompt, context) => ({ ...io.ask(prompt, context), summary }),
+      })["summary"];
+    const result = answer("The reviewer checked the fix. Merged at aaaaaaaa. No new issue.");
+    expect(result).toContain("Integrated · bbbbbbbb (f-000077).");
+    expect(result).toContain("The reviewer checked the fix.");
+    expect(result).toContain("No new issue.");
+    expect(result).not.toContain("aaaaaaaa");
+    expect(answer("Merged at bbbbbbb (f-000076).")).not.toContain("f-000076");
+    expect(answer("Checked 12345678 files.")).toContain("12345678 files");
   });
   it("learns from an explicitly focused withdrawal without treating it as delivery", () => {
     const { io, interviews } = fixture();

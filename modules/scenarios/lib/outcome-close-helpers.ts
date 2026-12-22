@@ -161,8 +161,22 @@ const STOP_QUESTION = "The builder's workspace is gone and the result cannot be 
 const stopPayload = (question: string) => ({ _tag: "Stop", question }) as const;
 const closeRequest = (reason: string) => ({ _tag: "CloseRequest", reason }) as const;
 const GRANT_EXTRA_REOPEN = { _tag: "GrantExtraReopen", findings: [FINDING], recheck: "reviewer" };
+const noBuild = {
+  _tag: "CannotBuild",
+  question: "The measured saving is below the agreed minimum. End this attempt?",
+  decisions: [
+    {
+      decision: "Remove the probes without opening a PR",
+      why: "The best measured saving was 4 ms against a required 10 ms.",
+      evidence: [{ kind: "file", id: "measurements.txt", title: "Timings" }],
+    },
+  ],
+} as const;
 const BUILDING_DEBTS = {
-  builder: { shape: "outcome-build-result", variants: ["AlreadyMet", "Ask", "Built"] },
+  builder: {
+    shape: "outcome-build-result",
+    variants: ["AlreadyMet", "Ask", "Built", "CannotBuild"],
+  },
 };
 const STOPPED = { states: { $o1: "escalated" }, data: { $o1: { escalatedFrom: "building" } } };
 
@@ -296,8 +310,36 @@ export function stopScenarios(
 
   const noNewLeadDebt = toBuilding(
     "guild/stop-building-no-new-lead-debt",
-    "Story 15: an outcome in building with no Stop leaves the lead owing nothing",
-  ).build();
+    "Story 15: the lead owes nothing before a builder reports a failed control and hands the decision to the chief",
+  )
+    .answer(
+      { case: "$o1", seat: "$builder", payload: noBuild },
+      {
+        bind: { $esc: bindChild("escalation") },
+        expect: {
+          states: { ...STOPPED.states, $esc: "talking" },
+          data: { ...STOPPED.data, $esc: { escalationQuestion: noBuild.question } },
+          seatDebts: { $builder: [], $lead: [] },
+        },
+      },
+    )
+    .answer({ case: "$esc", seat: "$cos", payload: closeRequest("Stop here") })
+    .answer(
+      { case: "$o1", seat: "$cos", payload: { _tag: "EndEscalation", reason: "Stop here" } },
+      {
+        expect: {
+          states: { $o1: "escalation-closed" },
+          trail: {
+            scope: "all",
+            absent: [
+              { kind: "step-taken", case: "$o1", to: "submitted" },
+              { kind: "case-opened", protocol: "reading" },
+            ],
+          },
+        },
+      },
+    )
+    .build();
 
   const refusedWithOpenEscalation = toBuilding(
     "guild/stop-building-refused-with-open-escalation",
@@ -349,6 +391,16 @@ export function stopScenarios(
         },
       },
       { expect: { states: { $o1: "building", $esc: "talking" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$builder", payload: noBuild },
+      {
+        expect: {
+          result: { ok: false, code: "OPEN_CHILDREN_REMAIN" },
+          states: { $o1: "building" },
+          trail: NO_FACTS,
+        },
+      },
     )
     .answer(
       { case: "$o1", seat: "$lead", payload: stopPayload(STOP_QUESTION) },

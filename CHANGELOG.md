@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.24](https://github.com/aitoroses/telar-guild/compare/v0.75.23...v0.75.24) (2026-12-22)
+
+
+### Bug Fixes
+
+* **retro:** preserve escalation closure and interview evidence in reports ([#526](https://github.com/aitoroses/telar-guild/issues/526)) ([8629460](https://github.com/aitoroses/telar-guild/commit/86294608f22dfa84aa1948f2c45784d3538eb4cd))
+
 ## [0.75.23](https://github.com/aitoroses/telar-guild/compare/v0.75.22...v0.75.23) (2026-12-22)
 
 

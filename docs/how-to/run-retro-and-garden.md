@@ -91,6 +91,8 @@ The reference analysis samples one outcome in the window and up to ten recent ou
 
 Retro compares the assignment with the constraints and correction requests available to the builder. Both the interview plan and the report use excerpts of up to six invariants, six exclusions and the last six correction requests (up to 1,200 characters per detail). Before attributing a missing check to unclear instructions, verify the full request in `telar case OUTCOME --data --json`. A reviewer may already have specified exactly what to check.
 
+If a particular decision matters to your Retro, name its fact in the prompt. For example, ask “What changed between f-000025 and f-000041?” On long outcomes the worker keeps the first two records and the final one. Up to four more slots go to the most recent decisions you named, then to other recent decisions. Both passes see the same records in time order. Naming a fact never fetches another case.
+
 Check the authorization before attributing a mistake. A lead might accept a plan in the first decision and require a prerequisite in the third. For each sampled record, the analyst keeps up to six decisions in full and shortens the reasons. Read the cited fact for further decisions and the complete reasoning.
 
 When adapting `telar case ID --data --json`, return the case data with `caseState` set from the top-level `state`. A closed escalation can have an empty `decisions` list even when the chief replied. Check `telar case ID --story --json` for the reply before concluding that a request went unanswered. Closure alone cannot establish approval.

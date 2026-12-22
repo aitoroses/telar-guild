@@ -64,9 +64,23 @@ function constraints(value: unknown): string[] {
 }
 
 // Keep the original design, authorization and final handoff on long cases.
-function trajectory(data: Row) {
-  const all = list(data["decisions"]);
-  return (all.length > 7 ? [...all.slice(0, 2), ...all.slice(-5)] : all).map((batch) => {
+function sampleDecisions(all: Row[], objective: string) {
+  if (all.length <= 7) return all;
+  const recent = all.slice(-5);
+  const requested = new Set(objective.match(/\bf-\d+\b/gu));
+  if (!requested.size) return [...all.slice(0, 2), ...recent];
+
+  const middle = all.slice(2, -1).filter((row) => requested.has(brief(row["fact"])));
+  const keep = new Set([...all.slice(0, 2), ...middle.slice(-4), ...all.slice(-1)]);
+  for (const row of recent.toReversed()) {
+    if (keep.size === 7) break;
+    keep.add(row);
+  }
+  return all.filter((row) => keep.has(row));
+}
+
+function trajectory(data: Row, objective = "") {
+  return sampleDecisions(list(data["decisions"]), objective).map((batch) => {
     // The decision contract bounds each choice at 500 characters. A stop rule can be last.
     const choices = list(batch["decisions"]).slice(0, 6);
     const count = Math.max(2, choices.length);
@@ -363,7 +377,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     if (!/^f-\d+$/u.test(fact)) throw new Error("Invalid cancellation reference");
     evidence.push({ kind: "fact", id: fact, title: "Outcome withdrawn" });
   }
-  const decisions = trajectory(data);
+  const decisions = trajectory(data, retro ? objective : "");
   const final = decisions.at(-1);
   if (final?.fact && /^f-\d+$/u.test(final.fact))
     evidence.push({ kind: "fact", id: final.fact, title: "Latest recorded decision" });

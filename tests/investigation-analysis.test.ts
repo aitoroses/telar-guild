@@ -142,6 +142,38 @@ describe("investigation evidence", () => {
     });
     expect(interviews).toHaveLength(1);
   });
+  it.each([
+    ["Explain the delivery", [1, 2, 6, 7, 8, 9, 10]],
+    [
+      "Compare f-000005 with f-000007 and f-000005. Ignore f-000030 and f-0000041.",
+      [1, 2, 5, 7, 8, 9, 10],
+    ],
+    ["Compare f-000003 f-000004 f-000005 f-000006 f-000007.", [1, 2, 4, 5, 6, 7, 10]],
+  ] as const)("samples the same seven decisions for both passes of %s", (prompt, expected) => {
+    const { io } = fixture();
+    const decisions = Array.from({ length: 10 }, (_, i) =>
+      batch("lead", "f-" + String(i + 1).padStart(6, "0")),
+    );
+    let passes = 0;
+    analyze(
+      { ...retro, mode: "retro", targetOutcome: sample.case, prompt },
+      {
+        ...io,
+        data: (id) => {
+          expect(id).toBe(sample.case);
+          return { ...io.data(id), decisions };
+        },
+        ask(instruction, context) {
+          expect(context).toMatchObject({
+            decisions: expected.map((i) => ({ fact: decisions[i - 1]?.fact })),
+          });
+          passes++;
+          return io.ask(instruction, context);
+        },
+      },
+    );
+    expect(passes).toBe(2);
+  });
   it("uses the verified integration as a separate source from the build head", () => {
     const { io } = fixture();
     const merged = { commit: "b".repeat(40), fact: "f-000077" };

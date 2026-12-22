@@ -46,7 +46,7 @@ Seating declares which model and effort belong in a role. It is not an account l
 
 See [Guild seat runtime and surface](../reference/runners.md) for what the runtime does on each turn and the grants guild derives from seating.
 
-Default guild seating also declares `onStuckRole: "chief-of-staff"`, so when a case exceeds telar's stuck-nudge threshold the host notifies the chief of staff instead of leaving the stalled case silent.
+When a seat stalls, Telar sends a `stuck-notice` to the chief of staff. If the chief stalls, Guild routes the notice to the owning `area` seat. Telar tries another eligible role if the case has no area. Guild rejects these notices for Retro and Garden because their workers can only answer their own investigations.
 
 ## Concurrency slots
 

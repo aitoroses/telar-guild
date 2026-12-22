@@ -133,7 +133,7 @@ export const DEFAULT_GUILD_SEATING: GuildSeating = {
   onStuckRole: "chief-of-staff",
   roles: {
     user: { manual: true },
-    "chief-of-staff": { wakeOnReply: true },
+    "chief-of-staff": { wakeOnReply: true, onStuckRole: "area" },
     ...investigationSeats,
   },
 };

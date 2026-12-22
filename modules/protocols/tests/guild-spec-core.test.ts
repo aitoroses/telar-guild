@@ -295,6 +295,25 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(guildInstallation(withHook).hooks).toEqual({ send: "guild.send" });
   });
 
+  it("keeps stall recovery with operating roles even when Telar tries a fallback", () => {
+    const subject = { _tag: "Message", messageKind: "stuck-notice" } as const;
+    const verdict = (role: GuildRole, recipient: GuildRole = role) =>
+      evaluateGuildSendPolicy({
+        case: { id: "c-000001", protocol: "area" },
+        subject,
+        rendered: "Ended idle without acting",
+        toRole: role,
+        seat: { id: "s-000001", role: recipient, labels: {} },
+      })["_tag"];
+    expect(verdict("chief-of-staff")).toBe("Allow");
+    expect(verdict("area")).toBe("Allow");
+    for (const role of ["retro", "gardener"] as const) {
+      expect(verdict(role)).toBe("Deny");
+      expect(verdict(role, "area")).toBe("Deny");
+      expect(verdict("area", role)).toBe("Deny");
+    }
+  });
+
   it("holds back any ask-brief or Message to user unless originated from an approved step, matches compiled spec emits, and composes before team hooks", () => {
     const compiled = guildInstallation(testConfig());
     const emitToUser = Object.entries(compiled.protocols).flatMap(([protocol, decl]) =>

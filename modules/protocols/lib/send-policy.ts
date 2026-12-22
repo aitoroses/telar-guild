@@ -22,6 +22,13 @@ export const APPROVED_USER_MESSAGE_STEPS: readonly ApprovedUserMessageStep[] = [
 export function evaluateGuildSendPolicy(input: SendHookInput): SendVerdict {
   const { subject } = input;
   if (subject["_tag"] === "Message") {
+    // Telar tries another recipient on denial. Investigators cannot read a
+    // stalled seat's inbox or act on a case outside their investigation.
+    if (
+      subject.messageKind === "stuck-notice" &&
+      [input.toRole, input.seat.role].some((role) => role === "gardener" || role === "retro")
+    )
+      return { _tag: "Deny", reason: "Investigators cannot handle stalled seats" };
     const notice = subject.messageKind === "investigation-due";
     const notifier =
       subject.origin?.["_tag"] === "Seat" && subject.origin.role === "investigation-notifier";

@@ -1,3 +1,4 @@
+import type { objectives } from "../../queries/index.ts";
 import { improvementScenarios } from "./improvement-pack.ts";
 import { improvementsDueProof } from "./improvements-due-pack.ts";
 import { bindChildOn, outcomeConfig } from "./outcome-template.ts";
@@ -33,7 +34,9 @@ const openRitualTopic = {
   first: "Run the daily status review.",
 } as const;
 
-export function buildAreaScenarios(): readonly NamedScenarioFile[] {
+export function buildAreaScenarios(
+  guildObjectives: ReturnType<typeof objectives>,
+): readonly NamedScenarioFile[] {
   const config = outcomeConfig([{ id: "alpha" }, { id: "beta" }]);
 
   const topicInItsArea = storyScenario({
@@ -184,7 +187,7 @@ export function buildAreaScenarios(): readonly NamedScenarioFile[] {
     .build();
 
   return [
-    ...improvementScenarios(),
+    ...improvementScenarios(guildObjectives),
     improvementsDueProof(),
     { fileName: "area-opens-topic-only-in-its-area.scenario.json", scenario: topicInItsArea },
     { fileName: "area-opened-and-user-reply-carry-long-ids.scenario.json", scenario: longIds },

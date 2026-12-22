@@ -317,6 +317,7 @@ function packScenarios(config: GuildHostConfig): readonly Readonly<Record<string
   return [conversationScenario(firstArea ?? DEFAULT_PACK_AREA), ...outcomes];
 }
 
+const guildObjectives = objectives(GUILD_TURNS);
 export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
   buildTracerScenarios,
   buildMessagesScenarios,
@@ -359,7 +360,7 @@ export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
   buildAwaitsUpcastProofScenarios,
   buildUpcastMergeRequestedScenarios,
   buildAckScenarios,
-  buildAreaScenarios,
+  () => buildAreaScenarios(guildObjectives),
   buildConfigScenarios,
   buildConfigAdmissionScenarios,
   buildDelegationScenarios,
@@ -878,7 +879,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
     judgmentAccuracy,
     decisions,
     deliveryContract,
-    objectives(GUILD_TURNS),
+    guildObjectives,
     deliveryBudget,
     deliveryReviews,
     vitalSigns,

@@ -1,5 +1,11 @@
 import { testConfig } from "../../config/index.ts";
-import { improvements, improvementHistory, retroParticipations } from "../../queries/index.ts";
+import {
+  deliveryBudget,
+  improvements,
+  improvementHistory,
+  type objectives,
+  retroParticipations,
+} from "../../queries/index.ts";
 import { bindChildOn, driveOutcome } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -90,7 +96,9 @@ const expected = {
   ritual: "c-000003",
   run: "c-000002",
 };
-export function improvementScenarios(): readonly NamedScenarioFile[] {
+export function improvementScenarios(
+  guildObjectives: ReturnType<typeof objectives>,
+): readonly NamedScenarioFile[] {
   const recorded = (id: string) =>
     launch(id, "A builder finishes a turn while delivery continues", false, true)
       .open("$o", {
@@ -373,11 +381,25 @@ export function improvementScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $i: "observing" } } },
     )
     .build();
-  const stopped = replacement(
+  const withdrawal = (id: string, title: string) =>
+    replacement(id, title)
+      .clock({ advanceMs: 120_000 })
+      .withdraw({ case: "$next", seat: "$cos", reason: "Scope withdrawn" });
+  const immediate = withdrawal(
+    "improvement-withdrawal-instant",
+    "Both views stop the clock as soon as the retry is withdrawn",
+  ).build();
+  const withdrawn = withdrawal(
+    "improvement-withdrawn",
+    "A second withdrawal awaits its disposition and stops accruing time",
+  )
+    .clock({ advanceMs: 3_600_000 })
+    .build();
+  const stopped = withdrawal(
     "improvement-stop",
     "A second withdrawal ends without measurement or another order",
   )
-    .withdraw({ case: "$next", seat: "$cos", reason: "Scope withdrawn" })
+    .clock({ advanceMs: 3_600_000 })
     .answer(
       {
         case: "$i",
@@ -721,6 +743,48 @@ export function improvementScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $report: "closed", $ritual: "closed" } } },
     )
     .build();
+  const budgetRow = {
+    elapsedMs: 120_000,
+    knownUsd: null,
+    limitReason: "",
+    maxCostUsd: null,
+    maxElapsedMinutes: null,
+    maxReopenRounds: null,
+    mode: "unconfigured",
+    project,
+    reopens: 0,
+    root: "c-000005",
+    state: "designing",
+    turns: 0,
+    unknownTurns: 0,
+  };
+  const objectiveRow = (next: string) => ({
+    acceptance: finding.doneWhen,
+    at: 1_767_225_720_000,
+    attempts: 2,
+    elapsedMs: 120_000,
+    evidence: "f-000072",
+    interrupted: 0,
+    knownUsd: null,
+    maxCostUsd: null,
+    maxElapsedMinutes: null,
+    maxReopenRounds: null,
+    next,
+    objective: finding.title,
+    project,
+    reopens: 0,
+    risk: "stopped attempt",
+    root: "c-000005",
+    spec: null,
+    state: "designing",
+    unknownTurns: 0,
+  });
+  const withdrawalProofs = (next: string) =>
+    [
+      { view: deliveryBudget, args: { case: "all" }, rows: [budgetRow] },
+      { view: guildObjectives, args: {}, rows: [objectiveRow(next)] },
+    ] as const;
+  const pending = withdrawalProofs("chief-of-staff: reconcile disposition");
   return [
     {
       scenario: recorded("improvement-participation-due").build(),
@@ -758,9 +822,22 @@ export function improvementScenarios(): readonly NamedScenarioFile[] {
     },
     { scenario: recovered, fileName: "improvement-retry.scenario.json" },
     {
+      scenario: immediate,
+      fileName: "improvement-withdrawal-instant.scenario.json",
+      queryProofs: pending,
+    },
+    {
+      scenario: withdrawn,
+      fileName: "improvement-withdrawn.scenario.json",
+      queryProofs: pending,
+    },
+    {
       scenario: stopped,
       fileName: "improvement-stop.scenario.json",
-      queryProofs: [{ view: improvements, args: { project }, rows: [] }],
+      queryProofs: [
+        { view: improvements, args: { project }, rows: [] },
+        ...withdrawalProofs("final stop (undelivered)"),
+      ],
     },
     {
       scenario: adoption,

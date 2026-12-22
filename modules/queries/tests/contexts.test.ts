@@ -70,7 +70,11 @@ function trail() {
     garden,
     delivery,
     verdict,
-    cancel: (id: string) => db.prepare("UPDATE cases SET phase='cancelled' WHERE id=?").run(id),
+    cancel: (id: string, reason = "withdrawn") => {
+      db.prepare("UPDATE cases SET phase='cancelled' WHERE id=?").run(id);
+      fact(`cancel-${id}`, "case-cancelled", id, { reason });
+    },
+    now: (ms: number) => db.prepare("UPDATE clock SET now_ms=?").run(ms),
     holds: (now: number) => {
       db.prepare("UPDATE clock SET now_ms=?").run(now);
       return db.prepare(deliveryHoldsSql).all();
@@ -178,16 +182,16 @@ describe("retro-window", () => {
   it("explains a targeted withdrawal without counting it in the full window", () => {
     const t = trail();
     t.open("withdrawn", "outcome", service);
-    t.cancel("withdrawn");
-    t.fact("f-8", "case-cancelled", "withdrawn", { reason: "Below the agreed threshold" });
-    t.setTime("f-8", 1050);
+    t.cancel("withdrawn", "Below the agreed threshold");
+    t.setTime("cancel-withdrawn", 1050);
     expect(t.retro()).toEqual([]);
+    expect(t.retro("withdrawn")).toHaveLength(1);
     const row = retroWindow.row["~standard"].validate(t.retro("withdrawn")[0]);
     expect(row).toMatchObject({
       value: {
         state: "active",
         elapsedMs: 50,
-        cancellation: { fact: "f-8", reason: "Below the agreed threshold" },
+        cancellation: { fact: "cancel-withdrawn", reason: "Below the agreed threshold" },
       },
     });
   });
@@ -492,6 +496,33 @@ describe("delivery budget", () => {
     expect(objectives()).toMatchObject([
       { root: "first", state: "closed", next: "delivered", elapsedMs: 1600 },
     ]);
+  });
+  it("stops both clocks at withdrawal and separates a settled final stop from an unresolved one", () => {
+    const { open, cancel, budget, objectives, setTime, now, verdict } = trail();
+    open("proposal", "improvement", service);
+    open("first", "outcome", { ...service, deliveryBudgets: [rule] }, "proposal");
+    cancel("first");
+    setTime("cancel-first", 2600);
+    for (const at of [3000, 9000]) {
+      now(at);
+      expect(budget("first")).toMatchObject([{ elapsedMs: 1600 }]);
+      expect(objectives()).toMatchObject([
+        { next: "chief-of-staff: reconcile disposition", elapsedMs: 1600, risk: "stopped attempt" },
+      ]);
+    }
+    verdict("proposal", "undelivered");
+    expect(objectives()).toMatchObject([
+      { next: "final stop (undelivered)", elapsedMs: 1600, risk: "stopped attempt" },
+    ]);
+  });
+  it("keeps an active attempt on the live clock", () => {
+    const { open, budget, objectives, now } = trail();
+    open("order", "outcome", { ...service, deliveryBudgets: [rule] });
+    for (const at of [3000, 9000]) {
+      now(at);
+      expect(budget("order")).toMatchObject([{ elapsedMs: at - 1000 }]);
+      expect(objectives()).toMatchObject([{ elapsedMs: at - 1000 }]);
+    }
   });
   it("uses the live clock, with a precise next check and no cross-project holds", () => {
     const { open, fact, holds, close, budget } = trail();

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.20](https://github.com/aitoroses/telar-guild/compare/v0.75.19...v0.75.20) (2026-12-22)
+
+
+### Bug Fixes
+
+* **guild:** distinguish hidden work from zero investigation spend ([#517](https://github.com/aitoroses/telar-guild/issues/517)) ([36f1145](https://github.com/aitoroses/telar-guild/commit/36f1145027aa8c0d005f809f81973f02403d9cf7))
+
 ## [0.75.19](https://github.com/aitoroses/telar-guild/compare/v0.75.18...v0.75.19) (2026-12-22)
 
 

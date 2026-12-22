@@ -83,7 +83,11 @@ Retro compares the assignment with the constraints and correction requests avail
 
 Check the authorization before attributing a mistake. A lead might accept a plan in the first decision and require a prerequisite in the third. For each sampled record, the analyst keeps up to six decisions in full and shortens the reasons. Read the cited fact for further decisions and the complete reasoning.
 
-The worker puts the outcome's elapsed time and recorded subtotal at the start of the Retro summary. This includes child work. Coordination outside the outcome and the cost of the Retro itself are separate. Check [investigation spend](#check-spend-before-another-turn) before deciding whether another attempt fits.
+When adapting `telar case ID --data --json`, return the case data with `caseState` set from the top-level `state`. A closed escalation can have an empty `decisions` list even when the chief replied. Check `telar case ID --story --json` for the reply before concluding that a request went unanswered. Closure alone cannot establish approval.
+
+The worker puts the outcome's elapsed time, recorded subtotal and evidence basis at the start of the Retro summary. The basis matches `report.basis`. With `interview`, the worker received a participant's account. With `partial`, it asked but received no usable account. With `records`, it used the records alone.
+
+The subtotal includes child work. Coordination outside the outcome and the cost of the Retro itself are separate. Check [investigation spend](#check-spend-before-another-turn) before deciding whether another attempt fits.
 
 On a directed Retro of a withdrawn delivery, compare the last review with the correction. A reviewer can keep the original title while acknowledging a partial fix in the detail. The analyst reads one additional case at most. It includes up to three final details only when the project, outcome, round, revision and finding titles match. If only a title is available, leave the remaining defect unconfirmed.
 

@@ -15,6 +15,7 @@ export class EvidenceGap extends Error {
 }
 export interface InvestigationIO {
   query: (args: string[]) => Row[];
+  // Include the enclosing case's state as caseState when reading linked cases.
   data: (id: string) => Row;
   closedAt?: (id: string, project: string) => number | undefined;
   source: (repo: string, revision: string) => string;
@@ -124,9 +125,12 @@ function linkedDecisions(ids: unknown, project: string, io: InvestigationIO) {
       const data = io.data(id);
       if (data["project"] !== project) return [];
       const question = brief(data["escalationQuestion"]);
-      return [{ id, ...(question ? { question } : {}), decisions: trajectory(data).slice(-2) }];
+      const state = data["caseState"] === "closed" ? "closed" : "unknown";
+      return [
+        { id, state, ...(question ? { question } : {}), decisions: trajectory(data).slice(-2) },
+      ];
     } catch {
-      return [{ id, decisions: [] }];
+      return [{ id, state: "unknown", decisions: [] }];
     }
   });
 }
@@ -355,12 +359,13 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       if (response) evidence.push({ kind: "fact", id: fact, title: "Participant work" });
     }
   }
+  const basis = response ? "interview" : question ? "partial" : "records";
   const note = response
     ? "Include recollection and verification strings. Paraphrase briefly and distinguish independent evidence from later memory."
     : "";
   const fields = retro ? "category" : "layerShift,empiricalEvidence";
   const report = retro
-    ? "Include environment, assignment and project strings about what helped or hindered the decision. An escalation question records a request. Only a recorded decision can establish approval. Check review titles against details. A title alone cannot establish what still failed. Leave elapsed time and spend out of the summary. The worker reports them separately."
+    ? "Include environment, assignment and project strings about what helped or hindered the decision. A linked case can close with a reply outside decisions. Empty decisions leave the answer unknown. Only a recorded decision can establish approval. Attribute requirements to the earliest supplied text that states them, never to references alone. Check review titles against details. Summarize the decision and its limits. Leave source coverage, elapsed time and spend to the worker."
     : "";
   const result = io.ask(
     goal +
@@ -381,6 +386,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     {
       ...context,
       ...(follow ? { follow } : {}),
+      ...(retro ? { basis } : {}),
       question,
       response: response?.slice(0, 3000) ?? "No interview evidence",
     },
@@ -392,7 +398,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       outcomeElapsedMs === null ? "elapsed time unknown" : outcomeElapsedMs + " ms elapsed";
     const cost =
       recordedOutcomeUsd === null ? "subtotal unknown" : "USD " + recordedOutcomeUsd + " subtotal";
-    out["summary"] = `Outcome and children · ${time} · ${cost}. ${summary}`;
+    out["summary"] = `Outcome and children · ${time} · ${cost}. Basis · ${basis}. ${summary}`;
   }
   if (follow && result["observation"] != null)
     out["observation"] = {
@@ -404,7 +410,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   if (retro)
     out["report"] = {
       ...take(result, ["environment", "assignment", "project"]),
-      basis: response ? "interview" : question ? "partial" : "records",
+      basis,
       evidence,
     };
   if (response)

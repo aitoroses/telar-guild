@@ -361,7 +361,7 @@ describe("investigation evidence", () => {
       },
     });
   });
-  it("distinguishes a proposed exception from a decision in both stages", () => {
+  it("retains a closed escalation even when the answer is absent from decisions", () => {
     const { io } = fixture();
     const requests: string[] = [];
     const escalations = ["c-000020", "c-000021", "c-000022"];
@@ -376,6 +376,7 @@ describe("investigation evidence", () => {
         return {
           project: "app",
           escalationQuestion: "Can /home/.../out count as assigned?",
+          caseState: "closed",
           notes: ["private-thread"],
           decisions: [],
         };
@@ -384,7 +385,12 @@ describe("investigation evidence", () => {
         expect(context).toMatchObject({
           approvalTerms: "Use [private path] before starting",
           escalations: [
-            { id: "c-000022", question: "Can [private path] count as assigned?", decisions: [] },
+            {
+              id: "c-000022",
+              state: "closed",
+              question: "Can [private path] count as assigned?",
+              decisions: [],
+            },
           ],
         });
         return io.ask(prompt, context);
@@ -473,8 +479,15 @@ describe("investigation evidence", () => {
   });
   it("selects the recorded participant and retains a summary, never the source reply", () => {
     const { io, interviews } = fixture();
-    const result = analyze(retro, io);
+    const result = analyze(retro, {
+      ...io,
+      ask(prompt, context) {
+        if ("response" in context) expect(context).toMatchObject({ basis: "interview" });
+        return io.ask(prompt, context);
+      },
+    });
     expect(interviews).toEqual([["s-000002", "f-000032", "What told you it was ready?"]]);
+    expect(result["summary"]).toContain("Basis · interview.");
     expect(result).toMatchObject({
       report: { basis: "interview" },
       interview: { verification: "Evidence agrees" },
@@ -483,13 +496,13 @@ describe("investigation evidence", () => {
   });
   it("keeps denied interviews as evidence gaps and honors the project opt-out", () => {
     const { io, interviews } = fixture();
-    expect(analyze({ ...retro, interviews: false }, io)).toMatchObject({
-      report: { basis: "records" },
-    });
+    const records = analyze({ ...retro, interviews: false }, io);
+    expect(records).toHaveProperty("report.basis", "records");
+    expect(records["summary"]).toContain("Basis · records.");
     expect(interviews).toEqual([]);
-    expect(analyze(retro, { ...io, interview: () => undefined })).toMatchObject({
-      report: { basis: "partial" },
-    });
+    const partial = analyze(retro, { ...io, interview: () => undefined });
+    expect(partial).toHaveProperty("report.basis", "partial");
+    expect(partial["summary"]).toContain("Basis · partial.");
     expect(() => analyze({ ...retro, targetWork: "f-000097" }, io)).toThrow("Wrong work");
   });
   it("checks repo and revision before Garden, without interviewing anyone", () => {

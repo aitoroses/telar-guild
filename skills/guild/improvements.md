@@ -85,9 +85,13 @@ Answer `Clean` with a summary if nothing warrants action. Otherwise deduplicate 
 
 ## Chief review and follow-up
 
+Before accepting a performance proposal, compare the cost of the work it could remove with the requested saving. Use the cheapest reliable measurement available. If only the owner can measure it, ask for that aggregate during triage. Keep the decision open while waiting. Decline when even removing the whole measured step would miss the target. An estimate can justify asking for a measurement. It cannot prove a speedup.
+
 If the User asks only for a report, return the findings, evidence and limits. Unless the User explicitly wants a decision left open, answer `Decline` on each proposal with the reason that this request ends at the report. Keep the finding in the history. Close the linked ritual with `CloseRequest` and verify both cases are closed. Waiting on the ritual itself leaves the chief waiting on its own decision.
 
 Use `telar query improvements PROJECT --json` and open the linked ritual. Use `AskNonReserved` with `AcceptScope` and the run id as `scopeId` for the batch. Present the batch in one Brief with the recommendation, expected effect and risks. Confirm exactly which items the User approves. Answer on the run, last proposal first, with a reason for each.
+
+Put the delivery conditions in the approval's `reason`. Include the proof needed before building, the shared spending and retry limits, and when to stop. Guild carries this text as `approvalTerms` alongside the original `doneWhen` through design, split parts and review. Use only information the delivery team needs. When accepting after deferral or authorizing a replacement, restate all applicable conditions. The new order takes its terms from that approval. Check them with `telar query delivery-contract <case> --json`.
 
 - `Accept` requires a decision citing the approving `user-message`. Keep the separate approvals for money, credentials, people and irreversible actions. Never infer consent from silence.
 - `AcceptHygiene` is for delegated, cheap, reversible hygiene under `tiered` in Retro or Garden weeds. Architecture, deleting tests, sensitive settings, authority changes and reserved actions always need the User.

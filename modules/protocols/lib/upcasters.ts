@@ -92,6 +92,7 @@ export const outcomeUpcaster: Upcaster<"guild/upcaster/outcome/1"> = defineUpcas
     const needsResultKind = cleaned["resultKind"] === undefined;
     const needsReleaseAttempt = cleaned["releaseAttempt"] === undefined;
     const needsSpecRef = cleaned["specRef"] === undefined;
+    const needsApprovalTerms = cleaned["approvalTerms"] === undefined;
     const needsPartReplacements = cleaned["partReplacements"] === undefined;
     const needsPrBinding = OUTCOME_STACK_BINDING_FIELDS.some((key) => cleaned[key] === undefined);
     const needsStackRequest = cleaned["stackRequest"] === undefined;
@@ -103,6 +104,7 @@ export const outcomeUpcaster: Upcaster<"guild/upcaster/outcome/1"> = defineUpcas
     const needsMergeMode = cleaned["mergeMode"] === undefined;
     if (
       !needsSpecRef &&
+      !needsApprovalTerms &&
       !needsResultKind &&
       !needsReleaseAttempt &&
       !needsPartReplacements &&
@@ -149,6 +151,7 @@ export const outcomeUpcaster: Upcaster<"guild/upcaster/outcome/1"> = defineUpcas
         ...cleaned,
         ...(needsResultKind ? { resultKind: effectiveResultKind } : {}),
         ...(needsSpecRef ? { specRef: "" } : {}),
+        ...(needsApprovalTerms ? { approvalTerms: "" } : {}),
         ...(needsReleaseAttempt ? { releaseAttempt: "" } : {}),
         ...(needsPartReplacements ? { partReplacements: [] } : {}),
         ...(binding !== undefined

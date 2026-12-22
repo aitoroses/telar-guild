@@ -440,6 +440,7 @@ it("retains the original acceptance and first approved design across replacement
   open("root", "outcome", {
     ...service,
     doneWhen: "Send once",
+    approvalTerms: "Measure first. One correction.",
     partReplacements: [{ part: "part", by: "next" }],
   });
   open("part", "outcome", { ...service, doneWhen: "One receipt" }, "root");
@@ -450,9 +451,9 @@ it("retains the original acceptance and first approved design across replacement
   open("next", "outcome", { ...service, doneWhen: "Keep the receipt" });
   open("read", "reading", {}, "next");
   expect(contract("read")).toMatchObject([
-    { acceptance: "Send once" },
+    { acceptance: "Send once", approvalTerms: "Measure first. One correction." },
     { orderFact: "open-part", approvalFact: "original", constraints: '["One token"]' },
-    { acceptance: "Keep the receipt" },
+    { acceptance: "Keep the receipt", approvalTerms: null },
   ]);
 });
 it("separates investigation shares from the price of whole turns without billing the area twice", () => {

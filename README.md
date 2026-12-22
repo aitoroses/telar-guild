@@ -39,6 +39,7 @@ on every round. A blocking report names the obligation, reproduces the failure a
 explains the impact. Improvements can travel with a passing verdict.
 
 Use `telar query delivery-contract <case> --json` to compare the original order and first approved design with a replacement or a later reading.
+For work approved through Retro or Garden, `approvalTerms` shows the chief's conditions alongside the original acceptance criteria. A missing value means the order recorded no separate terms. Check the original decision before spending more.
 Use `telar query delivery-reviews <case>` for repeated attempts and
 `telar query delivery-budget <case> --json` for shared time and spend.
 `telar query delivery-budget all --json` includes historical deliveries.

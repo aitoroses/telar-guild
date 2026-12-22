@@ -71,9 +71,17 @@ const GATE_PROMOTION_BRIEF: RoleProtocolBriefInput = Object.freeze({
   fields: ["title", "project", "check", "rationale", "verdict", "reason"],
   sections: [DECISIONS_SECTION],
 });
+const ACCEPTANCE_FIELDS = ["doneWhen", "approvalTerms"] as const;
 const REVIEW_FIELDS = ["extraReopenUsed", "interruptedRound", "waiverUsed"] as const;
 const EXECUTIVE_OUTCOME_BRIEF: RoleProtocolBriefInput = Object.freeze({
-  fields: ["title", "project", "doneWhen", "subtraction", "escalatedFrom", ...REVIEW_FIELDS],
+  fields: [
+    "title",
+    "project",
+    ...ACCEPTANCE_FIELDS,
+    "subtraction",
+    "escalatedFrom",
+    ...REVIEW_FIELDS,
+  ],
   sections: [DECISIONS_SECTION],
 });
 
@@ -175,8 +183,9 @@ export function withInvestigationBrief(
       brief,
       guide:
         (automated.length
-          ? "Read notices and recheck improvements-due. Check investigation-cost. End turn after handoff if clear. "
+          ? "Read notices. Recheck improvements-due and investigation-cost. End turn after handoff if clear. "
           : "Check investigation-cost for spend. ") +
+        "Bound possible gains before design. " +
         base.guide +
         ` ${retroPurpose} ${gardenPurpose} Each can start independently where enabled. Reuse the problem key when findings overlap.` +
         (automated.length
@@ -270,7 +279,7 @@ export const areaArchitect: Role<"area-architect"> = guildRole("area-architect",
       fields: [
         "title",
         "project",
-        "doneWhen",
+        ...ACCEPTANCE_FIELDS,
         "subtraction",
         "changeKind",
         "estimatedLines",
@@ -308,7 +317,7 @@ export const lead: Role<"lead"> = guildRole("lead", {
       fields: [
         "title",
         "project",
-        "doneWhen",
+        ...ACCEPTANCE_FIELDS,
         "subtraction",
         "outcomeTier",
         "changeKind",
@@ -328,7 +337,7 @@ export const lead: Role<"lead"> = guildRole("lead", {
       fields: [
         "project",
         "reader",
-        "doneWhen",
+        ...ACCEPTANCE_FIELDS,
         "subtraction",
         "specRef",
         "round",
@@ -358,7 +367,7 @@ export const builder: Role<"builder"> = guildRole("builder", {
       fields: [
         "title",
         "project",
-        "doneWhen",
+        ...ACCEPTANCE_FIELDS,
         "subtraction",
         "docsPaths",
         "summary",
@@ -390,7 +399,7 @@ export const verifier: Role<"verifier"> = guildRole("verifier", {
       fields: [
         "title",
         "project",
-        "doneWhen",
+        ...ACCEPTANCE_FIELDS,
         "invariants",
         "outOfScope",
         "proofScenarios",
@@ -403,7 +412,7 @@ export const verifier: Role<"verifier"> = guildRole("verifier", {
       fields: [
         "project",
         "reader",
-        "doneWhen",
+        ...ACCEPTANCE_FIELDS,
         "subtraction",
         "specRef",
         "round",
@@ -436,7 +445,7 @@ export const reviewer: Role<"reviewer"> = guildRole("reviewer", {
       fields: [
         "project",
         "reader",
-        "doneWhen",
+        ...ACCEPTANCE_FIELDS,
         "subtraction",
         "specRef",
         "round",
@@ -470,7 +479,7 @@ export const architect: Role<"architect"> = guildRole("architect", {
       fields: [
         "title",
         "project",
-        "doneWhen",
+        ...ACCEPTANCE_FIELDS,
         "subtraction",
         "docsPaths",
         "changeKind",
@@ -485,7 +494,7 @@ export const architect: Role<"architect"> = guildRole("architect", {
       fields: [
         "project",
         "reader",
-        "doneWhen",
+        ...ACCEPTANCE_FIELDS,
         "subtraction",
         "specRef",
         "round",

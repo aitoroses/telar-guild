@@ -274,6 +274,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     limits: constraints(data["outOfScope"]),
     ...(retro
       ? {
+          approvalTerms: brief(data["approvalTerms"]),
           invariants: constraints(data["invariants"]),
           consultations: linkedDecisions(chosen["consults"], project, io),
           escalations: linkedDecisions(chosen["escalations"], project, io),

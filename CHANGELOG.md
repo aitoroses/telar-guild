@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.75.5](https://github.com/aitoroses/telar-guild/compare/v0.75.4...v0.75.5) (2026-12-22)
+
+
+### Bug Fixes
+
+* end delivery elapsed time at withdrawal and label final stops ([e8463ba](https://github.com/aitoroses/telar-guild/commit/e8463ba0edb0e2ceb71088dd126e033787eafa72)), closes [#202](https://github.com/aitoroses/telar-guild/issues/202)
+* keep the stopped-attempt risk, prove the withdrawal on the real trail ([28f6b4a](https://github.com/aitoroses/telar-guild/commit/28f6b4ab41bf0949311f1f0b4f466cdc7a50620c)), closes [#202](https://github.com/aitoroses/telar-guild/issues/202)
+* share the objectives view with the scenario proofs ([e256bef](https://github.com/aitoroses/telar-guild/commit/e256befbd72362ae8b8839094bed7c2f84da6f1f)), closes [#202](https://github.com/aitoroses/telar-guild/issues/202)
+* stop the delivery clock and clear settled withdrawals in Guild reports ([5a99e2d](https://github.com/aitoroses/telar-guild/commit/5a99e2da3f7e1a0d826e21b69a69f0adef9eb57a))
+
 ## [0.75.4](https://github.com/aitoroses/telar-guild/compare/v0.75.3...v0.75.4) (2026-12-22)
 
 

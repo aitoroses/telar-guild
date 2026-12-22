@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.32](https://github.com/aitoroses/telar-guild/compare/v0.75.31...v0.75.32) (2026-12-22)
+
+
+### Bug Fixes
+
+* **investigations:** separate verified integration from assessment and test competing causes ([#542](https://github.com/aitoroses/telar-guild/issues/542)) ([1cbaf5f](https://github.com/aitoroses/telar-guild/commit/1cbaf5fdacfde7fe10d65a5e1a0cfeccef192f5a))
+
 ## [0.75.31](https://github.com/aitoroses/telar-guild/compare/v0.75.30...v0.75.31) (2026-12-22)
 
 

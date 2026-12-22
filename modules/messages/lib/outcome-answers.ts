@@ -171,6 +171,11 @@ export interface RealStartCheck {
 
 export type OutcomeBuildResult =
   | {
+      readonly _tag: "CannotBuild";
+      readonly question: string;
+      readonly decisions: readonly [Decision, ...Decision[]];
+    }
+  | {
       readonly _tag: "Built";
       readonly repo: string;
       readonly head: Head;

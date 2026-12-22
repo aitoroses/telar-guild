@@ -2,7 +2,7 @@
 import {
   answer, anyChildEndedIn, anyOf, append, authorize, bound, boundReached, casesEnded, cause, checkFailed, contract, t,
   childrenEnded, childrenEndedIn, currentCase, emit, fromAnswer, guide, literal, openChild, protocol, protocolRef, set,
-  slot, step, withGuide, type AnyProtocol, type ArgInput, type FieldRef, type Guide, type Need, type VariantsOf,
+  slot, step, withGuide, type AnyProtocol, type ArgInput, type Effect, type FieldRef, type Guide, type Need, type VariantsOf,
 } from "telar/spec";
 // oxfmt-ignore
 import {
@@ -314,6 +314,32 @@ function outcomeDisplay(data: ReturnType<typeof outcomeFields>) {
     sections: [DECISIONS_SECTION],
   };
 }
+function buildStopSteps(
+  data: ReturnType<typeof outcomeFields>,
+  resultAnswer: ReturnType<typeof outcomeResultAnswer>,
+  noOpenEscalation: Need,
+  escalateReopens: Effect,
+) {
+  const stop = [set(data.escalatedFrom, literal("building")), escalateReopens];
+  return [
+    step("stop-building", {
+      from: "building",
+      to: "escalated",
+      optional: true,
+      needs: [leadAnswers("Stop"), noOpenEscalation],
+      then: stop,
+      guide: guide`While building, when the work cannot finish (its workspace or premise is gone), answer Stop with a question for the chief of staff; never ask the builder for a result that was not built.`,
+    }),
+    step("cannot-build", {
+      from: "building",
+      to: "escalated",
+      needs: [answer(builder, resultAnswer, ["CannotBuild"]), noOpenEscalation],
+      then: [recordDecisions(data.decisions), ...stop],
+      guide: guide`When a stop condition is met or no authorized path remains, report CannotBuild with the evidence and unmet requirement. The chief decides how to proceed. Never submit the unchanged base as Built.`,
+    }),
+  ];
+}
+
 // oxfmt-ignore
 export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { seen } = outcomeJudgments;
@@ -508,10 +534,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [leadAnswers("LoopEscalation"), boundReached("reprove"), noOpenEscalation],
         then: [set(escalatedFrom, literal("building")), escalateReopens],
         guide: guide`When the reprove bound is reached and the proof still misreads the order, use LoopEscalation and report the exhausted bound.` }),
-      step("stop-building", { from: "building", to: "escalated", optional: true,
-        needs: [leadAnswers("Stop"), noOpenEscalation],
-        then: [set(escalatedFrom, literal("building")), escalateReopens],
-        guide: guide`While building, when the work cannot finish (its workspace or premise is gone), answer Stop with a question for the chief of staff; never ask the builder for a result that was not built.` }),
+      ...buildStopSteps(data, resultAnswer, noOpenEscalation, escalateReopens),
       ...consult("proving", verifier, lead, proofAnswer),
       ...consult("building", builder, architect, resultAnswer),
       escalateFrom("consulting", { optional: true }),

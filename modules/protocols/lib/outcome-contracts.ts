@@ -276,6 +276,13 @@ export function outcomeResultAnswer(
     "outcome-build-result",
     t.union(
       {
+        CannotBuild: {
+          question: engineeringText(
+            ENGINEERING_TEXT_MAX,
+            "Which stop condition or blocker prevents a result, and what remains unmet?",
+          ),
+          decisions: someDecisions,
+        },
         Built: {
           repo: repoIdType(repoIds, "Configured repository id where the change was built"),
           head,
@@ -304,7 +311,7 @@ export function outcomeResultAnswer(
       },
       {
         description:
-          "Builder result: a built commit head, or the head where the order is already met",
+          "Report a built change, an order already met on the default branch, or why work cannot continue",
       },
     ),
   );

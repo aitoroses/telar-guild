@@ -248,6 +248,34 @@ describe("investigation evidence", () => {
     }
   });
 
+  it("uses the last matching review on closed outcomes for Retro only", () => {
+    const { io } = fixture();
+    const row = { case: "c-000008", title: "Check completed" };
+    const detail = "Median 12 ms. " + "Observation. ".repeat(100) + " Local check unavailable.";
+    for (const task of [retro, garden]) {
+      const reads: string[] = [];
+      analyze(task, {
+        ...io,
+        query: () => [{ ...sample, findings: [row] }],
+        data(id) {
+          reads.push(id);
+          const base = { ...io.data(id), round: "f-000032" };
+          return id === sample.case
+            ? base
+            : { ...base, outcome: sample.case, findings: [{ title: row.title, detail }] };
+        },
+        ask(prompt, context) {
+          const findings = record(context)["earlierFindings"];
+          if (task === retro) {
+            expect(findings).toEqual([{ ...row, detail }]);
+          } else expect(findings).toEqual([row]);
+          return io.ask(prompt, context);
+        },
+      });
+      expect(reads).toEqual(task === retro ? [sample.case, row.case] : [sample.case]);
+    }
+  });
+
   it("contrasts earlier findings with the latest completed turn and recorded correction", () => {
     const { io, interviews } = fixture();
     const decision = {

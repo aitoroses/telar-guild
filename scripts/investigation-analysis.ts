@@ -45,14 +45,14 @@ function brief(value: unknown): string {
   return typeof value === "string" ? redact(value.slice(0, briefLimit)) : "";
 }
 
-// Approvals often end with the delivery budget and stop rule. Redact before taking a suffix.
-function approvalBrief(value: unknown): string {
+// Budgets and review caveats can come last. Redact before taking a suffix.
+function excerpt(value: unknown, limit = briefLimit): string {
   if (typeof value !== "string") return "";
   const terms = redact(value);
-  if (terms.length <= briefLimit) return terms;
+  if (terms.length <= limit) return terms;
   const gap = " [omitted] ";
-  const head = briefLimit / 2;
-  const tail = briefLimit - head - gap.length;
+  const head = Math.floor(limit / 2);
+  const tail = limit - head - gap.length;
   return (terms.slice(0, head) + gap + terms.slice(-tail)).toWellFormed();
 }
 
@@ -78,12 +78,11 @@ function trajectory(data: Row) {
   });
 }
 
-// A withdrawal can leave a correction in the review detail under an older title.
-function earlierFindings(chosen: Row, data: Row, io: InvestigationIO) {
-  const rows = list(chosen["findings"]).slice(-10);
+// The title alone can miss a corrected finding or a limit on the review evidence.
+function reviewedFindings(rows: Row[], chosen: Row, data: Row, io: InvestigationIO) {
   const id = rows.at(-1)?.["case"];
   if (
-    !chosen["cancellation"] ||
+    (!chosen["cancellation"] && chosen["state"] !== "closed") ||
     typeof id !== "string" ||
     !/^c-\d+$/u.test(id) ||
     !data["round"] ||
@@ -100,12 +99,16 @@ function earlierFindings(chosen: Row, data: Row, io: InvestigationIO) {
     )
       return rows;
     // Both sequences end with this reading, in finding order. Titles can repeat.
-    const details = list(review["findings"]).slice(-3);
+    // Let a single review note use the full budget so its measurements survive.
+    const maxNotes = 3;
+    const details = list(review["findings"]).slice(-maxNotes);
+    if (!details.length) return rows;
+    const limit = Math.floor((maxNotes * briefLimit) / details.length);
     const start = rows.length - details.length;
     return rows.map((row, i) => {
       const finding = details[i - start];
       return row["case"] === id && finding && finding["title"] === row["title"]
-        ? { ...row, detail: brief(finding["detail"]) }
+        ? { ...row, detail: excerpt(finding["detail"], limit) }
         : row;
     });
   } catch {
@@ -270,6 +273,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     typeof usd === "number" && Number.isFinite(usd) && usd >= 0 ? usd : null;
   const outcomeElapsedMs =
     typeof elapsed === "number" && Number.isSafeInteger(elapsed) && elapsed >= 0 ? elapsed : null;
+  const findings = list(chosen["findings"]).slice(-10);
   const context = {
     project,
     repo,
@@ -285,7 +289,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     limits: constraints(data["outOfScope"]),
     ...(retro
       ? {
-          approvalTerms: approvalBrief(data["approvalTerms"]),
+          approvalTerms: excerpt(data["approvalTerms"]),
           invariants: constraints(data["invariants"]),
           consultations: linkedDecisions(chosen["consults"], project, io),
           escalations: linkedDecisions(chosen["escalations"], project, io),
@@ -301,7 +305,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       : {}),
     decisions,
     reviewedBuild: brief(data["round"]),
-    earlierFindings: earlierFindings(chosen, data, io),
+    earlierFindings: retro ? reviewedFindings(findings, chosen, data, io) : findings,
     health: list(chosen["health"]).slice(0, 4),
     history: history.slice(0, 10).map((r) => ({
       key: brief(r["key"]),

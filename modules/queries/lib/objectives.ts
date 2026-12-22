@@ -67,7 +67,7 @@ function declaredOwners(turns: Turns): string {
 // Keep this aggregation on demand, outside admission and the compact seat projection.
 export function objectives(turns: Turns): View<Objective, NoViewArgs> {
   const sql = compactSql(`
-    ${accounting(true)},
+    ${accounting(true, true)},
     duty AS MATERIALIZED (
       SELECT p.key protocol, s.key state, s.value owner
       FROM json_each('${declaredOwners(turns)}') p CROSS JOIN json_each(p.value) s
@@ -108,11 +108,13 @@ export function objectives(turns: Turns): View<Objective, NoViewArgs> {
       COALESCE(json_extract(o.payload,'$.data.doneWhen'),'unknown') acceptance,
       NULLIF(json_extract(o.payload,'$.data.specRef'),'') spec,u.state,
       CASE WHEN u.state='closed' THEN 'delivered'
+        WHEN stopped.state='undelivered' THEN 'none: final stop, undelivered'
         WHEN c.phase!='open' THEN 'chief-of-staff: reconcile disposition'
         ELSE COALESCE(a.todo,'unknown') END AS next,
       f.id evidence,f.at_ms at,u.elapsedMs,u.knownUsd,u.unknownTurns,u.reopens,
       u.maxCostUsd,u.maxElapsedMinutes,u.maxReopenRounds,h.attempts,h.interrupted,
       CASE WHEN u.state='closed' THEN ''
+        WHEN stopped.state='undelivered' THEN 'final stop'
         WHEN c.phase!='open' OR u.state IN ('abandoned','escalation-closed') THEN 'stopped attempt'
         WHEN u.knownUsd>=u.maxCostUsd THEN 'cost'
         WHEN u.elapsedMs>=u.maxElapsedMinutes*60000 THEN 'time'
@@ -121,6 +123,7 @@ export function objectives(turns: Turns): View<Objective, NoViewArgs> {
         ELSE '' END risk
     FROM usage u LEFT JOIN improvement_retries r ON r.original=u.root
     JOIN cases c ON c.id=COALESCE(r.successor,u.root) JOIN history h USING(root)
+    LEFT JOIN cases stopped ON stopped.id=c.parent AND stopped.protocol='improvement' AND c.phase='cancelled'
     JOIN recent z USING(root) JOIN facts f ON f.seq=z.seq
     JOIN facts o ON o.case_id=u.root AND o.kind='case-opened' LEFT JOIN actions a USING(root)
     ORDER BY (c.phase='open') DESC, (risk!='') DESC, z.seq DESC, u.root

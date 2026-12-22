@@ -73,7 +73,7 @@ selected AS (
 // The same installation clock drives admission and this view. Count simultaneous
 // waits once, regardless of how many branches are waiting for the same reply.
 // Keep correlated lookups on the case index. A kind scan per root multiplies trail reads.
-const clocks = `
+const clocks = (terminal: string) => `
 lead_limits AS (
  SELECT COALESCE(r.original,a.case_id) case_id,MIN(json_extract(a.payload,'$.payload.budget.maxElapsedMinutes')) minutes,
  MIN(json_extract(a.payload,'$.payload.budget.maxCostUsd')) usd,MIN(json_extract(a.payload,'$.payload.budget.maxReopenRounds')) rounds
@@ -85,7 +85,7 @@ delivery_clock AS (
  SELECT selected.root,active.state,json_extract(c.data,'$.project') project,b.value budget,json_extract(c.data,'$.deliveryExtensions') extensions,
  COALESCE((SELECT MIN(f.at_ms) FROM facts f WHERE f.case_id=selected.root AND +f.kind='step-taken' AND json_extract(f.payload,'$.step')='start'),
  CASE WHEN c.state!='ordered' THEN o.opened_at END) started,
- COALESCE((SELECT MAX(f.at_ms) FROM facts f WHERE f.case_id=active.id AND +f.kind='case-closed'),(SELECT now_ms FROM clock)) ended
+ COALESCE((SELECT MAX(f.at_ms) FROM facts f WHERE f.case_id=active.id AND +f.kind${terminal}),(SELECT now_ms FROM clock)) ended
  FROM selected JOIN cases c ON c.id=selected.root JOIN case_own o ON o.case_id=selected.root
  LEFT JOIN improvement_retries r ON r.original=c.id JOIN cases active ON active.id=COALESCE(r.successor,c.id)
  LEFT JOIN json_each(c.data,'$.deliveryBudgets') b ON json_extract(b.value,'$.orderKind')=
@@ -106,9 +106,10 @@ waiting AS (
  FROM spans JOIN delivery_clock USING(root) WHERE active>0 GROUP BY root
 )`;
 
-export const accounting = (live: boolean): string => `
+// Admission holds keep a withdrawn attempt on the live clock; the reports stop it at its own terminal fact.
+export const accounting = (live: boolean, withdrawalEnds = false): string => `
 WITH RECURSIVE ${TRAIL_DIMENSION_CTES},${attributedWork}
-${ownership(live)},${clocks},
+${ownership(live)},${clocks(withdrawalEnds ? " IN ('case-closed','case-cancelled')" : "='case-closed'")},
 charges AS (
  SELECT root,a.seq,SUM(a.share * json_extract(a.readings,'$.usd')) usd
  FROM tree t JOIN attributed a ON a.outcome_id=t.member GROUP BY root,a.seq
@@ -137,7 +138,7 @@ usage AS MATERIALIZED (
 )
 `;
 const sql = compactSql(`
-${accounting(false)}
+${accounting(false, true)}
 SELECT *, CASE WHEN knownUsd>=maxCostUsd THEN 'cost'
  WHEN elapsedMs>=maxElapsedMinutes*60000 THEN 'time'
  WHEN reopens>=maxReopenRounds THEN 'review allowance used'

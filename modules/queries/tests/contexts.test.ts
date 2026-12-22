@@ -70,7 +70,11 @@ function trail() {
     garden,
     delivery,
     verdict,
-    cancel: (id: string) => db.prepare("UPDATE cases SET phase='cancelled' WHERE id=?").run(id),
+    cancel: (id: string) => {
+      db.prepare("UPDATE cases SET phase='cancelled' WHERE id=?").run(id);
+      fact(`cancel-${id}`, "case-cancelled", id, { reason: "withdrawn" });
+    },
+    now: (ms: number) => db.prepare("UPDATE clock SET now_ms=?").run(ms),
     holds: (now: number) => {
       db.prepare("UPDATE clock SET now_ms=?").run(now);
       return db.prepare(deliveryHoldsSql).all();
@@ -492,6 +496,33 @@ describe("delivery budget", () => {
     expect(objectives()).toMatchObject([
       { root: "first", state: "closed", next: "delivered", elapsedMs: 1600 },
     ]);
+  });
+  it("stops both clocks at withdrawal and separates a settled final stop from an unresolved one", () => {
+    const { open, cancel, budget, objectives, setTime, now, verdict } = trail();
+    open("proposal", "improvement", service);
+    open("first", "outcome", { ...service, deliveryBudgets: [rule] }, "proposal");
+    cancel("first");
+    setTime("cancel-first", 2600);
+    for (const at of [3000, 9000]) {
+      now(at);
+      expect(budget("first")).toMatchObject([{ elapsedMs: 1600 }]);
+      expect(objectives()).toMatchObject([
+        { next: "chief-of-staff: reconcile disposition", elapsedMs: 1600, risk: "stopped attempt" },
+      ]);
+    }
+    verdict("proposal", "undelivered");
+    expect(objectives()).toMatchObject([
+      { next: "none: final stop, undelivered", elapsedMs: 1600, risk: "final stop" },
+    ]);
+  });
+  it("keeps an active attempt on the live clock", () => {
+    const { open, budget, objectives, now } = trail();
+    open("order", "outcome", { ...service, deliveryBudgets: [rule] });
+    for (const at of [3000, 9000]) {
+      now(at);
+      expect(budget("order")).toMatchObject([{ elapsedMs: at - 1000 }]);
+      expect(objectives()).toMatchObject([{ elapsedMs: at - 1000 }]);
+    }
   });
   it("uses the live clock, with a precise next check and no cross-project holds", () => {
     const { open, fact, holds, close, budget } = trail();

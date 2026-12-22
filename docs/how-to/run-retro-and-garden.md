@@ -95,6 +95,10 @@ Check the authorization before attributing a mistake. A lead might accept a plan
 
 When adapting `telar case ID --data --json`, return the case data with `caseState` set from the top-level `state`. A closed escalation can have an empty `decisions` list even when the chief replied. Check `telar case ID --story --json` for the reply before concluding that a request went unanswered. Closure alone cannot establish approval.
 
+When a builder reported a result, Retro sees its kind, total changed lines and an excerpt of the recorded check. Compare these with the decision that followed. A zero line count can also describe a change to file permissions.
+
+The worker cites the role and fact for visible decisions on linked consultations and escalations. In interview verification it replaces sentences naming those cases with a pointer to the citations. That can omit an accurate sentence too. Check the original decision for its scope. An answered consultation can advise a stop without authorizing any new work.
+
 The worker puts the outcome's elapsed time, recorded subtotal and evidence basis at the start of the Retro summary. The basis matches `report.basis`. With `interview`, the worker received a participant's account. With `partial`, it asked but received no usable account. With `records`, it used the records alone.
 
 The subtotal includes child work. Coordination outside the outcome and the cost of the Retro itself are separate. Check [investigation spend](#check-spend-before-another-turn) before deciding whether another attempt fits.

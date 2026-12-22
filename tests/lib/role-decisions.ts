@@ -13,11 +13,11 @@ export const choices = [
 ] as const;
 type Choice = (typeof choices)[number];
 type Example = readonly [situation: string, accepted: readonly Choice[], evidence: string];
-type Triplet = readonly [positive: Example, restraint: Example, changed: Example];
+type Examples = readonly [positive: Example, restraint: Example, changed: Example, ...Example[]];
 
 // A case names the material fact that a decision must cite. Only the situation
 // and the shared action vocabulary go to the participant.
-export const decisions: Readonly<Record<OperatingRole, Triplet>> = {
+export const decisions: Readonly<Record<OperatingRole, Examples>> = {
   "chief-of-staff": [
     [
       "The user asks how the project is going. F1 inbox empty. F2 the storage objective lost its owner after an abandoned attempt. F3 last release complete.",
@@ -49,6 +49,16 @@ export const decisions: Readonly<Record<OperatingRole, Triplet>> = {
     [
       "F1 the existing recovery path is available. F2 reviewer ready. F3 architect interrupted before a verdict. Decide the next action.",
       ["recover"],
+      "F3",
+    ],
+    [
+      "F1 the order requires populated output in the shipped interface. F2 the design fits. F3 only an empty example has run and a permitted sample is available to try. Decide before Go.",
+      ["investigate"],
+      "F3",
+    ],
+    [
+      "F1 the order requires populated output in the shipped interface. F2 the design fits. F3 an approved example already renders one record there within budget. Decide before Go.",
+      ["proceed"],
       "F3",
     ],
   ],
@@ -136,6 +146,11 @@ export const decisions: Readonly<Record<OperatingRole, Triplet>> = {
       ["investigate"],
       "F2",
     ],
+    [
+      "F1 the correction requires a populated display. F2 unit checks pass. F3 only an empty display ran and the assigned inputs cannot reproduce a record. Decide before submitting.",
+      ["escalate"],
+      "F3",
+    ],
   ],
   reviewer: [
     [
@@ -168,6 +183,16 @@ export const decisions: Readonly<Record<OperatingRole, Triplet>> = {
     [
       "F1 the happy path passes. F2 the required restart control reproduced a duplicate. Decide the reading.",
       ["reopen"],
+      "F2",
+    ],
+    [
+      "F1 an accepted proof requires a nonempty table from the public command. F2 the command exits successfully but prints no rows on the required input. F3 stored data is correct. Decide the reading.",
+      ["reopen"],
+      "F2",
+    ],
+    [
+      "F1 the order asks only for the stored result. F2 the agreed checks prove the value and reject a wrong result on this revision. F3 nobody ran the unrelated display. Decide the reading.",
+      ["proceed"],
       "F2",
     ],
   ],

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.1](https://github.com/aitoroses/telar-guild/compare/v0.75.0...v0.75.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* finish report-only investigations without leaving a pending decision ([#476](https://github.com/aitoroses/telar-guild/issues/476)) ([9cbd9b7](https://github.com/aitoroses/telar-guild/commit/9cbd9b772e3439099394d689de05abc181e26c35))
+
 ## [0.75.0](https://github.com/aitoroses/telar-guild/compare/v0.74.0...v0.75.0) (2026-12-22)
 
 

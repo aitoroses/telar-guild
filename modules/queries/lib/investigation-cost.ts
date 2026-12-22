@@ -54,7 +54,7 @@ export const investigationCost: View<InvestigationCost, { readonly case: ViewArg
   defineView({
     name: "investigation-cost",
     summary:
-      "Known spend for an investigation, approval and deliveries. Unknown turns can include a priced analyst and an unpriced interview.",
+      "Spend from visible work records. Zero visible turns can hide charged work. Check telar case for a case subtotal.",
     args: {
       case: {
         schema: Schema.toStandardSchemaV1(Schema.NonEmptyString),

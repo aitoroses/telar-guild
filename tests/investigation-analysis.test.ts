@@ -445,6 +445,55 @@ describe("investigation evidence", () => {
     });
     expect(requests).toEqual([sample.case, "c-000021", "c-000022"]);
   });
+  it("keeps a stop decision when an interview denies it and a reviewed submission changed no lines", () => {
+    const { io } = fixture();
+    const result = analyze(retro, {
+      ...io,
+      query: ([view]) =>
+        view === "retro-window"
+          ? [{ ...sample, consults: ["c-000020"], escalations: ["c-000021"] }]
+          : [],
+      data(id) {
+        if (id === sample.case)
+          return {
+            ...io.data(id),
+            round: "f-000046",
+            resultKind: "built",
+            totalChangedLines: 0,
+            realStartCheck: { result: "Control missed at /home/.../input" },
+          };
+        return id === "c-000020"
+          ? { project: "app", caseState: "answered", decisions: [batch("architect", "f-000040")] }
+          : { project: "app", caseState: "closed", decisions: [] };
+      },
+      ask(prompt, context) {
+        expect(context).toMatchObject({
+          consultations: [{ state: "answered" }],
+          submission: {
+            kind: "built",
+            totalChangedLines: 0,
+            result: "Control missed at [private path]",
+          },
+        });
+        return {
+          ...io.ask(prompt, context),
+          verification:
+            "Control missed. c-000020 and c-000021 have no decisions. No original samples.",
+        };
+      },
+    });
+    expect(result).toMatchObject({
+      interview: {
+        verification: "Control missed. [See linked decisions.] No original samples.",
+      },
+    });
+    expect(record(result["interview"])["evidence"]).toContainEqual({
+      kind: "fact",
+      id: "f-000040",
+      title: "c-000020 · architect decision",
+    });
+    expect(JSON.stringify(result)).not.toContain("have no decisions");
+  });
   it("checks attribution against scoped consult decisions in both stages", () => {
     const { io } = fixture();
     const requests: string[] = [];

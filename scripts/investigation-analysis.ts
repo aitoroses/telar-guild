@@ -132,7 +132,8 @@ function linkedDecisions(ids: unknown, project: string, io: InvestigationIO) {
       const data = io.data(id);
       if (data["project"] !== project) return [];
       const question = brief(data["escalationQuestion"]);
-      const state = data["caseState"] === "closed" ? "closed" : "unknown";
+      const value = data["caseState"];
+      const state = value === "closed" || value === "answered" ? value : "unknown";
       return [
         { id, state, ...(question ? { question } : {}), decisions: trajectory(data).slice(-2) },
       ];
@@ -140,6 +141,18 @@ function linkedDecisions(ids: unknown, project: string, io: InvestigationIO) {
       return [{ id, state: "unknown", decisions: [] }];
     }
   });
+}
+
+function submission(data: Row) {
+  const kind = data["resultKind"];
+  if (!data["round"] || (kind !== "built" && kind !== "already-met")) return undefined;
+  const lines = data["totalChangedLines"];
+  const check = data["realStartCheck"];
+  return {
+    kind,
+    totalChangedLines: typeof lines === "number" ? lines : null,
+    result: check ? excerpt(record(check)["result"]) : "",
+  };
 }
 
 function followUp(history: Row[], chosen: Row, project: string, io: InvestigationIO) {
@@ -179,7 +192,7 @@ function take(source: Row, names: string[]): Record<string, string> {
 }
 
 const retroGoal =
-  "Retro improves the decisions agents make. Compare the original assignment, later correctionRequests and the proof supplied. A missing proof does not imply missing instructions. The buildHead identifies submitted work. Leave integration hashes and citations to the worker. A merge decision alone proves only intent. For disputed decisions prefer the role and fact in consultations over later accounts. Leave attribution open when records are missing. Excerpts are partial. recordedOutcomeUsd covers recorded work on this outcome and its descendants only. Null means unknown. Name one actionable improvement in the project, role, or tooling if supported.";
+  "Retro improves the decisions agents make. Compare the original assignment, later correctionRequests and the proof supplied. A missing proof does not imply missing instructions. The submission describes what was reported. Compare it with the check result and subsequent review. Zero lines alone cannot prove there was no change. Leave integration hashes and citations to the worker. A merge decision alone proves only intent. For disputed decisions prefer the role and fact in consultations over later accounts. Leave attribution open when records are missing. Excerpts are partial. recordedOutcomeUsd covers recorded work on this outcome and its descendants only. Null means unknown. Name one actionable improvement in the project, role, or tooling if supported.";
 const gardenGoal =
   "Garden reduces the decisions agents need to make. Find a choice code structure, types or fast deterministic tooling could remove. Cite the revision and a measured observation from the supplied data. Never claim to have run a test. Propose a falsifiable experiment only if supported.";
 
@@ -262,20 +275,26 @@ function earlierInterviews(rows: Row[], project: string) {
   return interviews;
 }
 
-// A prior interview can repeat the submitted head as a merge commit. Keep
-// revision attribution in the checked record, without rewriting the claim.
+// Reserve attribution for the checked records. Preserve the surrounding
+// analysis and mark every omitted sentence, including accurate repetitions.
+function deferClaims(value: string, namesRecord: (sentence: string) => boolean, marker: string) {
+  return value
+    .split(/(?<=[.!?])\s+/u)
+    .map((sentence) => (namesRecord(sentence) ? marker : sentence))
+    .join(" ");
+}
+
 function assessment(summary: string, head: string, integrated: string | undefined) {
   const hashes = [head, integrated ?? ""].filter((id) => /^[a-f0-9]{40}$/u.test(id));
   if (!hashes.length) return summary;
-  return summary
-    .split(/(?<=[.!?])\s+/u)
-    .map((sentence) => {
+  return deferClaims(
+    summary,
+    (sentence) => {
       const ids = sentence.match(/\b[a-f0-9]{7,40}\b/giu) ?? [];
-      return ids.some((id) => hashes.some((hash) => hash.startsWith(id.toLowerCase())))
-        ? "[Revision statement omitted.]"
-        : sentence;
-    })
-    .join(" ");
+      return ids.some((id) => hashes.some((hash) => hash.startsWith(id.toLowerCase())));
+    },
+    "[Revision statement omitted.]",
+  );
 }
 
 export function analyze(task: Row, io: InvestigationIO): Row {
@@ -368,6 +387,16 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   const outcomeElapsedMs =
     typeof elapsed === "number" && Number.isSafeInteger(elapsed) && elapsed >= 0 ? elapsed : null;
   const findings = list(chosen["findings"]).slice(-10);
+  const consultations = retro ? linkedDecisions(chosen["consults"], project, io) : [];
+  const escalations = retro ? linkedDecisions(chosen["escalations"], project, io) : [];
+  const cited = new Set<string>();
+  for (const link of [...consultations, ...escalations]) {
+    for (const { role: author, fact, choices } of link.decisions) {
+      if (!choices.length || !/^f-\d+$/u.test(fact) || !/^[a-z-]+$/u.test(author)) continue;
+      cited.add(link.id);
+      evidence.push({ kind: "fact", id: fact, title: link.id + " · " + author + " decision" });
+    }
+  }
   const context = {
     project,
     repo,
@@ -385,8 +414,9 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       ? {
           approvalTerms: excerpt(data["approvalTerms"]),
           invariants: constraints(data["invariants"]),
-          consultations: linkedDecisions(chosen["consults"], project, io),
-          escalations: linkedDecisions(chosen["escalations"], project, io),
+          consultations,
+          escalations,
+          submission: submission(data),
           correctionRequests: list(data["priorFindings"])
             .slice(-6)
             .map((finding) => ({
@@ -446,7 +476,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   }
   const basis = response ? "interview" : question ? "partial" : "records";
   const note = response
-    ? "Include recollection and verification strings. Paraphrase briefly and distinguish independent evidence from later memory."
+    ? "Include recollection and verification strings. Verify the recollection against the records. Leave linked decision citations to the worker."
     : "";
   const fields = retro ? "category" : "layerShift,empiricalEvidence";
   const report = retro
@@ -511,8 +541,21 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       basis,
       evidence,
     };
-  if (response)
-    out["interview"] = { question, ...take(result, ["recollection", "verification"]), evidence };
+  if (response) {
+    const verification = text(result["verification"]);
+    out["interview"] = {
+      question,
+      recollection: text(result["recollection"]),
+      verification: cited.size
+        ? deferClaims(
+            verification,
+            (sentence) => (sentence.match(/\bc-\d+\b/gu) ?? []).some((ref) => cited.has(ref)),
+            "[See linked decisions.]",
+          )
+        : verification,
+      evidence,
+    };
+  }
   if (result["proposal"] !== null) {
     const proposal = record(result["proposal"]);
     const picked = take(proposal, [

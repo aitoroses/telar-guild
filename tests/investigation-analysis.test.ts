@@ -494,6 +494,80 @@ describe("investigation evidence", () => {
     });
     expect(JSON.stringify(result)).not.toContain("Sensitive raw answer");
   });
+  it("cites an earlier interview as records instead of asking the same builder again", () => {
+    const { io, interviews } = fixture();
+    const prior = {
+      project: retro.project,
+      protocol: "retro",
+      state: "closed",
+      case: "c-000005",
+      targetOutcome: sample.case,
+      targetWork: null,
+      summary: "Check /home/.../build",
+      report: { basis: "interview", evidence: [{ kind: "fact", id: "f-000032" }] },
+    };
+    const prompts: object[] = [];
+    const run = (change: object, task: object = {}) =>
+      analyze(
+        { ...retro, ...task },
+        {
+          ...io,
+          query: ([name]) => (name === "retro-window" ? [sample, { ...prior, ...change }] : []),
+          ask(prompt, context) {
+            prompts.push(context);
+            return io.ask(prompt, context);
+          },
+        },
+      );
+    for (const targetWork of [null, "f-000032"]) {
+      const result = run({ targetWork });
+      expect(prompts.splice(0)).toMatchObject([
+        {
+          basis: "records",
+          priorRetro: { case: prior.case, summary: "Check [private path]" },
+        },
+      ]);
+      expect(result).not.toHaveProperty("interview");
+      expect(record(result["report"])["evidence"]).toContainEqual(
+        expect.objectContaining({ kind: "case", id: prior.case }),
+      );
+    }
+    expect(interviews).toEqual([]);
+    for (const change of [
+      { project: "other" },
+      { state: "open" },
+      { targetOutcome: "c-000099" },
+      { targetWork: "f-000009" },
+      { report: { ...prior.report, basis: "partial" } },
+      { report: { ...prior.report, evidence: [{ kind: "fact", id: "f-000009" }] } },
+    ])
+      expect(run(change)).toHaveProperty("interview");
+    expect(run({}, { targetOutcome: sample.case, prompt: "What changed?" })).toHaveProperty(
+      "interview",
+    );
+  });
+  it("prefers new work in a full window even when a covered delivery reopened", () => {
+    const { io, interviews } = fixture();
+    const fresh = {
+      ...sample,
+      case: "c-000006",
+      turns: [{ ...sample.turns[0], fact: "f-000055" }],
+    };
+    const rows = [
+      { ...sample, reopens: 1 },
+      fresh,
+      {
+        protocol: "retro",
+        state: "closed",
+        case: "c-000005",
+        project: "app",
+        targetOutcome: sample.case,
+        report: { basis: "interview", evidence: [{ kind: "fact", id: "f-000032" }] },
+      },
+    ];
+    analyze(retro, { ...io, query: ([name]) => (name === "retro-window" ? rows : []) });
+    expect(interviews[0]?.[1]).toBe("f-000055");
+  });
   it("keeps denied interviews as evidence gaps and honors the project opt-out", () => {
     const { io, interviews } = fixture();
     const records = analyze({ ...retro, interviews: false }, io);

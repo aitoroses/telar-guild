@@ -48,6 +48,75 @@ function fixture() {
   return { io, interviews };
 }
 describe("investigation evidence", () => {
+  it("contrasts earlier findings with the latest completed turn and recorded correction", () => {
+    const { io, interviews } = fixture();
+    const decision = {
+      fact: "f-000040",
+      role: "lead",
+      decisions: [{ decision: "Accepted the corrected build", why: "Coverage restored" }],
+    };
+    const final = { seat: "s-000005", role: "builder", fact: "f-000038", result: "done" };
+    const result = analyze(retro, {
+      ...io,
+      query: ([view]) =>
+        view === "improvement-history"
+          ? [
+              { project: "app", key: "already-fixed", reason: "Declined after verification" },
+              { project: "other", key: "private-scope" },
+            ]
+          : [
+              {
+                ...sample,
+                turns: [...sample.turns, final, { ...final, result: "limited", fact: "f-000039" }],
+              },
+            ],
+      data: (id) => ({ ...io.data(id), decisions: [decision] }),
+      ask(prompt, context) {
+        expect(context).toMatchObject({
+          decisions: [{ fact: decision.fact, choices: decision.decisions }],
+          history: [{ key: "already-fixed", reason: "Declined after verification" }],
+        });
+        return io.ask(prompt, context);
+      },
+    });
+    expect(interviews[0]?.[1]).toBe("f-000038");
+    expect(result).toMatchObject({
+      report: {
+        evidence: [{ id: sample.case }, { id: decision.fact }, { id: "f-000038" }],
+      },
+    });
+  });
+  it("only observes a comparable later sample once and never lets the analyst choose its IDs", () => {
+    const { io } = fixture();
+    const pending = {
+      state: "observing",
+      outcomeState: "closed",
+      project: "app",
+      improvement: "c-000020",
+      outcome: "c-000021",
+      criterion: "one round",
+    };
+    const run = (end: number, observations: object[], observation: string | null) =>
+      analyze(retro, {
+        ...io,
+        closedAt: () => end,
+        query: ([view]) =>
+          view === "improvement-history"
+            ? [{ ...pending, observations }]
+            : [{ ...sample, at: 100, elapsedMs: 20 }],
+        ask: (prompt, context) => ({ ...io.ask(prompt, context), observation, sample: "wrong" }),
+      });
+    expect(run(79, [], "One round")).toMatchObject({
+      observation: {
+        improvement: pending.improvement,
+        sample: sample.case,
+        observation: "One round",
+      },
+    });
+    expect(run(80, [], "Too early")).not.toHaveProperty("observation");
+    expect(run(79, [{ sample: sample.case }], "Repeat")).not.toHaveProperty("observation");
+    expect(run(79, [], null)).not.toHaveProperty("observation");
+  });
   it("selects the recorded participant and retains a summary, never the source reply", () => {
     const { io, interviews } = fixture();
     const result = analyze(retro, io);

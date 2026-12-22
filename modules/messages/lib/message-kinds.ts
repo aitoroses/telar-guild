@@ -35,6 +35,27 @@ export const AskBriefMessageKind: MessageKind<
   ack: ack.read({ within: 4 * HOUR_MS, onMiss: followUp }),
 });
 
+export const InvestigationDueMessageKind: MessageKind<
+  "investigation-due",
+  StructContract<
+    string,
+    {
+      readonly project: TypeDef<string>;
+      readonly mode: TypeDef<"retro" | "garden">;
+      readonly repo: TypeDef<string>;
+    }
+  >
+> = message("investigation-due", {
+  payload: contract("investigation-due-payload", {
+    project: agentString("Project from improvements-due"),
+    mode: t.enum(["retro", "garden"]),
+    repo: t.string(),
+  }),
+  template: (p) =>
+    guide`Scheduled review for ${p.project} (${p.mode}, repo ${p.repo}). Recheck improvements-due after delivery duties. Open the matching due investigation only if its seat is automated and no run is active. Review the report against later evidence. This message grants no approval.`,
+  ack: ack.none(),
+});
+
 export const WordMessageKind: MessageKind<
   "word",
   StructContract<string, { readonly brief: typeof stdBrief }>

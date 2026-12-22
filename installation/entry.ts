@@ -405,7 +405,10 @@ function toGuildSendInput(args: SendHookArgs): SendHookInput {
                       : {
                           _tag: "Seat",
                           seat: origin.seat,
-                          role: guildRole(origin.role, "args.subject.origin.role"),
+                          role:
+                            origin.role === "investigation-notifier"
+                              ? origin.role
+                              : guildRole(origin.role, "args.subject.origin.role"),
                         },
                 }),
           },

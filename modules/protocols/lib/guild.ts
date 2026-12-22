@@ -56,6 +56,7 @@
 import {
   compile,
   installation,
+  role,
   type AnyMessageKind,
   type AnyProtocol,
   type AnyRole,
@@ -82,6 +83,7 @@ import {
   DelegationRejectedMessageKind,
   MISSED_ACK,
   WordMessageKind,
+  InvestigationDueMessageKind,
 } from "../../messages/index.ts";
 import type { GuildRole } from "../../primitives/index.ts";
 import {
@@ -330,6 +332,45 @@ function installationRoles(
   });
   return roles;
 }
+function installationMessages(
+  config: AdmittedGuildConfig,
+  world: GuildWorld,
+  roles: readonly AnyRole[],
+  options?: GuildInstallationOptions,
+) {
+  const findRole = (name: string): AnyRole => {
+    const found = roles.find((r) => r.name === name);
+    if (found === undefined) throw new Error(`Unknown guild role ${name}`);
+    return found;
+  };
+
+  const extraResponsible = (options?.extraMessages ?? []).flatMap((m) =>
+    m.ack.kind === "none"
+      ? []
+      : m.ack.onMiss.flatMap((a) =>
+          a.kind === "open-on-miss" &&
+          a.protocol.name === MISSED_ACK.name &&
+          a.forRole.name !== chiefOfStaff.name
+            ? [findRole(a.forRole.name)]
+            : [],
+        ),
+  );
+  const missedAck = missedAckProtocol({
+    responsible: [findRole(chiefOfStaff.name), ...new Set(extraResponsible)],
+  });
+
+  const mergedMessages = new Map<string, AnyMessageKind>(defaultMessages.map((m) => [m.name, m]));
+  if (world.investigationNotifier)
+    mergedMessages.set(InvestigationDueMessageKind.name, InvestigationDueMessageKind);
+  if (config.data.federation) {
+    mergedMessages.set(DelegationCompletedMessageKind.name, DelegationCompletedMessageKind);
+    mergedMessages.set(DelegationRejectedMessageKind.name, DelegationRejectedMessageKind);
+  }
+  for (const m of options?.extraMessages ?? []) mergedMessages.set(m.name, m);
+
+  return { missedAck, messages: [...mergedMessages.values()] };
+}
+
 function buildGuildInstallation(
   config: AdmittedGuildConfig,
   options?: GuildInstallationOptions,
@@ -360,12 +401,6 @@ function buildGuildInstallation(
 
   const { areaProto, turns, improvementProtocols } = areaProtocols(config);
   const roles = installationRoles(config, improvementProtocols, options);
-  const findRole = (name: string): AnyRole => {
-    const found = roles.find((r) => r.name === name);
-    if (found === undefined) throw new Error(`Unknown guild role ${name}`);
-    return found;
-  };
-
   const dialogOptions = {
     defaultMaxExchanges,
     areaMaxExchanges,
@@ -397,28 +432,7 @@ function buildGuildInstallation(
     projection,
     ...(options?.promotedChecks !== undefined ? { promotedChecks: options.promotedChecks } : {}),
   });
-  const extraResponsible = (options?.extraMessages ?? []).flatMap((m) =>
-    m.ack.kind === "none"
-      ? []
-      : m.ack.onMiss.flatMap((a) =>
-          a.kind === "open-on-miss" &&
-          a.protocol.name === MISSED_ACK.name &&
-          a.forRole.name !== chiefOfStaff.name
-            ? [findRole(a.forRole.name)]
-            : [],
-        ),
-  );
-  const missedAck = missedAckProtocol({
-    responsible: [findRole(chiefOfStaff.name), ...new Set(extraResponsible)],
-  });
-
-  const mergedMessages = new Map<string, AnyMessageKind>(defaultMessages.map((m) => [m.name, m]));
-  if (config.data.federation) {
-    mergedMessages.set(DelegationCompletedMessageKind.name, DelegationCompletedMessageKind);
-    mergedMessages.set(DelegationRejectedMessageKind.name, DelegationRejectedMessageKind);
-  }
-  for (const m of options?.extraMessages ?? []) mergedMessages.set(m.name, m);
-
+  const { missedAck, messages } = installationMessages(config, world, roles, options);
   const hold = holdProtocol(dialogOptions.projectIds);
   const gatePromotion = gatePromotionProtocol();
   const turnViolations = checkTurns(
@@ -440,7 +454,9 @@ function buildGuildInstallation(
   const compiled = compile(
     installation({
       name: "guild",
-      roles,
+      roles: world.investigationNotifier
+        ? [...roles, role("investigation-notifier", { view: "blind" })]
+        : roles,
       classes: guildClasses,
       root: areaProto,
       protocols: [
@@ -460,10 +476,12 @@ function buildGuildInstallation(
         missedAck,
         ...(options?.extraProtocols ?? []),
       ],
-      messages: [...mergedMessages.values()],
+      messages,
       roster: {
         ...projectRoster(config),
-        bindings: GUILD_ROLE_BINDINGS,
+        bindings: world.investigationNotifier
+          ? { ...GUILD_ROLE_BINDINGS, "investigation-notifier": { by: "case" } }
+          : GUILD_ROLE_BINDINGS,
         grants: world.grants,
       },
       hooks: { send: "guild.send" },

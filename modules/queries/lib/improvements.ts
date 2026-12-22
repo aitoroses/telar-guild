@@ -117,13 +117,15 @@ const row: Schema.Decoder<ImprovementRow> = Schema.Struct({
 
 // A problem key can recur, including after a regression. The proposal's answer
 // fact identifies exactly one attempt across its decision, delivery and tests.
+// Start with the small set of investigations. A facts-first plan repeatedly
+// expands every case's JSON for unrelated events, even with no observations.
 const proposals = `
-WITH submitted AS (
+WITH submitted AS MATERIALIZED (
   SELECT r.id AS run, r.parent AS area_id, r.state AS stage, r.data, p.key AS position, p.value AS finding,
          f.id AS proposal, f.seq, f.at_ms AS at, d.value AS triage
   FROM cases r
-  JOIN json_each(r.data, '$.proposals') p
-  JOIN facts f ON f.id = json_extract(p.value, '$.fact')
+  CROSS JOIN json_each(r.data, '$.proposals') p
+  CROSS JOIN facts f ON f.id = json_extract(p.value, '$.fact')
   LEFT JOIN json_each(r.data, '$.decisions') d
     ON json_extract(d.value, '$.proposal') = f.id
   WHERE r.protocol IN ('retro', 'garden') AND json_extract(r.data, '$.project') = :project
@@ -132,13 +134,13 @@ WITH submitted AS (
 samples AS (
   SELECT d.parent AS improvement, n.value, proof.seq,
          ROW_NUMBER() OVER (PARTITION BY d.parent,c.id ORDER BY proof.seq DESC) AS latest
-  FROM cases r JOIN json_each(r.data,'$.observations') n
-  JOIN cases c ON c.id=json_extract(n.value,'$.sample') AND c.protocol='outcome' AND c.state='closed'
-  JOIN cases d ON d.parent=json_extract(n.value,'$.improvement') AND d.protocol='outcome' AND d.state='closed'
-  JOIN facts shipped ON shipped.case_id=d.id AND shipped.kind='case-closed'
-  JOIN facts started ON started.case_id=c.id AND started.kind='case-opened' AND started.seq>shipped.seq
-  JOIN facts ended ON ended.case_id=c.id AND ended.kind='case-closed'
-  JOIN facts proof ON proof.id=json_extract(n.value,'$.fact') AND proof.case_id=r.id AND proof.seq>ended.seq
+  FROM cases r CROSS JOIN json_each(r.data,'$.observations') n
+  CROSS JOIN cases c ON c.id=json_extract(n.value,'$.sample') AND c.protocol='outcome' AND c.state='closed'
+  CROSS JOIN cases d ON d.parent=json_extract(n.value,'$.improvement') AND d.protocol='outcome' AND d.state='closed'
+  CROSS JOIN facts shipped ON shipped.case_id=d.id AND shipped.kind='case-closed'
+  CROSS JOIN facts started ON started.case_id=c.id AND started.kind='case-opened' AND started.seq>shipped.seq
+  CROSS JOIN facts ended ON ended.case_id=c.id AND ended.kind='case-closed'
+  CROSS JOIN facts proof ON proof.id=json_extract(n.value,'$.fact') AND proof.case_id=r.id AND proof.seq>ended.seq
   WHERE r.protocol='retro' AND r.state='closed' AND json_extract(r.data,'$.project')=:project
     AND json_extract(c.data,'$.project')=:project AND json_extract(d.data,'$.project')=:project
 ),

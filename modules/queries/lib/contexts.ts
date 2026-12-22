@@ -257,18 +257,18 @@ const contextSql = (protocol: "retro" | "garden"): string =>
   compactSql(`
 WITH RECURSIVE ${TRAIL_DIMENSION_CTES},
 ${protocol === "retro" ? work : ""}
-scope AS (
+scope AS MATERIALIZED (
   SELECT c.*, cd.project, cd.repo, opened.seq, opened.at_ms, closed.at_ms AS closed_at, closed.seq AS closed_seq
   FROM cases c JOIN case_dims cd ON cd.case_id = c.id
-  JOIN facts opened ON opened.case_id = c.id AND opened.kind = 'case-opened'
-  LEFT JOIN facts closed ON closed.case_id = c.id AND closed.kind = 'case-closed'
+  CROSS JOIN facts opened ON opened.case_id = c.id AND +opened.kind = 'case-opened'
+  LEFT JOIN facts closed ON closed.case_id = c.id AND +closed.kind = 'case-closed'
   WHERE cd.project = :project ${protocol === "garden" ? "AND cd.repo = :repo" : ""}
     AND ((c.protocol = 'outcome' AND ${protocol === "retro" ? retroScope : gardenScope})
       OR (c.protocol = '${protocol}' AND (c.phase = 'closed' OR json_array_length(c.data, '$.decisions') > 0)))
 )
 SELECT c.id AS "case", c.project, c.repo, COALESCE(json_extract(c.data, '$.title'), c.protocol) AS title,
        c.protocol, c.state, COALESCE(c.closed_at, c.at_ms) AS at, c.closed_at - c.at_ms AS elapsedMs,
-       (SELECT COUNT(*) FROM facts f WHERE f.case_id = c.id AND f.kind = 'step-taken'
+       (SELECT COUNT(*) FROM facts f WHERE f.case_id = c.id AND +f.kind = 'step-taken'
           AND json_extract(f.payload, '$.from') = 'reading'
           AND json_extract(f.payload, '$.to') IN ('building', 'reopening', 'designing')) AS reopens,
        (SELECT COUNT(DISTINCT json_extract(r.data, '$.round')) FROM cases r
@@ -278,7 +278,7 @@ SELECT c.id AS "case", c.project, c.repo, COALESCE(json_extract(c.data, '$.title
           WHERE r.parent = c.id AND r.protocol = 'reading') AS findings,
        (SELECT json_group_array(json_object('fact', h.id, 'ok', json_extract(h.payload, '$.ok'),
                  'readings', json_extract(h.payload, '$.evidence.readings')) ORDER BY h.seq)
-          FROM facts h WHERE h.case_id = c.id AND h.kind = 'check-observed'
+          FROM facts h WHERE h.case_id = c.id AND +h.kind = 'check-observed'
           AND json_extract(h.payload, '$.check') = 'health.no-regression'
           AND json_extract(h.payload, '$.args.repo') = c.repo
           AND json_type(h.payload, '$.evidence.readings') = 'object') AS health,

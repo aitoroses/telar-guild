@@ -115,6 +115,15 @@ describe.each(["retro", "gardener"])("%s isolation", (role) => {
       { case: id, payload: { _tag: "Submit", summary: "One fix" } },
     ]);
     expect(done.work?.[0]?.evidence?.readingsScope).toBe("turn");
+    response = { ...response, observation: { _tag: "Accept", sample: "c-000003" } };
+    if (role === "retro") {
+      expect(runner.poll({ ref, options: {} }, powers).answers?.[0]).toEqual({
+        case: id,
+        payload: { _tag: "Observe", sample: "c-000003" },
+      });
+    } else {
+      expect(() => runner.poll({ ref, options: {} }, powers)).toThrow("Observation requires Retro");
+    }
     expect(
       runner.poll(
         { ref, options: {} },
@@ -122,7 +131,7 @@ describe.each(["retro", "gardener"])("%s isolation", (role) => {
       ).answers,
     ).toBeUndefined();
     runner.end({ seat, ref, options: {} }, powers);
-    expect(operations).toEqual(["start", "poll", "poll", "end"]);
+    expect(operations).toEqual(["start", "poll", "poll", "poll", "end"]);
   });
 
   it("refuses direct launch before reading files, opening worktrees or starting a process", () => {

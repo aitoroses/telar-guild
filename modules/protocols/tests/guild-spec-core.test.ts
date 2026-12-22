@@ -373,6 +373,31 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     ).toEqual(denied);
 
     expect(evaluateGuildSendPolicy(directSeatInput)).toEqual(denied);
+    const automatic = {
+      ...base,
+      case: { id: "c-000001", protocol: "area" },
+      toRole: "chief-of-staff",
+      seat: { id: "s-000002", role: "chief-of-staff", labels: {} },
+      subject: {
+        _tag: "Message",
+        messageKind: "investigation-due",
+        origin: { _tag: "Seat", seat: "s-000003", role: "investigation-notifier" },
+      },
+    } as const;
+    expect(evaluateGuildSendPolicy(automatic)).toEqual(allowed);
+    expect(evaluateGuildSendPolicy({ ...automatic, toRole: "user" })["_tag"]).toBe("Deny");
+    expect(
+      evaluateGuildSendPolicy({
+        ...automatic,
+        subject: { ...automatic.subject, messageKind: "word" },
+      })["_tag"],
+    ).toBe("Deny");
+    expect(
+      evaluateGuildSendPolicy({
+        ...automatic,
+        subject: { ...automatic.subject, origin: { ...automatic.subject.origin, role: "builder" } },
+      })["_tag"],
+    ).toBe("Deny");
 
     expect(
       evaluateGuildSendPolicy({

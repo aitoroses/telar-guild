@@ -12,7 +12,7 @@ import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import { CLARITY_CLEAR_ANSWER, type NamedScenarioFile } from "./tracer-fixtures.ts";
 
-export const guildObjectives = objectives(GUILD_TURNS);
+export const guildObjectives: ReturnType<typeof objectives> = objectives(GUILD_TURNS);
 const project = "demo-app";
 const repo = "api-service";
 const reason = "A repeated failure justifies a small guard";

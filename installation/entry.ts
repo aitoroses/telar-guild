@@ -62,7 +62,6 @@ import {
   composeGuildSendPolicy,
   delegationTargetEvaluator,
   guildInstallation,
-  GUILD_TURNS,
   majorityEvaluator,
   priorResolutionsEvaluator,
   priorResolutionsFixedEvaluator,
@@ -118,10 +117,10 @@ import {
   buildProbeScenarios,
   buildTracerScenarios,
   buildVitalSignsScenarios,
+  guildObjectives,
   buildWorldObserverScenarios,
   type NamedScenarioFile,
 } from "../modules/scenarios/index.ts";
-import { guildObjectives } from "../modules/scenarios/lib/improvement-pack.ts";
 import {
   decisions,
   deliveryContract,

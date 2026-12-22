@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.75.14](https://github.com/aitoroses/telar-guild/compare/v0.75.13...v0.75.14) (2026-12-22)
+
+
+### Bug Fixes
+
+* **guild:** keep the chief responsible until the requested answer is recorded ([abc3bf2](https://github.com/aitoroses/telar-guild/commit/abc3bf22e648ae04b74c73dd933e0724fb6d455a))
+* **guild:** return directed reports to the chief even without proposals ([51c368c](https://github.com/aitoroses/telar-guild/commit/51c368ceafc8c07ee7764b9bf37ea2f15fdd37ab))
+* **guild:** return directed reports to the chief even without proposals ([1a43796](https://github.com/aitoroses/telar-guild/commit/1a43796ebda87c6bd0976943bc6c5d101d6929ec))
+
+
+### Refactoring
+
+* **guild:** group the clean report transitions ([e6c9735](https://github.com/aitoroses/telar-guild/commit/e6c9735f92560cecdbb077c48ea6d164c92737f7))
+
 ## [0.75.13](https://github.com/aitoroses/telar-guild/compare/v0.75.12...v0.75.13) (2026-12-22)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.33](https://github.com/aitoroses/telar-guild/compare/v0.75.32...v0.75.33) (2026-12-22)
+
+
+### Bug Fixes
+
+* **investigations:** reserve the opening turn without billing the area twice ([#544](https://github.com/aitoroses/telar-guild/issues/544)) ([b8ddc70](https://github.com/aitoroses/telar-guild/commit/b8ddc700b83d92145760a850ba5420a43931108b))
+
 ## [0.75.32](https://github.com/aitoroses/telar-guild/compare/v0.75.31...v0.75.32) (2026-12-22)
 
 

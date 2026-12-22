@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.75.19](https://github.com/aitoroses/telar-guild/compare/v0.75.18...v0.75.19) (2026-12-22)
+
+
+### Bug Fixes
+
+* **garden:** include the caller and a comparable use in source selection ([de51b88](https://github.com/aitoroses/telar-guild/commit/de51b88707af435189cd5cb4d21ab7cbc7d8d3bd))
+* **garden:** show the measured caller and a comparable use ([20a6890](https://github.com/aitoroses/telar-guild/commit/20a68902910022f50a5870e4e0d46a5b5add5ed3))
+
 ## [0.75.18](https://github.com/aitoroses/telar-guild/compare/v0.75.17...v0.75.18) (2026-12-22)
 
 

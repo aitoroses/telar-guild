@@ -548,7 +548,27 @@ describe("investigation evidence", () => {
         expect.objectContaining({ kind: "case", id: prior.case }),
       );
     }
+    const outcome = { mode: "retro", targetOutcome: sample.case, prompt: "" };
+    const full = {
+      targetOutcome: null,
+      report: {
+        basis: "interview",
+        evidence: [{ kind: "case", id: sample.case }, ...prior.report.evidence],
+      },
+    };
+    expect(run(full, outcome)).toHaveProperty("report.basis", "records");
+    expect(run({}, outcome)).toHaveProperty("report.basis", "records");
     expect(interviews).toEqual([]);
+    const different = { kind: "case", id: "c-000099" };
+    for (const evidence of [
+      prior.report.evidence,
+      [different, ...prior.report.evidence],
+      [...full.report.evidence, different],
+    ]) {
+      const report = { ...full.report, evidence };
+      expect(run({ ...full, report }, outcome)).toHaveProperty("interview");
+    }
+    expect(run(full, { ...outcome, prompt: "What changed?" })).toHaveProperty("interview");
     for (const change of [
       { project: "other" },
       { state: "open" },

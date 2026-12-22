@@ -225,24 +225,27 @@ function participant(outcome: Row, work: string) {
   return turns.findLast((t) => t["result"] === "done") ?? turns.at(-1);
 }
 
-// A focused Retro leaves the full window open. The query puts the newest reports first.
+// The query puts the newest reports first. A full Retro names its outcome in evidence.
 function earlierInterviews(rows: Row[], project: string) {
   const interviews = new Map<string, { case: string; summary: string }>();
   for (const row of rows) {
     const id = brief(row["case"]);
-    const target = brief(row["targetOutcome"]);
     if (
       row["protocol"] !== "retro" ||
       row["project"] !== project ||
       row["state"] !== "closed" ||
       !/^c-\d+$/u.test(id) ||
-      !/^c-\d+$/u.test(target) ||
       row["report"] == null
     )
       continue;
     const report = record(row["report"]);
     if (report["basis"] !== "interview") continue;
-    for (const ref of list(report["evidence"])) {
+    const evidence = list(report["evidence"]);
+    const cases = evidence.filter((ref) => ref["kind"] === "case");
+    const target =
+      brief(row["targetOutcome"]) || (cases.length === 1 ? brief(cases[0]?.["id"]) : "");
+    if (!/^c-\d+$/u.test(target)) continue;
+    for (const ref of evidence) {
       const fact = brief(ref["id"]);
       if (
         ref["kind"] !== "fact" ||
@@ -286,7 +289,8 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       ((r["cancellation"] != null ? focused : r["state"] === "closed") ||
         (work && target && task["mode"] === "participation")),
   );
-  const covered = retro && !target && !work ? earlierInterviews(rows, project) : undefined;
+  const covered =
+    retro && !objective.trim() && !work ? earlierInterviews(rows, project) : undefined;
   const priorFor = (row: Row) =>
     covered?.get(brief(row["case"]) + "/" + brief(participant(row, "")?.["fact"]));
   const fresh = covered?.size ? candidates.filter((row) => !priorFor(row)) : candidates;

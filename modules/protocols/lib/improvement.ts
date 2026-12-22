@@ -104,6 +104,7 @@ const trial = {
 };
 const interviewNote = { question: text, recollection: text, verification: text, evidence };
 const kept = ["key", "title", "doneWhen", "subtraction", "risk", "fact"] as const;
+const approvalGuide = guide`Check the active contract against the proposed change. Decline a conflict and cite the limit. Use the cheapest decisive check before requesting approval.`;
 const approve = { reason, decisions: someDecisions };
 const revisit = { reason, after };
 const decision = contract(
@@ -263,7 +264,15 @@ function triageSteps({ kind, data, tiered }: InvestigationModel, n: number) {
           },
         }),
       );
-    steps.push(step(tag.toLowerCase() + "-" + n, { from: review, to: next, needs, then: effects }));
+    steps.push(
+      step(tag.toLowerCase() + "-" + n, {
+        from: review,
+        to: next,
+        ...(tag === "Accept" || tag === "AcceptHygiene" ? { guide: approvalGuide } : {}),
+        needs,
+        then: effects,
+      }),
+    );
   }
   return steps;
 }
@@ -656,6 +665,7 @@ export function improvementProtocol(): AnyProtocol {
       step("due", { from: "deferred", to: "due", needs: [casesEnded({ field: data.after })] }),
       step("accept", {
         from: "due",
+        guide: approvalGuide,
         to: "delivering",
         needs: [answer(chiefOfStaff, reply, ["Accept"]), authorize(approveImprovement)],
         then: [

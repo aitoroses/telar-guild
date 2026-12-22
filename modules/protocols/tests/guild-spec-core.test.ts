@@ -606,6 +606,21 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     );
   });
 
+  it("puts the feasibility check on the steps that can authorize an improvement", () => {
+    const { protocols } = guildInstallation(
+      testConfig({ retro: true, garden: true, improvements: { approval: "tiered" } }),
+    );
+    for (const kind of ["garden", "retro", "improvement"]) {
+      const expected = kind === "improvement" ? ["accept"] : ["accept-1", "accepthygiene-1"];
+      const steps = protocols[kind]?.steps ?? [];
+      for (const name of expected) {
+        const cue = steps.find((s) => s.name === name)?.guide?.slice(0, 120);
+        expect(cue, kind + "/" + name).toContain("contract");
+        expect(cue).toContain("Decline");
+      }
+    }
+  });
+
   it("keeps the recovery instructions in the short guide on resumed turns", () => {
     const config = testConfig({ retro: true, garden: true });
     const world = guildWorld(config, {
@@ -617,7 +632,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       ["chief-of-staff", "improvements-due"],
       ["chief-of-staff", "investigation-cost"],
       ["chief-of-staff", "telar case"],
-      ["chief-of-staff", "before design"],
+      ["chief-of-staff", "contract limits and gains before design"],
       ["chief-of-staff", "OpenSourceChallenge"],
       ["lead", "Before Go"],
       ["builder", "required inputs"],

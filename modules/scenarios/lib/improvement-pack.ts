@@ -54,6 +54,7 @@ const approved = {
   ],
 } as const;
 const submitted = { _tag: "Submit", summary: "Prevent duplicates" } as const;
+const report = (conclusion: string) => ({ _tag: "Report", conclusion }) as const;
 const noChild = { scope: "step", absent: [{ kind: "case-opened" }] } as const;
 const invalid = { expect: { result: { ok: false, code: "INVALID_ANSWER_SHAPE" } } } as const;
 const launch = (id: string, title: string, tiered = false, participation = false) =>
@@ -172,9 +173,10 @@ export function improvementScenarios(
       { expect: { states: { $r: "closed", $o: "designing" } } },
     )
     .build();
+  const resolved = { summary: "Already addressed", conclusion: "The correction covers this case" };
   const clean = openRetro(
     "improvement-clean",
-    "Paired trials stay on each investigation without triage",
+    "Clean runs keep trials without triage. The chief answers directed requests.",
   )
     .answer(
       {
@@ -265,29 +267,21 @@ export function improvementScenarios(
       {
         case: "$focused",
         seat: "$analyst",
-        payload: { _tag: "Clean", summary: "Already addressed" },
+        payload: { _tag: "Clean", summary: resolved.summary },
       },
       { expect: { states: { $focused: "reporting" }, trail: noChild } },
     )
-    .answer(
-      { case: "$focused", seat: "$cos", payload: { _tag: "Report", conclusion: "" } },
-      invalid,
-    )
+    .answer({ case: "$focused", seat: "$cos", payload: report("") }, invalid)
     .answer(
       {
         case: "$focused",
         seat: "$cos",
-        payload: { _tag: "Report", conclusion: "The correction covers this case" },
+        payload: report(resolved.conclusion),
       },
       {
         expect: {
           states: { $focused: "closed" },
-          caseData: {
-            $focused: {
-              summary: "Already addressed",
-              conclusion: "The correction covers this case",
-            },
-          },
+          caseData: { $focused: resolved },
           trail: noChild,
         },
       },
@@ -313,7 +307,7 @@ export function improvementScenarios(
       {
         case: "$directed",
         seat: "$cos",
-        payload: { _tag: "Report", conclusion: "No isolated measurement" },
+        payload: report("No isolated measurement"),
       },
       { expect: { states: { $directed: "closed" }, trail: noChild } },
     )

@@ -172,6 +172,73 @@ describe("investigation evidence", () => {
     expect(result).not.toHaveProperty("observation");
   });
 
+  it("checks a withdrawal against its own last review and the full authorization", () => {
+    const { io } = fixture();
+    const task = { ...retro, mode: "retro", targetOutcome: sample.case, prompt: "What changed?" };
+    const latest = "c-000008";
+    const title = "Missing check";
+    const finding = { title, detail: "Check now runs. See /home/.../out", extra: "private-log" };
+    const review = {
+      ...io.data(latest),
+      outcome: sample.case,
+      round: "f-000032",
+      findings: [finding],
+    };
+    const row = {
+      ...sample,
+      state: "reading",
+      cancellation: { fact: "f-000045" },
+      findings: [
+        { case: "c-000006", title },
+        { case: latest, title },
+      ],
+    };
+    for (const change of [
+      {},
+      { project: "other" },
+      { outcome: "other" },
+      { head: "old" },
+      { round: "old" },
+      { findings: [{ ...finding, title: "Another check" }] },
+      null,
+    ]) {
+      const reads: string[] = [];
+      const choices = ["Plan", "Check", "Prerequisite", "Stop rule", "Limit"].map((decision) => ({
+        decision,
+        why: "Required",
+      }));
+      analyze(task, {
+        ...io,
+        query: () => [row],
+        data(id) {
+          reads.push(id);
+          if (id === sample.case)
+            return {
+              ...io.data(id),
+              round: review.round,
+              decisions: [{ ...batch("lead", "f-000030"), decisions: choices }],
+            };
+          if (!change) throw new Error("Missing");
+          return { ...review, ...change };
+        },
+        ask(prompt, context) {
+          const current = change && !Object.keys(change).length;
+          expect(context).toMatchObject({
+            decisions: [{ choices }],
+            earlierFindings: [
+              row.findings[0],
+              current
+                ? { case: latest, title, detail: "Check now runs. See [private path]" }
+                : row.findings[1],
+            ],
+          });
+          return io.ask(prompt, context);
+        },
+      });
+      expect(reads).toEqual([sample.case, latest]);
+    }
+  });
+
   it("contrasts earlier findings with the latest completed turn and recorded correction", () => {
     const { io, interviews } = fixture();
     const decision = {

@@ -52,16 +52,54 @@ function constraints(value: unknown): string[] {
 // Keep the original design, authorization and final handoff on long cases.
 function trajectory(data: Row) {
   const all = list(data["decisions"]);
-  return (all.length > 7 ? [...all.slice(0, 2), ...all.slice(-5)] : all).map((batch) => ({
-    fact: brief(batch["fact"]),
-    role: brief(batch["role"]),
-    choices: list(batch["decisions"])
-      .slice(0, 2)
-      .map((choice) => ({
-        decision: brief(choice["decision"]).slice(0, 480),
-        why: brief(choice["why"]).slice(0, 280),
+  return (all.length > 7 ? [...all.slice(0, 2), ...all.slice(-5)] : all).map((batch) => {
+    // Share the same text budget across the batch. Later choices often carry stop rules.
+    const choices = list(batch["decisions"]).slice(0, 6);
+    const count = Math.max(2, choices.length);
+    return {
+      fact: brief(batch["fact"]),
+      role: brief(batch["role"]),
+      choices: choices.map((choice) => ({
+        decision: brief(choice["decision"]).slice(0, Math.floor(960 / count)),
+        why: brief(choice["why"]).slice(0, Math.floor(560 / count)),
       })),
-  }));
+    };
+  });
+}
+
+// A withdrawal can leave a correction in the review detail under an older title.
+function earlierFindings(chosen: Row, data: Row, io: InvestigationIO) {
+  const rows = list(chosen["findings"]).slice(-10);
+  const id = rows.at(-1)?.["case"];
+  if (
+    !chosen["cancellation"] ||
+    typeof id !== "string" ||
+    !/^c-\d+$/u.test(id) ||
+    !data["round"] ||
+    !data["head"]
+  )
+    return rows;
+  try {
+    const review = io.data(id);
+    if (
+      review["outcome"] !== chosen["case"] ||
+      review["project"] !== data["project"] ||
+      review["round"] !== data["round"] ||
+      review["head"] !== data["head"]
+    )
+      return rows;
+    // Both sequences end with this reading, in finding order. Titles can repeat.
+    const details = list(review["findings"]).slice(-3);
+    const start = rows.length - details.length;
+    return rows.map((row, i) => {
+      const finding = details[i - start];
+      return row["case"] === id && finding && finding["title"] === row["title"]
+        ? { ...row, detail: brief(finding["detail"]) }
+        : row;
+    });
+  } catch {
+    return rows;
+  }
 }
 
 function consultations(chosen: Row, project: string, io: InvestigationIO) {
@@ -243,7 +281,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       : {}),
     decisions,
     reviewedBuild: brief(data["round"]),
-    earlierFindings: list(chosen["findings"]).slice(-10),
+    earlierFindings: earlierFindings(chosen, data, io),
     health: list(chosen["health"]).slice(0, 4),
     history: history.slice(0, 10).map((r) => ({
       key: brief(r["key"]),
@@ -293,7 +331,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     : "";
   const fields = retro ? "category" : "layerShift,empiricalEvidence";
   const report = retro
-    ? "Include environment, assignment and project strings about what helped or hindered the decision."
+    ? "Include environment, assignment and project strings about what helped or hindered the decision. Check review titles against details. A title alone cannot establish what still failed."
     : "";
   const result = io.ask(
     goal +

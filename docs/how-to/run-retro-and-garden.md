@@ -77,7 +77,9 @@ The reference analysis samples one outcome in the window and up to ten recent ou
 
 Retro compares the assignment with the constraints and correction requests available to the builder. Both the interview plan and the report use excerpts of up to six invariants, six exclusions and the last six correction requests (up to 1,200 characters per detail). Before attributing a missing check to unclear instructions, verify the full request in `telar case OUTCOME --data --json`. A reviewer may already have specified exactly what to check.
 
-Check the authorization before attributing a mistake. A lead might accept a plan in the first decision and require a prerequisite in the third. The analyst shares each record's text budget across up to six choices. When a record is long, inspect the cited fact for the full wording.
+Check the authorization before attributing a mistake. A lead might accept a plan in the first decision and require a prerequisite in the third. For each sampled record, the analyst keeps up to six decisions in full and shortens the reasons. Read the cited fact for further decisions and the complete reasoning.
+
+The worker puts the outcome's elapsed time and recorded subtotal at the start of the Retro summary. This includes child work. Coordination outside the outcome and the cost of the Retro itself are separate. Check [investigation spend](#check-spend-before-another-turn) before deciding whether another attempt fits.
 
 On a directed Retro of a withdrawn delivery, compare the last review with the correction. A reviewer can keep the original title while acknowledging a partial fix in the detail. The analyst reads one additional case at most. It includes up to three final details only when the project, outcome, round, revision and finding titles match. If only a title is available, leave the remaining defect unconfirmed.
 

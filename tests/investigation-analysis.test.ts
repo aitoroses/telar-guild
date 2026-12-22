@@ -163,6 +163,7 @@ describe("investigation evidence", () => {
       expect(() => analyze(other, inputs)).toThrow("eligible");
     expect(interviews).toHaveLength(0);
     const result = analyze(task, inputs);
+    expect(result["summary"]).toContain("elapsed time unknown · subtotal unknown.");
     expect(result).toMatchObject({
       report: {
         evidence: [{ id: sample.case }, { id: cancellation.fact }, { id: "f-000032" }],
@@ -187,6 +188,8 @@ describe("investigation evidence", () => {
     const row = {
       ...sample,
       state: "reading",
+      elapsedMs: 12000,
+      usd: 1.25,
       cancellation: { fact: "f-000045" },
       findings: [
         { case: "c-000006", title },
@@ -203,11 +206,12 @@ describe("investigation evidence", () => {
       null,
     ]) {
       const reads: string[] = [];
-      const choices = ["Plan", "Check", "Prerequisite", "Stop rule", "Limit"].map((decision) => ({
+      const stop = "Verify input. ".repeat(32) + "Stop if the receipt is absent.";
+      const choices = ["Plan", "Check", "Prerequisite", stop, "Limit"].map((decision) => ({
         decision,
         why: "Required",
       }));
-      analyze(task, {
+      const result = analyze(task, {
         ...io,
         query: () => [row],
         data(id) {
@@ -224,6 +228,8 @@ describe("investigation evidence", () => {
         ask(prompt, context) {
           const current = change && !Object.keys(change).length;
           expect(context).toMatchObject({
+            recordedOutcomeUsd: 1.25,
+            outcomeElapsedMs: 12000,
             decisions: [{ choices }],
             earlierFindings: [
               row.findings[0],
@@ -236,6 +242,9 @@ describe("investigation evidence", () => {
         },
       });
       expect(reads).toEqual([sample.case, latest]);
+      expect(result["summary"]).toContain(
+        "Outcome and children · 12000 ms elapsed · USD 1.25 subtotal.",
+      );
     }
   });
 
@@ -277,6 +286,7 @@ describe("investigation evidence", () => {
       }),
       ask(prompt, context) {
         expect(context).toMatchObject({
+          outcomeElapsedMs: null,
           invariants: ["Preserve order"],
           recordedOutcomeUsd: 2.5,
           limits: ["No schema change", "No migration"],
@@ -293,6 +303,7 @@ describe("investigation evidence", () => {
       },
     });
     expect(interviews[0]?.[1]).toBe("f-000038");
+    expect(result["summary"]).toContain("elapsed time unknown · USD 2.5 subtotal.");
     expect(result).toMatchObject({
       report: {
         evidence: [{ id: sample.case }, { id: decision.fact }, { id: "f-000038" }],

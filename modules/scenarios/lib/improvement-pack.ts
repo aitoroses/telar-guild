@@ -7,7 +7,7 @@ import {
   type objectives,
   retroParticipations,
 } from "../../queries/index.ts";
-import { finding, approved, builderTurn, interviewTurn } from "./improvement-fixtures.ts";
+import { finding, approved, counted, builderTurn, interviewTurn } from "./improvement-fixtures.ts";
 import { bindChildOn, driveOutcome } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -66,6 +66,7 @@ const expected = {
   after: [],
   assessments: [],
   observations: [],
+  ...counted(0),
   observationReason: null,
   at: 1767225600000,
   category: null,
@@ -939,6 +940,7 @@ export function improvementScenarios(
               disposition: "accepted",
               result: "Effective",
               observationReason: "Need more changes with imports",
+              ...counted(1),
               observations: [
                 { ...reading, improvement: "c-000004", sample: "c-000007", fact: "f-000278" },
               ],

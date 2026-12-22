@@ -205,7 +205,7 @@ telar query improvements alpha
 telar query improvement-history alpha --json
 ```
 
-The first query shows pending work. The second connects each proposal to its decision and any delivery and assessment. For an accepted change, follow its [outcome](../learn/work-and-roles.md#outcomes-and-orders). After delivery, check the [improvement](../learn/measures-and-health.md#improvements) for evidence of benefit, regression or an inconclusive result.
+The first query shows pending work. Its fourth column, `riskAndObservations`, reads like `structural · observations 2`. The number is `observationCount`, the eligible observations counted once per completed sample, `0` when there are none. Select it with `--fields observationCount`, or read it in `--json` beside `risk`, which stays selectable. It equals the length of `observations` in both queries. The second connects each proposal to its decision and any delivery and assessment. For an accepted change, follow its [outcome](../learn/work-and-roles.md#outcomes-and-orders). After delivery, check the [improvement](../learn/measures-and-health.md#improvements) for evidence of benefit, regression or an inconclusive result.
 
 If the chief withdraws the outcome, the query shows `revisit` on the improvement. Check the original decision and the withdrawal reason. With User evidence authorizing delivery, the chief can answer `RetryDelivery` once. The replacement keeps the same scope, budget and review allowance. Otherwise answer `EndUndelivered` with the reason. A second withdrawal leaves only that last option. The trail preserves both attempts.
 

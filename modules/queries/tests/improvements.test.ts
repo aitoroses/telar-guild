@@ -147,6 +147,73 @@ describe("improvement views", () => {
     ]);
     expect(rows(improvementHistory)[0]).toMatchObject({ result: "Ineffective" });
   });
+  it("observationCount equals the eligible observations the row and the history list", () => {
+    const { add, run, rows, record } = trail();
+    run(
+      "r",
+      "closed",
+      ["p0", "p2"],
+      [decision("p0", "Accept"), decision("p2", "Accept")],
+      "alpha",
+      "retro",
+    );
+    record("early-opened", "early", "case-opened");
+    for (const [imp, proposal] of [
+      ["none", "p0"],
+      ["two", "p2"],
+    ] as const) {
+      add(imp, "area", "improvement", "observing", { run: "r", proposal });
+      add(imp + "-delivery", imp, "outcome", "closed", {});
+      record(imp + "-shipped", imp + "-delivery", "case-closed");
+    }
+    const samples = [
+      ["early", "alpha"],
+      ["foreign", "beta"],
+      ["a", "alpha"],
+      ["b", "alpha"],
+    ] as const;
+    for (const [id, project] of samples) {
+      add(id, null, "outcome", "closed", { project });
+      if (id !== "early") record(id + "-opened", id, "case-opened");
+      record(id + "-closed", id, "case-closed");
+    }
+    const observations = ["early", "foreign", "a", "a", "b"].map((sample, i) => {
+      record("reading-" + i, "check", "answer-recorded");
+      return {
+        improvement: "two",
+        sample,
+        observation: "Two rounds",
+        evidence,
+        fact: "reading-" + i,
+      };
+    });
+    add("check", "area", "retro", "closed", { observations });
+    const listed = (view: typeof improvements) =>
+      rows(view) as readonly {
+        improvement: string | null;
+        observationCount: number;
+        observations: readonly unknown[];
+        riskAndObservations: string;
+      }[];
+    const counts = (view: typeof improvements) =>
+      Object.fromEntries<number>(
+        listed(view).map((r) => [String(r.improvement), r.observationCount]),
+      );
+    const lengths = (view: typeof improvements) =>
+      Object.fromEntries<number>(
+        listed(view).map((r) => [String(r.improvement), r.observations.length]),
+      );
+    expect(counts(improvements)).toEqual({ none: 0, two: 2 });
+    expect(counts(improvements)).toEqual(lengths(improvements));
+    expect(counts(improvementHistory)).toEqual(lengths(improvementHistory));
+    expect(counts(improvementHistory)).toEqual(counts(improvements));
+    expect(listed(improvements).map((r) => r.riskAndObservations)).toEqual([
+      "hygiene · observations 2",
+      "hygiene · observations 0",
+    ]);
+    expect(improvements.show).toEqual(["case", "action", "title", "riskAndObservations"]);
+    expect(improvements.show).not.toContain("observations");
+  });
   it("points at the next triage answer and keeps drafts and other projects out", () => {
     const { add, run, rows } = trail();
     run("private", "triaging-1", ["hidden"], [], "beta");

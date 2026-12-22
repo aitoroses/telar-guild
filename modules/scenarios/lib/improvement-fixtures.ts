@@ -13,6 +13,12 @@ export const finding = {
   signal: "Reviews reopened for duplicate imports",
   criterion: "No duplicate import reopens in the next ten comparable changes",
 } as const;
+export const counted = (
+  observationCount: number,
+): { observationCount: number; riskAndObservations: string } => ({
+  observationCount: observationCount,
+  riskAndObservations: `${finding.risk} · observations ${observationCount}`,
+});
 export const approved = {
   _tag: "Accept",
   reason: "Use the existing check. Stop if it requires a new tool.",

@@ -395,7 +395,7 @@ export default guild.config({
 
     expect(caseOut.status, `${caseOut.stdout}\n${caseOut.stderr}`).toBe(0);
     expect(caseOut.stdout).toContain("Add protocol displays");
-    expect(caseOut.stdout).toContain("project area doneWhen subtraction");
+    expect(caseOut.stdout).toContain("project area doneWhen approvalTerms subtraction");
     expect(caseOut.stdout).toContain("decisions:");
 
     expect(convCase.status, `${convCase.stdout}\n${convCase.stderr}`).toBe(0);

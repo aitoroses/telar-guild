@@ -89,6 +89,8 @@ If the User asks only for a report, return the findings, evidence and limits. Un
 
 Use `telar query improvements PROJECT --json` and open the linked ritual. Use `AskNonReserved` with `AcceptScope` and the run id as `scopeId` for the batch. Present the batch in one Brief with the recommendation, expected effect and risks. Confirm exactly which items the User approves. Answer on the run, last proposal first, with a reason for each.
 
+Put the delivery conditions in the approval's `reason`. Include the proof needed before building, the shared spending and retry limits, and when to stop. Guild carries this text as `approvalTerms` alongside the original `doneWhen` through design, split parts and review. Use only information the delivery team needs. When accepting after deferral or authorizing a replacement, restate all applicable conditions. The new order takes its terms from that approval. Check them with `telar query delivery-contract <case> --json`.
+
 - `Accept` requires a decision citing the approving `user-message`. Keep the separate approvals for money, credentials, people and irreversible actions. Never infer consent from silence.
 - `AcceptHygiene` is for delegated, cheap, reversible hygiene under `tiered` in Retro or Garden weeds. Architecture, deleting tests, sensitive settings, authority changes and reserved actions always need the User.
 - `Decline` records why. `Defer` names open cases in `after`. When they end, revisit the improvement and seek approval before accepting.

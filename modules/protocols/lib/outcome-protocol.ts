@@ -142,7 +142,7 @@ function resultReadings(data: ReturnType<typeof outcomeFields>, review: ReturnTy
     openChild(reading, {
       for: reader,
       data: { outcome: currentCase.id, outcomeTitle: title, doneWhen:data.doneWhen, subtraction:data.subtraction, specRef:data.specRef, project, reader: reader.name, round, head, changeKind, resultKind: data.resultKind, repo, docsPaths, invariants,
-        outOfScope, priorFindings, proofScenarios, proofChecks, proofFindings },
+        approvalTerms: data.approvalTerms, outOfScope, priorFindings, proofScenarios, proofChecks, proofFindings },
     });
   return [
     step("open-reviewer-reading", { from: "submitted", to: "reading",
@@ -279,6 +279,41 @@ function extensionSteps(
     }),
   );
 }
+function outcomeDisplay(data: ReturnType<typeof outcomeFields>) {
+  const {
+    title,
+    project,
+    area,
+    doneWhen,
+    subtraction,
+    outcomeTier,
+    changeKind,
+    estimatedLines,
+    repo,
+    head,
+    after,
+    escalatedFrom,
+  } = data;
+  return {
+    title: guide`${title}`,
+    fields: [
+      project,
+      area,
+      doneWhen,
+      data.approvalTerms,
+      subtraction,
+      outcomeTier,
+      changeKind,
+      estimatedLines,
+      repo,
+      head,
+      data.resultKind,
+      after,
+      escalatedFrom,
+    ],
+    sections: [DECISIONS_SECTION],
+  };
+}
 // oxfmt-ignore
 export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { seen } = outcomeJudgments;
@@ -348,7 +383,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       ...(stepGuide !== undefined ? { guide: stepGuide } : {}),
       then: [openChild(outcome, { for: lead, seatScopeFrom: project, data: {
         project, title: fromAnswer("title"), doneWhen: fromAnswer("doneWhen"),
-        subtraction, specRef: data.specRef, after: fromAnswer("after"), outcomeTier: literal("part"),
+        subtraction, specRef: data.specRef, approvalTerms: data.approvalTerms, after: fromAnswer("after"), outcomeTier: literal("part"),
       } }), decided],
     });
 
@@ -403,24 +438,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     slots: { build: ["proving", "building", "consulting"] },
     children: [escalation, reading, seen.protocol, outcome, consultRef],
     data,
-    display: {
-      title: guide`${title}`,
-      fields: [
-        project,
-        area,
-        doneWhen,
-        subtraction,
-        outcomeTier,
-        changeKind,
-        estimatedLines,
-        repo,
-        head,
-        data.resultKind,
-        after,
-        escalatedFrom,
-      ],
-      sections: [DECISIONS_SECTION],
-    },
+    display: outcomeDisplay(data),
     guide: guide`Moves one project outcome from design through build, review, merge, and close.`,
     upcaster: outcomeUpcaster.id,
     withdraw: {

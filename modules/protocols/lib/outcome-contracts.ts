@@ -608,6 +608,7 @@ interface OutcomeFields extends FieldTable, OutcomeStackFields {
   readonly doneWhen: FieldRef<"doneWhen", string>;
   readonly subtraction: FieldRef<"subtraction", string>;
   readonly specRef: FieldRef<"specRef", string>;
+  readonly approvalTerms: FieldRef<"approvalTerms", string>;
   readonly deliveryExtensions: FieldRef<"deliveryExtensions", readonly DeliveryExtension[]>;
   readonly deliveryBudgets: FieldRef<"deliveryBudgets", readonly BudgetRow[]>;
   readonly after: FieldRef<"after", readonly CaseRef[]>;
@@ -705,6 +706,7 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     doneWhen: text,
     subtraction: engineeringText(),
     specRef: engine(t.string(), { default: "", allowFromParentEffect: true }),
+    approvalTerms: engine(t.string(), { default: "", allowFromParentEffect: true }),
     deliveryExtensions: engine(t.array(extension), { default: [] }),
     deliveryBudgets: engine.byField(budgetRows, {
       field: "project",

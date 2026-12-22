@@ -7,29 +7,15 @@ import {
   type objectives,
   retroParticipations,
 } from "../../queries/index.ts";
+import { finding, approved } from "./improvement-fixtures.ts";
 import { bindChildOn, driveOutcome } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import { CLARITY_CLEAR_ANSWER, type NamedScenarioFile } from "./tracer-fixtures.ts";
 
 const project = "demo-app";
-const repo = "api-service";
-const reason = "A repeated failure justifies a small guard";
-const finding = {
-  _tag: "Propose",
-  key: "duplicate-import",
-  title: "Reject duplicate imports",
-  target: repo,
-  change: "Run the existing duplicate check in the standard verification command",
-  doneWhen:
-    "A new contributor can find the command in AGENTS.md and catch both past failures before review",
-  subtraction: "Remove the manual review reminder and the separate command",
-  risk: "hygiene",
-  evidence: [{ kind: "pr", id: "42", title: "Second duplicate" }],
-  baseline: "Two reviews reopened for duplicate imports in ten changes",
-  signal: "Reviews reopened for duplicate imports",
-  criterion: "No duplicate import reopens in the next ten comparable changes",
-} as const;
+const repo = finding.target;
+const reason = approved.decisions[0].why;
 const retroFinding = { ...finding, category: "process" };
 const pair = {
   key: finding.key,
@@ -42,17 +28,6 @@ const pair = {
   evidence: finding.evidence,
 } as const;
 const trial = { _tag: "Trial", ...pair } as const;
-const approved = {
-  _tag: "Accept",
-  reason,
-  decisions: [
-    {
-      decision: "Enable the check",
-      why: reason,
-      evidence: [{ kind: "user-message", id: "msg-9", title: "User requested the check" }],
-    },
-  ],
-} as const;
 const submitted = { _tag: "Submit", summary: "Prevent duplicates" } as const;
 const report = (conclusion: string) => ({ _tag: "Report", conclusion }) as const;
 const noChild = { scope: "step", absent: [{ kind: "case-opened" }] } as const;
@@ -368,7 +343,10 @@ export function improvementScenarios(
           },
           expect: {
             states: { $r: "triaging-1", $i: "delivering" },
-            caseData: { $i: { project, title: finding.title, doneWhen: finding.doneWhen } },
+            caseData: {
+              $i: { project, title: finding.title, doneWhen: finding.doneWhen },
+              $o: { approvalTerms: approved.reason },
+            },
           },
         },
       )
@@ -389,7 +367,11 @@ export function improvementScenarios(
   const retry = {
     case: "$i",
     seat: "$cos",
-    payload: { ...approved, _tag: "RetryDelivery" },
+    payload: {
+      ...approved,
+      _tag: "RetryDelivery",
+      reason: "Keep the guard and test one replacement",
+    },
   } as const;
   const replacement = (id: string, title: string) =>
     accepted(id, title)
@@ -417,6 +399,7 @@ export function improvementScenarios(
               project,
               title: finding.title,
               doneWhen: finding.doneWhen,
+              approvalTerms: retry.payload.reason,
               subtraction: finding.subtraction,
             },
           },
@@ -611,8 +594,14 @@ export function improvementScenarios(
     .answer(
       { case: "$g", seat: "$cos", payload: { _tag: "AcceptHygiene", reason } },
       {
-        bind: { $i: bindChildOn("$a", "improvement", "chief-of-staff") },
-        expect: { states: { $g: "closed", $i: "delivering" } },
+        bind: {
+          $i: bindChildOn("$a", "improvement", "chief-of-staff"),
+          $o: { kind: "case", protocol: "outcome", forRole: "lead", index: -1 },
+        },
+        expect: {
+          states: { $g: "closed", $i: "delivering" },
+          caseData: { $o: { approvalTerms: reason } },
+        },
       },
     )
     .build();
@@ -935,7 +924,7 @@ export function improvementScenarios(
               outcomeState: "closed",
               decision: "f-000041",
               proposal: "f-000026",
-              reason,
+              reason: approved.reason,
               disposition: "accepted",
               result: "Effective",
               observationReason: "Need more changes with imports",

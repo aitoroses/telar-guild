@@ -11,6 +11,7 @@ interface DeliveryContract {
   readonly approvalFact: string | null;
   readonly objective: string;
   readonly acceptance: string;
+  readonly approvalTerms: string | null;
   readonly subtraction: string;
   readonly specRef: string | null;
   readonly constraints: readonly string[];
@@ -25,6 +26,7 @@ const row: Schema.Decoder<DeliveryContract> = Schema.Struct({
   approvalFact: Schema.NullOr(Schema.String),
   objective: Schema.String,
   acceptance: Schema.String,
+  approvalTerms: Schema.NullOr(Schema.String),
   subtraction: Schema.String,
   specRef: Schema.NullOr(Schema.String),
   constraints: strings,
@@ -46,6 +48,7 @@ const sql = compactSql(`
  )
  SELECT 'guild.delivery/1' version,s.root,s.result,o.id orderFact,g.id approvalFact,
  json_extract(o.payload,'$.data.title') objective,json_extract(o.payload,'$.data.doneWhen') acceptance,
+ NULLIF(json_extract(o.payload,'$.data.approvalTerms'),'') approvalTerms,
  COALESCE(json_extract(o.payload,'$.data.subtraction'),'') subtraction,
  NULLIF(json_extract(o.payload,'$.data.specRef'),'') specRef,
  ${atApproval("invariants")} constraints,${atApproval("outOfScope")} exclusions
@@ -75,12 +78,13 @@ export const deliveryContract: View<DeliveryContract, { readonly case: ViewArg<s
       approvalFact: "id",
       objective: "text",
       acceptance: "text",
+      approvalTerms: "text",
       subtraction: "text",
       specRef: "text",
       constraints: "json",
       exclusions: "json",
     },
-    show: ["result", "acceptance", "subtraction"],
+    show: ["result", "acceptance", "approvalTerms", "subtraction"],
     empty: "no visible delivery",
     examples: ["telar query delivery-contract c-000001"],
   });

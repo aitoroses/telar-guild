@@ -24,6 +24,7 @@ import {
   t,
   type AnyProtocol,
   type AnyStep,
+  type ArgInput,
   type Effect,
   type FieldRef,
   type Need,
@@ -42,7 +43,7 @@ const text = t.string({ nonEmpty: true });
 const reason = t.string({
   nonEmpty: true,
   audience: "agent",
-  description: "Why this proposal merits this decision",
+  description: "Why. On approval, include all delivery limits and stop conditions for the team.",
 });
 const evidence = t.array(typedRef, {
   nonEmpty: true,
@@ -255,6 +256,7 @@ function triageSteps({ kind, data, tiered }: InvestigationModel, n: number) {
             key: numbered(n, "key"),
             title: numbered(n, "title"),
             doneWhen: numbered(n, "doneWhen"),
+            ...(tag === "Defer" ? {} : { initialApproval: fromAnswer("reason") }),
             subtraction: numbered(n, "subtraction"),
             disposition: tag === "Defer" ? "deferred" : "accepted",
             after: tag === "Defer" ? fromAnswer("after") : [],
@@ -518,6 +520,7 @@ function deliveryModel() {
     doneWhen: text,
     subtraction: text,
     disposition: text,
+    initialApproval: engine(t.string(), { default: "", allowFromParentEffect: true }),
     after: t.array(caseRef),
     assessments: engine(t.array(t.struct({ ...observation, fact: text, result: text })), {
       default: [],
@@ -526,16 +529,18 @@ function deliveryModel() {
     reason: engine(t.optional(text), { allowFromParentEffect: false }),
     observationReason: engine(t.optional(text), { allowFromParentEffect: false }),
   });
-  const order = openChild(outcome, {
-    for: lead,
-    seatScopeFrom: "project",
-    data: {
-      project: data.project,
-      title: data.title,
-      doneWhen: data.doneWhen,
-      subtraction: data.subtraction,
-    },
-  });
+  const order = (terms: ArgInput<string>) =>
+    openChild(outcome, {
+      for: lead,
+      seatScopeFrom: "project",
+      data: {
+        project: data.project,
+        title: data.title,
+        doneWhen: data.doneWhen,
+        approvalTerms: terms,
+        subtraction: data.subtraction,
+      },
+    });
   const evaluate = (
     tag: "Effective" | "Ineffective" | "Regression" | "Inconclusive",
     later = false,
@@ -599,7 +604,7 @@ function deliverySteps({ data, order }: ReturnType<typeof deliveryModel>) {
         answer(chiefOfStaff, recovery, ["RetryDelivery"]),
         authorize(approveImprovement),
       ],
-      then: [set(data.reason, fromAnswer("reason")), order],
+      then: [set(data.reason, fromAnswer("reason")), order(fromAnswer("reason"))],
       guide: guide`Only after withdrawal and with User evidence authorizing delivery, order one replacement with the same scope. Otherwise use EndUndelivered.`,
     }),
   ];
@@ -646,7 +651,7 @@ export function improvementProtocol(): AnyProtocol {
         from: "pending",
         to: "delivering",
         needs: [eq(data.disposition, "accepted")],
-        then: [order],
+        then: [order(data.initialApproval)],
       }),
       step("hold", { from: "pending", to: "deferred", needs: [eq(data.disposition, "deferred")] }),
       step("due", { from: "deferred", to: "due", needs: [casesEnded({ field: data.after })] }),
@@ -654,7 +659,11 @@ export function improvementProtocol(): AnyProtocol {
         from: "due",
         to: "delivering",
         needs: [answer(chiefOfStaff, reply, ["Accept"]), authorize(approveImprovement)],
-        then: [set(data.disposition, "accepted"), set(data.reason, fromAnswer("reason")), order],
+        then: [
+          set(data.disposition, "accepted"),
+          set(data.reason, fromAnswer("reason")),
+          order(fromAnswer("reason")),
+        ],
       }),
       step("defer", {
         from: "due",

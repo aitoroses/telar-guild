@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.75.10](https://github.com/aitoroses/telar-guild/compare/v0.75.9...v0.75.10) (2026-12-22)
+
+
+### Bug Fixes
+
+* **retro:** verify review details and retain later decisions in a handoff ([1f9896b](https://github.com/aitoroses/telar-guild/commit/1f9896b9ec9ae67c5bac9a700c6e543d5d077ac6))
+* **retro:** verify review details and retain later decisions in a handoff ([39791e7](https://github.com/aitoroses/telar-guild/commit/39791e76a7dd6a847b219828504672cc68b02db9))
+
 ## [0.75.9](https://github.com/aitoroses/telar-guild/compare/v0.75.8...v0.75.9) (2026-12-22)
 
 

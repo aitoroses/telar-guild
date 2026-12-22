@@ -56,7 +56,7 @@ const decode = Schema.decodeUnknownSync(
   Schema.fromJsonString(
     Schema.Union([
       Schema.Struct({ state: Schema.Literal("working") }),
-      Schema.Struct({ state: Schema.Literal("failed") }),
+      Schema.Struct({ state: Schema.Literal("failed"), reason: Schema.optional(Schema.String) }),
       Schema.Struct({
         state: Schema.Literal("done"),
         startedAt: Schema.NonEmptyString,
@@ -88,12 +88,21 @@ function poll(ref: string, powers: WorldPowers): RunnerReport {
     return { ref, state: "idle" };
   const result = decode(call(powers, "poll", { ref }));
   if (result.state === "working") return { ref, state: "working" };
-  if (result.state === "failed")
+  if (result.state === "failed") {
+    const summary =
+      result.reason === "unavailable"
+        ? "No eligible visible outcome. Check the target before opening a replacement."
+        : result.reason === "source"
+          ? "Source unavailable. Verify the repository, revision and file locations."
+          : result.reason === "analysis"
+            ? "Analyst did not return a valid report. Check the scope and worker diagnostics."
+            : "Investigation worker failed. Inspect the worker before retrying.";
     return {
       ref,
       state: "idle",
-      lastReply: "Investigation failed. Check the worker before retrying.",
+      answers: [{ case: id, payload: { _tag: "Blocked", summary } }],
     };
+  }
   const { startedAt, endedAt, usd, summary, interview, proposal, report } = result;
   const answers = [];
   if (current.state !== "collecting-1") {
@@ -165,6 +174,7 @@ export const investigationRunner: Runner<
         repo,
         mode,
         prompt,
+        source: current.data["source"],
         targetOutcome,
         targetWork,
         interviews,

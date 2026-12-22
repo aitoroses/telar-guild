@@ -620,6 +620,63 @@ export function improvementScenarios(): readonly NamedScenarioFile[] {
       },
       { expect: { states: { $i: "declined" } } },
     )
+    .answer(
+      {
+        case: "$a",
+        seat: "$cos",
+        payload: {
+          _tag: "OpenSourceChallenge",
+          project,
+          repo,
+          prompt: "Explain the import cost",
+          source: { revision: "a".repeat(40), files: [{ path: "src/index.ts", line: 12 }] },
+        },
+      },
+      { bind: { $source: bindChildOn("$a", "garden", "gardener") } },
+    )
+    .bindSeat("$readerGarden", { binding: "case", role: "gardener", case: "$source" })
+    .answer(
+      {
+        case: "$source",
+        seat: "$readerGarden",
+        payload: { _tag: "Blocked", summary: "Source unavailable" },
+      },
+      { expect: { states: { $source: "blocked" } } },
+    )
+    .answer(
+      { case: "$source", seat: "$cos", payload: { _tag: "Cancel", reason: "Revision is missing" } },
+      { expect: { states: { $source: "cancelled" } } },
+    )
+    .answer(
+      {
+        case: "$a",
+        seat: "$cos",
+        payload: {
+          _tag: "OpenFocusedRetro",
+          project,
+          targetOutcome: "c-000999",
+          prompt: "Which review decision changed?",
+        },
+      },
+      { bind: { $focused: bindChildOn("$a", "retro", "retro") } },
+    )
+    .bindSeat("$analyst", { binding: "case", role: "retro", case: "$focused" })
+    .answer(
+      {
+        case: "$focused",
+        seat: "$analyst",
+        payload: { _tag: "Blocked", summary: "No visible outcome" },
+      },
+      { expect: { states: { $focused: "blocked" } } },
+    )
+    .answer(
+      {
+        case: "$focused",
+        seat: "$cos",
+        payload: { _tag: "Cancel", reason: "Outside the visible window" },
+      },
+      { expect: { states: { $focused: "cancelled" } } },
+    )
     .build();
   return [
     {

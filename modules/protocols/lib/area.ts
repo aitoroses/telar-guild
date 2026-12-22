@@ -20,6 +20,7 @@ import { CONVERSATION_PROTOCOL_NAME } from "./conversation.ts";
 import { AREA_PROTOCOL_NAME, area, chiefOfStaff, topic, gardener, retroRole } from "./roles.ts";
 
 import { scheduleFields } from "./schedule.ts";
+import { investigationSource } from "./investigation-source.ts";
 import type { InvestigationPolicy } from "./improvement.ts";
 import type { Turn } from "./turns.ts";
 
@@ -58,7 +59,15 @@ function investigationVariants(policies: readonly InvestigationPolicy[]) {
         }
       : {}),
     ...(project
-      ? { OpenRetro: { project }, OpenOutcomeRetro: { project, targetOutcome: caseRef } }
+      ? {
+          OpenRetro: { project },
+          OpenOutcomeRetro: { project, targetOutcome: caseRef },
+          OpenFocusedRetro: {
+            project,
+            targetOutcome: caseRef,
+            prompt: agentText("Decision to investigate and open question"),
+          },
+        }
       : {}),
     ...(target
       ? {
@@ -66,6 +75,11 @@ function investigationVariants(policies: readonly InvestigationPolicy[]) {
           OpenChallenge: {
             ...target,
             prompt: agentText("Objective and constraints of a single experiment"),
+          },
+          OpenSourceChallenge: {
+            ...target,
+            prompt: agentText("Objective, constraints and evidence at this revision"),
+            source: investigationSource,
           },
         }
       : {}),
@@ -112,9 +126,10 @@ function areaModel(policies: readonly InvestigationPolicy[]) {
         ? ([
             "OpenRetro",
             "OpenOutcomeRetro",
+            "OpenFocusedRetro",
             ...(participation ? ["OpenParticipationRetro" as const] : []),
           ] as const)
-        : (["OpenGarden", "OpenChallenge"] as const);
+        : (["OpenGarden", "OpenChallenge", "OpenSourceChallenge"] as const);
     return tags.map((tag) =>
       step(
         "open-" +
@@ -135,7 +150,9 @@ function areaModel(policies: readonly InvestigationPolicy[]) {
                 area: areaData.area,
                 ...(kind === "garden" ? { repo: fromAnswer("repo") } : {}),
                 targetOutcome:
-                  tag === "OpenOutcomeRetro" || tag === "OpenParticipationRetro"
+                  tag === "OpenOutcomeRetro" ||
+                  tag === "OpenFocusedRetro" ||
+                  tag === "OpenParticipationRetro"
                     ? fromAnswer("targetOutcome")
                     : "",
                 ...(tag === "OpenParticipationRetro"
@@ -144,12 +161,18 @@ function areaModel(policies: readonly InvestigationPolicy[]) {
                 mode:
                   tag === "OpenParticipationRetro"
                     ? "participation"
-                    : tag === "OpenChallenge"
+                    : tag === "OpenChallenge" || tag === "OpenSourceChallenge"
                       ? "challenge"
                       : kind === "retro"
                         ? "retro"
                         : fromAnswer("mode"),
-                prompt: tag === "OpenChallenge" ? fromAnswer("prompt") : "",
+                prompt:
+                  tag === "OpenChallenge" ||
+                  tag === "OpenSourceChallenge" ||
+                  tag === "OpenFocusedRetro"
+                    ? fromAnswer("prompt")
+                    : "",
+                ...(tag === "OpenSourceChallenge" ? { source: fromAnswer("source") } : {}),
               },
             }),
           ],

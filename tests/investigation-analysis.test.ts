@@ -48,6 +48,79 @@ function fixture() {
   return { io, interviews };
 }
 describe("investigation evidence", () => {
+  it("uses the measured revision for a challenge even without a relevant delivery", () => {
+    const { io } = fixture();
+    const revision = "a".repeat(40);
+    const files = [{ path: "lib/export.ts", line: 42 }];
+    const task = {
+      ...garden,
+      mode: "challenge",
+      prompt: "Reduce export time",
+      source: { revision, files },
+    };
+    const inputs: InvestigationIO = {
+      ...io,
+      query: () => [],
+      data() {
+        throw new Error("Unrelated delivery");
+      },
+      excerpts(repo, commit, excerpts) {
+        expect([repo, commit, excerpts]).toEqual(["api", revision, files]);
+        return "one query per row";
+      },
+      ask(_, context) {
+        expect(context).toMatchObject({
+          revision,
+          objective: task.prompt,
+          source: "one query per row",
+        });
+        return {
+          summary: "One query per row",
+          proposal: {
+            key: "queries",
+            target: "api",
+            title: "Batch reads",
+            change: "Read a page",
+            doneWhen: "One read",
+            subtraction: "Remove loop",
+            risk: "structural",
+            baseline: "Ten",
+            signal: "Reads",
+            criterion: "One",
+            layerShift: "Batch",
+            empiricalEvidence: "Loop in export",
+          },
+        };
+      },
+    };
+    expect(analyze(task, inputs)).toMatchObject({
+      proposal: { evidence: [{ kind: "commit", id: revision }] },
+    });
+    expect(() => analyze(task, { ...inputs, excerpts: () => "" })).toThrow("revision");
+    for (const bad of [
+      { revision: "HEAD", files },
+      { revision, files: [] },
+      { revision, files: [{ path: "../file", line: 1 }] },
+    ])
+      expect(() => analyze({ ...task, source: bad }, inputs)).toThrow("source");
+  });
+
+  it("checks visibility and closure before interviewing and passes the focused question", () => {
+    const { io, interviews } = fixture();
+    const task = { ...retro, targetOutcome: sample.case, prompt: "What made the handoff unclear?" };
+    expect(() => analyze(task, { ...io, query: () => [{ ...sample, state: "reading" }] })).toThrow(
+      "eligible",
+    );
+    expect(interviews).toHaveLength(0);
+    analyze(task, {
+      ...io,
+      ask(instruction, evidence) {
+        expect(evidence).toMatchObject({ objective: task.prompt });
+        return io.ask(instruction, evidence);
+      },
+    });
+    expect(interviews).toHaveLength(1);
+  });
   it("contrasts earlier findings with the latest completed turn and recorded correction", () => {
     const { io, interviews } = fixture();
     const decision = {
@@ -147,7 +220,7 @@ describe("investigation evidence", () => {
   });
   it("keeps malformed results and unsupported evidence out of the trail", () => {
     const { io } = fixture();
-    expect(() => analyze(retro, { ...io, query: () => [] })).toThrow("No eligible outcome");
+    expect(() => analyze(retro, { ...io, query: () => [] })).toThrow("No eligible visible outcome");
     expect(() =>
       analyze(garden, { ...io, ask: () => ({ summary: "Ready", proposal: { _tag: "Accept" } }) }),
     ).toThrow("Missing");

@@ -46,6 +46,15 @@ Run `telar query improvements-due --json` to see the chief's suggestions. An exi
 
 The operator handling each manual seat follows [the investigation instructions](../../skills/guild/improvements.md). The host does not launch a runner for those seats. Use `telar case <id>` to find the owing seat. When more than one manual seat can answer, pass `--seat <seat>` to `telar answer`.
 
+### Direct a specific investigation
+
+Describe the symptom, the result you need and the constraints. The chief finds the evidence. You can ask for either role independently.
+
+- Ask “Why did we accept the handoff before the import check ran?” The chief uses `OpenFocusedRetro` with a completed outcome and an open question. Retro compares the decision with the final review and asks the participant if the record leaves a gap. A case visible to the chief may predate the investigator's access.
+- Ask “Can we cut the cost of checking imports without losing coverage?” The chief measures the current command, resolves the tested commit and uses `OpenSourceChallenge`. Garden receives the observations and selected source excerpts at that commit. It can propose a way to test an improvement. Only a repeat measurement establishes the result.
+
+If evidence is missing, look for `blocked` and the summary on the investigation. The chief owes `Cancel` with a reason. It can open one replacement if it finds new evidence within the mandate. A cancelled investigation leaves the delivery window intact. It grants no permission to close the underlying work.
+
 ## Automate investigations
 
 The chief can open a due investigation during a normal turn. A dedicated runner takes the case, collects evidence and returns a report. A clean report closes the case. A proposal goes to the chief for triage under the existing approval policy. Schedules alone never start a paid turn.
@@ -61,7 +70,7 @@ const investigator = { manual: false, runner: "guild/runner/investigation/1" } a
 const roles = { retro: investigator, gardener: investigator };
 ```
 
-Run `telar query improvements-due --json`. The chief can open a suggestion on a normal turn. To reach an idle chief, follow the steps below. Inspect the resulting case with `telar case <id> --data --json` and check its summary, proposal and evidence. A failed worker leaves the run open. Check its service log before cancelling and reopening. To return to manual operation, stop the notifier, finish or cancel open investigations, then remove the runner entries.
+Run `telar query improvements-due --json`. The chief can open a suggestion on a normal turn. To reach an idle chief, follow the steps below. Inspect the resulting case with `telar case <id> --data --json` and check its summary, proposal and evidence. A worker reporting failure hands the investigation to the chief as [blocked](#direct-a-specific-investigation). To return to manual operation, stop the notifier, finish or cancel open investigations, then remove the runner entries.
 
 The reference analysis samples one outcome in the window and up to ten recent outcomes for context. Give it pinned Git objects and keep repository code out of the analysis process. Use [manual investigation](../../skills/guild/improvement-workspace.md) for experiments requiring a build or a writable copy. An interview can cost extra. If its price is unknown the worker can report just the analyst subtotal in `analyst.usd`.
 

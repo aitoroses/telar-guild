@@ -632,7 +632,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       ["chief-of-staff", "improvements-due"],
       ["chief-of-staff", "investigation-cost"],
       ["chief-of-staff", "telar case"],
-      ["chief-of-staff", "before design"],
+      ["chief-of-staff", "contract limits and gains before design"],
       ["chief-of-staff", "OpenSourceChallenge"],
       ["lead", "Before Go"],
       ["builder", "required inputs"],

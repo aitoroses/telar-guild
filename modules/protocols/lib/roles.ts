@@ -182,11 +182,9 @@ export function withInvestigationBrief(
       ...base,
       brief,
       guide:
-        (automated.length ? "Read improvements-due. Yield if clear. " : "") +
-        "Check investigation-cost (0? telar case). Bound gains before design. " +
-        (enabled.some((p) => p.name === "garden")
-          ? "Beyond last diff? OpenSourceChallenge. "
-          : "") +
+        (automated.length ? "Read improvements-due. " : "") +
+        "Use investigation-cost (0? telar case). Check contract limits and gains before design. " +
+        (enabled.some((p) => p.name === "garden") ? "Beyond diff? OpenSourceChallenge. " : "") +
         base.guide +
         ` ${retroPurpose} ${gardenPurpose} Each can start independently where enabled. Reuse the problem key when findings overlap.` +
         (automated.length

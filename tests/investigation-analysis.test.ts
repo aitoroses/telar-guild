@@ -320,7 +320,7 @@ describe("investigation evidence", () => {
       data(id) {
         requests.push(id);
         if (id === sample.case)
-          return { ...io.data(id), approvalTerms: "Use /home/example/input before starting" };
+          return { ...io.data(id), approvalTerms: "Use /home/.../input before starting" };
         if (id === "c-000021") return { project: "other", escalationQuestion: "private-message" };
         return {
           project: "app",

@@ -136,11 +136,12 @@ The investigator reads `telar query retro-window alpha OUTCOME --limit 0 --json`
 
 ### Interview a participant
 
-A full project Retro looks first for work that still needs a review. If a
-closed Retro in the project already interviewed the selected builder about
-that exact work fact, the worker cites the earlier case and uses its summary
-as `records`. A partial interview or a different turn leaves the question open.
-For a new question about the same turn, request a focused Retro.
+A full project Retro looks first for work that still needs a review.
+Both a full Retro and a review of one outcome without a new question reuse
+a completed interview for the same project, outcome and builder turn.
+The worker cites the earlier case and uses its summary as `records`.
+A partial interview, an ambiguous outcome or a different turn leaves the
+question open. For a new question about the same turn, request a focused Retro.
 
 Retro includes interviews by default. When the record leaves a decision
 unclear, the investigator proposes one question. Before asking it,

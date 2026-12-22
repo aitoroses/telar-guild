@@ -33,6 +33,7 @@ import type { ImprovementPolicy } from "../../config/index.ts";
 import { someDecisions } from "./decisions.ts";
 import { approveImprovement, chiefOfStaff, gardener, lead, retroRole, topic } from "./roles.ts";
 import { outcomeCompare } from "./sizing.ts";
+import { investigationSource } from "./investigation-source.ts";
 import type { Turn } from "./turns.ts";
 
 type Investigation = "retro" | "garden";
@@ -140,6 +141,7 @@ function investigationModel(kind: Investigation, all: readonly InvestigationPoli
       Propose: schema,
       Trial: trial,
       Clean: finish,
+      Blocked: { summary: text },
       Submit: finish,
       ...(kind === "retro" ? { Observe: sample } : {}),
       ...(kind === "retro" && policies.some((p) => p.retro?.interviews)
@@ -179,6 +181,7 @@ function investigationModel(kind: Investigation, all: readonly InvestigationPoli
         }
       : {}),
     prompt: t.string(),
+    ...(kind === "garden" ? { source: t.optional(investigationSource) } : {}),
     trials: engine(t.array(t.struct({ ...trial, fact: text })), {
       default: [],
       allowFromParentEffect: false,
@@ -311,21 +314,34 @@ function recordTrial({ start, analyst, valid, propose }: InvestigationModel) {
   });
 }
 
+function investigationRecovery({ kind, valid, analyst, propose, data }: InvestigationModel) {
+  const cancelAnswer = contract(kind + "-cancel", t.union({ Cancel: { reason } }));
+  const cancel = (from: string) =>
+    step("cancel-" + from, {
+      from,
+      to: "cancelled",
+      ...(from === "blocked" ? {} : { optional: true as const }),
+      needs: [answer(chiefOfStaff, cancelAnswer, ["Cancel"])],
+    });
+  const blocker = (from: string) =>
+    step("report-blocker-" + from, {
+      from,
+      to: "blocked",
+      needs: [...valid, answer(analyst, propose, ["Blocked"])],
+      then: [set(data.summary, fromAnswer("summary"))],
+      guide: guide`Report missing evidence or a failed investigation to the chief. No finding or approval is implied.`,
+    });
+  return { cancel, blocker };
+}
+
 export function investigation(
   kind: Investigation,
   all: readonly InvestigationPolicy[],
 ): { proto: AnyProtocol; turns: Record<string, Turn> } {
   const model = investigationModel(kind, all);
   const { start, analyst, data, valid, propose, max } = model;
-  const turns: Record<string, Turn> = { [start]: [analyst.name] };
-  const cancelAnswer = contract(kind + "-cancel", t.union({ Cancel: { reason } }));
-  const cancel = (from: string) =>
-    step("cancel-" + from, {
-      from,
-      to: "cancelled",
-      optional: true,
-      needs: [answer(chiefOfStaff, cancelAnswer, ["Cancel"])],
-    });
+  const turns: Record<string, Turn> = { [start]: [analyst.name], blocked: [chiefOfStaff.name] };
+  const { cancel, blocker } = investigationRecovery(model);
   const steps: [AnyStep, ...AnyStep[]] = [
     step("clean", {
       from: start,
@@ -334,6 +350,8 @@ export function investigation(
       then: [set(data.summary, fromAnswer("summary"))],
     }),
     cancel(start),
+    blocker(start),
+    cancel("blocked"),
     recordTrial(model),
   ];
   if (kind === "retro") {
@@ -378,7 +396,12 @@ export function investigation(
     const review = "triaging-" + n;
     turns[collected] = [analyst.name];
     turns[review] = [chiefOfStaff.name];
-    steps.push(...collectionSteps(model, n), cancel(collected), ...triageSteps(model, n));
+    steps.push(
+      ...collectionSteps(model, n),
+      blocker(collected),
+      cancel(collected),
+      ...triageSteps(model, n),
+    );
   }
   return {
     turns,
@@ -395,6 +418,7 @@ export function investigation(
           data.targetOutcome,
           ...(kind === "retro" ? [field<string>("targetWork"), field<boolean>("interviews")] : []),
           data.prompt,
+          ...(kind === "garden" ? [field("source")] : []),
           data.summary,
           data.proposals,
           data.decisions,

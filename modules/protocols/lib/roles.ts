@@ -139,7 +139,7 @@ export function withInvestigationBrief(
           ? followUpBrief
           : name === "retro"
             ? { fields: [...(investigationBrief.fields ?? []), "targetWork", "interviews"] }
-            : investigationBrief;
+            : { fields: [...(investigationBrief.fields ?? []), "source"] };
   }
   if (base.name === "retro" && base.guide)
     return {
@@ -171,7 +171,7 @@ export function withInvestigationBrief(
         (automated.length
           ? ` Automated seats: ${automated.join(", ")}. After delivery duties, recheck improvements-due and open one due run for these seats without asking. Wait for the report before opening another. Triage proposals under the existing approval policy. A due notice is only a wake. Check the latest build, review and prior decisions before deciding. Decline superseded or unsupported work and close the linked conversation when resolved.`
           : " Recheck improvements-due before opening a suggested run.") +
-        " Confirm coverage for manual seats." +
+        " Confirm coverage for manual seats. For a directed decision review, use OpenFocusedRetro with a relevant closed outcome and an open question. For a specific code problem, identify the measured commit and relevant lines yourself. Use OpenSourceChallenge with observations, constraints and up to five source locations. Never substitute the latest unrelated delivery. On a blocked investigation, read its summary and Cancel it promptly. Open at most one replacement if new evidence resolves the gap within scope. Otherwise report the missing evidence and stop." +
         (participations
           ? " On normal passes after delivery duties, check retro-participations and improvements. Prioritize a due project window. Recheck the suggestion before opening one Retro per project. Review new observations against the original criterion before deciding."
           : ""),

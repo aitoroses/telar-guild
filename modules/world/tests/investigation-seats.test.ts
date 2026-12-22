@@ -100,6 +100,16 @@ describe.each(["retro", "gardener"])("%s isolation", (role) => {
     const { ref } = runner.wake(input, powers);
     runner.wake({ ...input, ref, continuing: true }, powers);
     expect(runner.poll({ ref, options: {} }, powers).state).toBe("working");
+    response = { state: "failed", reason: "unavailable", summary: "untrusted diagnostic" };
+    expect(runner.poll({ ref, options: {} }, powers).answers).toEqual([
+      {
+        case: id,
+        payload: {
+          _tag: "Blocked",
+          summary: "No eligible visible outcome. Check the target before opening a replacement.",
+        },
+      },
+    ]);
     response = {
       state: "done",
       summary: "One fix",
@@ -131,7 +141,7 @@ describe.each(["retro", "gardener"])("%s isolation", (role) => {
       ).answers,
     ).toBeUndefined();
     runner.end({ seat, ref, options: {} }, powers);
-    expect(operations).toEqual(["start", "poll", "poll", "poll", "end"]);
+    expect(operations).toEqual(["start", "poll", "poll", "poll", "poll", "end"]);
   });
 
   it("refuses direct launch before reading files, opening worktrees or starting a process", () => {

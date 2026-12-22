@@ -1,11 +1,23 @@
 // The model sees bounded evidence. Only this broker chooses a seat, reads a
 // revision, invokes an interview or constructs a trail reference.
 type Row = Record<string, unknown>;
+export interface Location {
+  path: string;
+  line: number;
+}
+export class EvidenceGap extends Error {
+  readonly reason: "unavailable" | "source";
+  constructor(reason: "unavailable" | "source", message: string) {
+    super(message);
+    this.reason = reason;
+  }
+}
 export interface InvestigationIO {
   query: (args: string[]) => Row[];
   data: (id: string) => Row;
   closedAt?: (id: string, project: string) => number | undefined;
   source: (repo: string, revision: string) => string;
+  excerpts?: (repo: string, revision: string, files: readonly Location[]) => string;
   ask: (instruction: string, evidence: object) => Row;
   interview: (seat: string, work: string, question: string) => string | undefined;
 }
@@ -88,33 +100,77 @@ const retroGoal =
 const gardenGoal =
   "Garden reduces the decisions agents need to make. Find a choice code structure, types or fast deterministic tooling could remove. Cite the revision and a measured observation from the supplied data. Never claim to have run a test. Propose a falsifiable experiment only if supported.";
 
+function sourceRequest(value: unknown) {
+  const { revision, files } = record(value);
+  if (
+    typeof revision !== "string" ||
+    !/^[0-9a-f]{40}$/u.test(revision) ||
+    !Array.isArray(files) ||
+    files.length < 1 ||
+    files.length > 5
+  )
+    throw new EvidenceGap("source", "Invalid source revision or file count");
+  return {
+    revision,
+    files: files.map((item: unknown) => {
+      const { path, line } = record(item);
+      if (
+        typeof path !== "string" ||
+        path.length > 320 ||
+        !path.split("/").every((part) => /^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/u.test(part)) ||
+        typeof line !== "number" ||
+        !Number.isSafeInteger(line) ||
+        line < 1
+      )
+        throw new EvidenceGap("source", "Invalid source location");
+      return { path, line };
+    }),
+  };
+}
+
 export function analyze(task: Row, io: InvestigationIO): Row {
   const role = text(task["ref"]).split(":")[3];
   const retro = role === "retro";
   const project = text(task["project"]);
   const target = brief(task["targetOutcome"]);
   const work = brief(task["targetWork"]);
-  const rows = io.query(
-    retro
-      ? ["retro-window", project, target || "all"]
-      : ["garden-context", project, text(task["repo"])],
-  );
+  const pin = task["source"] == null ? undefined : sourceRequest(task["source"]);
+  if (pin && (retro || task["mode"] !== "challenge" || target || work))
+    throw new EvidenceGap("source", "Invalid source scope");
+  const rows = pin
+    ? []
+    : io.query(
+        retro
+          ? ["retro-window", project, target || "all"]
+          : ["garden-context", project, text(task["repo"])],
+      );
   const candidates = rows.filter(
-    (r) => r["protocol"] === "outcome" && (target ? r["case"] === target : r["state"] === "closed"),
+    (r) =>
+      r["protocol"] === "outcome" &&
+      (!target || r["case"] === target) &&
+      (r["state"] === "closed" || (work && target && task["mode"] === "participation")),
   );
-  const chosen = retro
-    ? (candidates.find((row) => Number(row["reopens"]) > 0) ?? candidates[0])
-    : candidates[0];
-  if (!chosen) throw new Error("No eligible outcome");
-  const id = text(chosen["case"]);
-  const data = io.data(id);
+  const chosen: Row | undefined = pin
+    ? {}
+    : retro
+      ? (candidates.find((row) => Number(row["reopens"]) > 0) ?? candidates[0])
+      : candidates[0];
+  if (!chosen) throw new EvidenceGap("unavailable", "No eligible visible outcome");
+  const id = pin?.revision ?? text(chosen["case"]);
+  const data: Row = pin ? { project, repo: task["repo"], head: pin.revision } : io.data(id);
   if (data["project"] !== project) throw new Error("Wrong project");
   const repo = brief(data["repo"]);
   if (!retro && repo !== task["repo"]) throw new Error("Wrong repository");
   const revision = brief(data["head"]);
-  const source = repo && revision ? io.source(repo, revision) : "";
-  if (!retro && !source) throw new Error("No local revision to inspect");
-  const evidence = [{ kind: "case", id, title: text(chosen["title"]) }];
+  const source = pin
+    ? io.excerpts?.(repo, revision, pin.files)
+    : repo && revision
+      ? io.source(repo, revision)
+      : "";
+  if (!retro && !source) throw new EvidenceGap("source", "No local revision to inspect");
+  const evidence = pin
+    ? [{ kind: "commit", id, title: "Inspected source revision" }]
+    : [{ kind: "case", id, title: text(chosen["title"]) }];
   const history = io
     .query(["improvement-history", project])
     .filter((r) => r["project"] === project);
@@ -197,7 +253,10 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       (follow
         ? " Return observation only if this later outcome tests the follow-up criterion. State the comparable measurement and evidence. Otherwise return observation null."
         : "") +
-      " Return JSON with summary (state limits and cite the selected outcome), and proposal null if clean or one object of short nonempty strings key,target,title,change,doneWhen,subtraction,risk,baseline,signal,criterion," +
+      (pin
+        ? " Cite the pinned commit and lines. Separate supplied measurements from inferences. A proposal is an experiment, never a claim of unmeasured gains."
+        : " Cite the selected outcome.") +
+      " Return JSON with summary (state limits), and proposal null if clean or one object of short nonempty strings key,target,title,change,doneWhen,subtraction,risk,baseline,signal,criterion," +
       fields +
       ". Set risk to hygiene, structural or protected. No commands or raw logs. Omit private names. Use only evidence supplied. Avoid repeating a proposal already decided.",
     {

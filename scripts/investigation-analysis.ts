@@ -109,7 +109,12 @@ function reviewedFindings(rows: Row[], chosen: Row, data: Row, io: Investigation
     return rows.map((row, i) => {
       const finding = details[i - start];
       return row["case"] === id && finding && finding["title"] === row["title"]
-        ? { ...row, detail: excerpt(finding["detail"], limit) }
+        ? {
+            ...row,
+            detail: excerpt(finding["detail"], limit),
+            ...(review["caseState"] ? { state: brief(review["caseState"]) } : {}),
+            ...(review["reader"] ? { reader: brief(review["reader"]) } : {}),
+          }
         : row;
     });
   } catch {
@@ -420,7 +425,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       report +
       " Compare earlierFindings to the final build and later decisions. A reopened review is not a remaining defect. Separate recollection from verified facts. Do not extrapolate multiple findings on one outcome into a trend. Cite a current gap or return proposal null. Review prior declines and assessments. For Garden require a measured code or tooling observation at the revision, never just review history." +
       (follow
-        ? " Return observation only if this later outcome tests the follow-up criterion. State the comparable measurement and evidence. Otherwise return observation null."
+        ? " Assess this one sample using follow.signal. The overall criterion may need more samples. Even with no proposal, return observation as a string with the comparable measurement and its evidence, including zero events when supported. If the sample is not comparable or evidence is missing, return observation as {notComparable:string} with the specific reason. Do not decide overall effectiveness."
         : "") +
       (pin
         ? " Cite the pinned commit and lines. Verify the conditions for reuse. If a necessary premise is missing, name it and return proposal null. Separate supplied measurements from inferences. A proposal is an experiment, never a claim of unmeasured gains."
@@ -448,13 +453,22 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       recordedOutcomeUsd === null ? "subtotal unknown" : "USD " + recordedOutcomeUsd + " subtotal";
     out["summary"] = `Outcome and children · ${time} · ${cost}. Basis · ${basis}. ${summary}`;
   }
-  if (follow && result["observation"] != null)
-    out["observation"] = {
-      improvement: follow.improvement,
-      sample: id,
-      observation: text(result["observation"]),
-      evidence: [...evidence, { kind: "case", id: follow.delivered, title: "Delivered change" }],
-    };
+  if (follow) {
+    const observation = result["observation"];
+    if (typeof observation === "string")
+      out["observation"] = {
+        improvement: follow.improvement,
+        sample: id,
+        observation: text(observation),
+        evidence: [...evidence, { kind: "case", id: follow.delivered, title: "Delivered change" }],
+      };
+    else {
+      // Older adapters allow null. Never count an unexplained omission as a sample.
+      const why =
+        observation == null ? "No reason supplied." : text(record(observation)["notComparable"]);
+      out["summary"] += " Follow-up omitted. " + why;
+    }
+  }
   if (retro)
     out["report"] = {
       ...take(result, ["environment", "assignment", "project"]),

@@ -219,6 +219,8 @@ telar query improvement-history alpha --json
 
 The first query shows pending work. The second connects each proposal to its decision and any delivery and assessment. For an accepted change, follow its [outcome](../learn/work-and-roles.md#outcomes-and-orders). After delivery, check the [improvement](../learn/measures-and-health.md#improvements) for evidence of benefit, regression or an inconclusive result.
 
+Check each new sample against the signal. For example, a review with zero missed checks can be one observation toward a three-review criterion. Record the evidence even when Retro has no new proposal. If the sample lacks the relevant check or its result, explain the gap in the Retro summary and leave the count unchanged.
+
 If the chief withdraws the outcome, the query shows `revisit` on the improvement. Check the original decision and the withdrawal reason. With User evidence authorizing delivery, the chief can answer `RetryDelivery` once. The replacement keeps the same scope, budget and review allowance. Otherwise answer `EndUndelivered` with the reason. A second withdrawal leaves only that last option. The trail preserves both attempts.
 
 If you know which cases will supply missing evidence, use `Inconclusive` with those cases. Otherwise the chief can answer `AwaitEvidence` with a reason. The improvement remains visible as `observing` without an outstanding turn. Later Retros use `Observe` to attach evidence. Both queries show the latest observation per comparable outcome once the Retro closes. Only completed outcomes in the same project that started after delivery qualify. The chief checks comparability and the original criterion before recording `Effective`, `Ineffective` or `Regression`. An observation never approves a change.

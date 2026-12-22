@@ -34,6 +34,16 @@ export const decisions: Readonly<Record<OperatingRole, Examples>> = {
       ["proceed"],
       "F2",
     ],
+    [
+      "F1 Garden cannot read the squashed PR head. F2 the integrated commit has the same tree. F3 only the PR has measurements. Can you open a source challenge attributing those times to the integrated commit?",
+      ["report", "defer"],
+      "F3",
+    ],
+    [
+      "F1 Garden cannot read the squashed PR head. F2 the integrated commit has the same tree. F3 Garden can read the integrated commit and its own comparable measurements are available. The user asks for an investigation.",
+      ["investigate"],
+      "F3",
+    ],
   ],
   lead: [
     [

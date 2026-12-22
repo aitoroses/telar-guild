@@ -586,6 +586,18 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     }
   });
 
+  it("prompts the chief to check the measured revision before opening a source challenge", () => {
+    const spec = guildInstallation(testConfig({ garden: true }));
+    const open = spec.protocols["area"]?.steps.find((s) => s.name === "open-sourcechallenge");
+    const cue = open?.guide?.slice(0, 120);
+    expect(cue).toContain("reachable");
+    expect(cue).toContain("measured");
+    expect(spec.schemas["area-answer"]).toHaveProperty(
+      "variants.OpenSourceChallenge.fields.source.schema.fields.revision.schema.description",
+      expect.stringContaining("own measurements"),
+    );
+  });
+
   it("keeps the recovery instructions in the short guide on resumed turns", () => {
     const config = testConfig({ retro: true, garden: true });
     const world = guildWorld(config, {

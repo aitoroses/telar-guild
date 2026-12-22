@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.35](https://github.com/aitoroses/telar-guild/compare/v0.75.34...v0.75.35) (2026-12-22)
+
+
+### Bug Fixes
+
+* **retro:** cite recorded decisions when verifying interviews ([#548](https://github.com/aitoroses/telar-guild/issues/548)) ([8618ead](https://github.com/aitoroses/telar-guild/commit/8618eadf3eb50a671876fba3a45c7aefad3e4ad8))
+
 ## [0.75.34](https://github.com/aitoroses/telar-guild/compare/v0.75.33...v0.75.34) (2026-12-22)
 
 

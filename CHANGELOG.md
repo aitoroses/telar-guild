@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.0](https://github.com/aitoroses/telar-guild/compare/v0.74.0...v0.75.0) (2026-12-22)
+
+
+### Features
+
+* bind directed investigations to evidence and return failures to the chief ([#474](https://github.com/aitoroses/telar-guild/issues/474)) ([d8b8df1](https://github.com/aitoroses/telar-guild/commit/d8b8df1e6409096abcddc0acdf92dbc892e20a34))
+
 ## [0.74.0](https://github.com/aitoroses/telar-guild/compare/v0.73.0...v0.74.0) (2026-12-22)
 
 

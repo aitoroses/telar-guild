@@ -83,7 +83,9 @@ function investigationVariants(policies: readonly InvestigationPolicy[]) {
           },
           OpenSourceChallenge: {
             ...target,
-            prompt: investigationPrompt("Objective, constraints and evidence at this revision"),
+            prompt: investigationPrompt(
+              "Objective, measurements and verified constraints. Cite any rule missing from the excerpts.",
+            ),
             source: investigationSource,
           },
         }
@@ -150,7 +152,7 @@ function areaModel(policies: readonly InvestigationPolicy[]) {
           optional: true,
           ...(tag === "OpenSourceChallenge"
             ? {
-                guide: guide`Check the measured commit is reachable and each excerpt fits the worker's file policy. Give Garden costs or delays from comparable cases when available. Summarize verified constraints from unsupported documents in the prompt.`,
+                guide: guide`Check the measured commit is reachable. Follow file policy. Include a contract test or summarize the rule. Cite its source. Give costs or delays from comparable cases when available.`,
               }
             : tag === "OpenChallenge"
               ? {

@@ -179,7 +179,7 @@ function take(source: Row, names: string[]): Record<string, string> {
 }
 
 const retroGoal =
-  "Retro improves the decisions agents make. Compare the original assignment, later correctionRequests and the proof supplied. A missing proof does not imply missing instructions. The buildHead identifies submitted work. Do not infer the merge commit from it or from an earlier summary. For disputed decisions prefer the role and fact in consultations over later accounts. Leave attribution open when records are missing. Excerpts are partial. recordedOutcomeUsd covers recorded work on this outcome and its descendants only. Null means unknown. Name one actionable improvement in the project, role, or tooling if supported.";
+  "Retro improves the decisions agents make. Compare the original assignment, later correctionRequests and the proof supplied. A missing proof does not imply missing instructions. The buildHead identifies submitted work. Use merged.commit and its check fact for the integrated revision when present. Earlier summaries may misidentify it. If absent, do not report a merge hash. For disputed decisions prefer the role and fact in consultations over later accounts. Leave attribution open when records are missing. Excerpts are partial. recordedOutcomeUsd covers recorded work on this outcome and its descendants only. Null means unknown. Name one actionable improvement in the project, role, or tooling if supported.";
 const gardenGoal =
   "Garden reduces the decisions agents need to make. Find a choice code structure, types or fast deterministic tooling could remove. Cite the revision and a measured observation from the supplied data. Never claim to have run a test. Propose a falsifiable experiment only if supported.";
 
@@ -348,7 +348,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       ? { cancellation: { fact: cancellation["fact"], reason: brief(cancellation["reason"]) } }
       : {}),
     id,
-    ...(retro ? { buildHead: revision } : { revision }),
+    ...(retro ? { buildHead: revision, merged: chosen["merged"] ?? null } : { revision }),
     source,
     assignment: brief(data["doneWhen"]),
     limits: constraints(data["outOfScope"]),

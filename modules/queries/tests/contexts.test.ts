@@ -181,6 +181,29 @@ const decisions = choices.map((item, index) => ({
   proposal: index === 0 ? "proposal-b" : "proposal-a",
 }));
 describe("retro-window", () => {
+  it("only attributes a unique verified integration to the matching submitted head", () => {
+    const t = trail();
+    const head = "a".repeat(40);
+    const commit = "b".repeat(40);
+    const ref = { kind: "commit", id: commit };
+    const check = {
+      check: "github.merged",
+      args: { head, repo: service.repo },
+      ok: true,
+      evidence: { refs: [{ kind: "pull-request", id: "14" }, ref] },
+    };
+    t.open("one", "outcome", { ...service, head });
+    t.fact("failed", "check-observed", "one", { ...check, ok: false });
+    t.fact("other", "check-observed", "one", { ...check, args: { head, repo: "other" } });
+    t.fact("old", "check-observed", "one", { ...check, args: { ...check.args, head: commit } });
+    t.fact("ambiguous", "check-observed", "one", { ...check, evidence: { refs: [ref, ref] } });
+    t.close("one");
+    expect(t.retro("one")[0]?.["merged"]).toBeNull();
+    t.open("two", "outcome", { ...service, head });
+    t.fact("f-000077", "check-observed", "two", check);
+    t.close("two");
+    expect(t.retro("two")[0]?.["merged"]).toEqual(JSON.stringify({ commit, fact: "f-000077" }));
+  });
   it("explains a targeted withdrawal without counting it in the full window", () => {
     const t = trail();
     t.open("withdrawn", "outcome", service);

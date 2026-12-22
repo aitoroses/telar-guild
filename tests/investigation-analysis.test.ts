@@ -142,6 +142,18 @@ describe("investigation evidence", () => {
     });
     expect(interviews).toHaveLength(1);
   });
+  it("uses the verified integration as a separate source from the build head", () => {
+    const { io } = fixture();
+    const merged = { commit: "b".repeat(40), fact: "f-000077" };
+    analyze(retro, {
+      ...io,
+      query: () => [{ ...sample, merged }],
+      ask(instruction, evidence) {
+        expect(evidence).toMatchObject({ buildHead: "revision", merged });
+        return io.ask(instruction, evidence);
+      },
+    });
+  });
   it("learns from an explicitly focused withdrawal without treating it as delivery", () => {
     const { io, interviews } = fixture();
     const cancellation = { fact: "f-000040", reason: "Below the agreed threshold" };

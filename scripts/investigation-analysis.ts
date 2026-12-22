@@ -45,6 +45,10 @@ function brief(value: unknown): string {
     : "";
 }
 
+function constraints(value: unknown): string[] {
+  return (Array.isArray(value) ? value.slice(0, 6) : [value]).map(brief).filter(Boolean);
+}
+
 // Keep the first recorded choice and the final handoff, even on a long case.
 function trajectory(data: Row) {
   const all = list(data["decisions"]);
@@ -97,7 +101,7 @@ function take(source: Row, names: string[]): Record<string, string> {
 }
 
 const retroGoal =
-  "Retro improves the decisions agents make. Reconstruct the assignment, choices, constraints and evidence available at the time. Name one actionable improvement in the project, role, or tooling if supported.";
+  "Retro improves the decisions agents make. Reconstruct what was known at each step. Compare the original assignment, later correctionRequests and the proof supplied. A missing proof does not imply missing instructions. Treat excerpts as partial evidence. recordedOutcomeUsd covers recorded work on this outcome and its descendants only. Null means unknown. Name one actionable improvement in the project, role, or tooling if supported.";
 const gardenGoal =
   "Garden reduces the decisions agents need to make. Find a choice code structure, types or fast deterministic tooling could remove. Cite the revision and a measured observation from the supplied data. Never claim to have run a test. Propose a falsifiable experiment only if supported.";
 
@@ -208,7 +212,19 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     revision,
     source,
     assignment: brief(data["doneWhen"]),
-    limits: brief(data["outOfScope"]),
+    limits: constraints(data["outOfScope"]),
+    ...(retro
+      ? {
+          invariants: constraints(data["invariants"]),
+          correctionRequests: list(data["priorFindings"])
+            .slice(-6)
+            .map((finding) => ({
+              title: brief(finding["title"]),
+              detail: brief(finding["detail"]),
+            })),
+          recordedOutcomeUsd: typeof chosen["usd"] === "number" ? chosen["usd"] : null,
+        }
+      : {}),
     decisions,
     reviewedBuild: brief(data["round"]),
     earlierFindings: list(chosen["findings"]).slice(-10),

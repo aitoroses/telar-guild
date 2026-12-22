@@ -75,6 +75,8 @@ Run `telar query improvements-due --json`. The chief can open a suggestion on a 
 
 The reference analysis samples one outcome in the window and up to ten recent outcomes for context. Give it pinned Git objects and keep repository code out of the analysis process. Use [manual investigation](../../skills/guild/improvement-workspace.md) for experiments requiring a build or a writable copy. An interview can cost extra. If its price is unknown the worker can report just the analyst subtotal in `analyst.usd`.
 
+Retro compares the assignment with the constraints and correction requests available to the builder. Both the interview plan and the report use excerpts of up to six invariants, six exclusions and the last six correction requests (up to 1,200 characters per detail). Before attributing a missing check to unclear instructions, verify the full request in `telar case OUTCOME --data --json`. A reviewer may already have specified exactly what to check. The recorded outcome cost includes its child work. Count those shares once and report missing prices as unknown.
+
 ### Reach an idle chief
 
 Add `"investigation-notifier": { manual: true }` to `seating.roles` and run `telar check`. This gives the installation a sender with no model or approval rights. Only enable the sender for a host that can run the matching investigators. Sending a message can start a paid chief turn.

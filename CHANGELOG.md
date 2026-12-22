@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.75.15](https://github.com/aitoroses/telar-guild/compare/v0.75.14...v0.75.15) (2026-12-22)
+
+
+### Bug Fixes
+
+* **guild:** carry improvement approval terms through delivery and review ([8cdbee3](https://github.com/aitoroses/telar-guild/commit/8cdbee36270ba43eae1c5849c6b799de33efcbf5))
+* **guild:** carry improvement approval terms through delivery and review ([641584e](https://github.com/aitoroses/telar-guild/commit/641584eea9dd040a99e883dbffc101eb9f567ed9))
+* **guild:** reuse the optional approval reason and check feasibility before design ([a683f1b](https://github.com/aitoroses/telar-guild/commit/a683f1b35e778c56f2894508bb8de52d3b55b65f))
+
 ## [0.75.14](https://github.com/aitoroses/telar-guild/compare/v0.75.13...v0.75.14) (2026-12-22)
 
 

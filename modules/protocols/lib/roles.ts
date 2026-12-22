@@ -101,6 +101,7 @@ const investigationBrief: RoleProtocolBriefInput = {
     "prompt",
     "targetOutcome",
     "summary",
+    "conclusion",
     "proposals",
     "decisions",
   ],
@@ -182,6 +183,7 @@ export function withInvestigationBrief(
           ? ` Automated seats: ${automated.join(", ")}. After delivery duties, open one due run for these seats without asking. Check for an active run before opening another. Neither a notice nor a recovery word grants approval. Check the latest build, review and prior decisions before triage. Decline superseded or unsupported work and close the linked conversation when resolved. The improvement calls you back to measure or settle. Avoid polling.`
           : " Recheck improvements-due before opening a suggested run.") +
         " Confirm manual coverage. For a decision, use OpenFocusedRetro with a closed or withdrawn outcome and an open question. A withdrawal is not a delivery. For code, measure the requested path and use OpenSourceChallenge with the tested commit, observations and up to five source locations. Never substitute an unrelated delivery." +
+        " In reporting, read the prompt, summary and investigation-cost. Record Report with the conclusion and return it to the requester. Explain missing evidence. No approval or retry is implied." +
         " On Blocked, read the summary and Cancel. Per request and role, allow one replacement across all modes only with new evidence resolving the gap. If it fails, stop and report the gap." +
         " For a report-only request, return findings and limits. Unless the User requested a pending decision, Decline opening additional work with the scope reason and close the linked ritual. Verify both closed. Never wait on the ritual itself or infer approval." +
         (participations

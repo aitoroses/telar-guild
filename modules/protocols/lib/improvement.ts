@@ -122,6 +122,18 @@ function distinctKeys(count: number): Need[] {
   ).flat();
 }
 const disposition = t.struct({ proposal: text, disposition: text, reason: text, fact: text });
+const conclusion = contract(
+  "investigation-conclusion",
+  t.union({
+    Report: {
+      conclusion: t.string({
+        nonEmpty: true,
+        audience: "agent",
+        description: "Answer the request with evidence, limitations and recorded cost",
+      }),
+    },
+  }),
+);
 const numbered = (n: number, name: (typeof kept)[number]) => field<string>(name + n);
 
 function investigationModel(kind: Investigation, all: readonly InvestigationPolicy[]) {
@@ -181,6 +193,7 @@ function investigationModel(kind: Investigation, all: readonly InvestigationPoli
         }
       : {}),
     prompt: t.string(),
+    directed: engine(t.boolean(), { default: false, allowFromParentEffect: true }),
     ...(kind === "garden" ? { source: t.optional(investigationSource) } : {}),
     trials: engine(t.array(t.struct({ ...trial, fact: text })), {
       default: [],
@@ -192,6 +205,7 @@ function investigationModel(kind: Investigation, all: readonly InvestigationPoli
     }),
     decisions: engine(t.array(disposition), { default: [], allowFromParentEffect: false }),
     summary: engine(t.optional(text), { allowFromParentEffect: false }),
+    conclusion: engine(t.optional(text), { allowFromParentEffect: false }),
   });
   const valid: Need[] = [
     oneOf(
@@ -339,21 +353,49 @@ function investigationRecovery({ kind, valid, analyst, propose, data }: Investig
   return { cancel, blocker };
 }
 
+function cleanSteps({ start, analyst, data, valid, propose }: InvestigationModel) {
+  return [
+    step("clean", {
+      from: start,
+      to: "finishing",
+      needs: [...valid, answer(analyst, propose, ["Clean"])],
+      then: [set(data.summary, fromAnswer("summary"))],
+    }),
+    step("finish-clean", {
+      from: "finishing",
+      to: "closed",
+      needs: [outcomeCompare.bool({ left: data.directed, op: "eq", right: false })],
+    }),
+    step("return-clean", {
+      from: "finishing",
+      to: "reporting",
+      needs: [outcomeCompare.bool({ left: data.directed, op: "eq", right: true })],
+    }),
+    step("report", {
+      from: "reporting",
+      to: "closed",
+      needs: [answer(chiefOfStaff, conclusion, ["Report"])],
+      then: [set(data.conclusion, fromAnswer("conclusion"))],
+      guide: guide`Read the prompt, summary and investigation-cost. Give the requester the conclusion and limits. Missing evidence does not rule out a problem. No approval or retry is implied.`,
+    }),
+  ] as const;
+}
+
 export function investigation(
   kind: Investigation,
   all: readonly InvestigationPolicy[],
 ): { proto: AnyProtocol; turns: Record<string, Turn> } {
   const model = investigationModel(kind, all);
   const { start, analyst, data, valid, propose, max } = model;
-  const turns: Record<string, Turn> = { [start]: [analyst.name], blocked: [chiefOfStaff.name] };
+  const turns: Record<string, Turn> = {
+    [start]: [analyst.name],
+    finishing: "system",
+    reporting: [chiefOfStaff.name],
+    blocked: [chiefOfStaff.name],
+  };
   const { cancel, blocker } = investigationRecovery(model);
   const steps: [AnyStep, ...AnyStep[]] = [
-    step("clean", {
-      from: start,
-      to: "closed",
-      needs: [...valid, answer(analyst, propose, ["Clean"])],
-      then: [set(data.summary, fromAnswer("summary"))],
-    }),
+    ...cleanSteps(model),
     cancel(start),
     blocker(start),
     cancel("blocked"),
@@ -425,6 +467,7 @@ export function investigation(
           data.prompt,
           ...(kind === "garden" ? [field("source")] : []),
           data.summary,
+          data.conclusion,
           data.proposals,
           data.decisions,
         ],

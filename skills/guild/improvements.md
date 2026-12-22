@@ -16,6 +16,8 @@ Before ordering delivery, tie each prerequisite to the current task. For a stora
 
 After ordering delivery, finish other outstanding duties and end the turn. When the outcome ends, the improvement brings you back to measure the effect or settle a withdrawal.
 
+In `reporting`, a focused Retro or Garden challenge finished without a proposal. Read the prompt and summary. Answer `Report` with a `conclusion` covering the evidence, what remains uncertain and the cost from `investigation-cost`. Return it to the requester. Identify missing measurements explicitly. Reporting grants no permission to retry. Routine clean runs stay silent.
+
 Before spending more or reporting, run `telar query investigation-cost <run> --json` on the Retro or Garden case. Use `wholeTurnsUsd` to reserve for shared work, including area coordination. Report `linkedUsd` separately if a turn also served other work. Never add those figures, a delivery subtotal or the area's history together. Flag running turns, missing prices and any preparation outside the run. Check the delivery's own cap with `telar query delivery-budget <outcome> --json`.
 
 - `OpenRetro` takes a project. `OpenOutcomeRetro` adds a completed `targetOutcome` from that project. Use one full run for the whole window even when several intervals have passed.

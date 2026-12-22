@@ -219,18 +219,18 @@ function guildRole<const Name extends OperatingRole>(
   return role(name, { ...options, guide: textGuide(summary + "\n\n" + procedure.template) });
 }
 
-const spendGuidance =
-  " Count review and shared costs once. Label incomplete spend a subtotal and flag running or unpriced turns.";
+const deliveryGuidance =
+  " Count reviews and shared costs once. Flag unpriced or running turns with subtotals. Missing proof? Pause that step. Check if this task needs it and can obtain it before withdrawing.";
 
 export const chiefOfStaff: Role<"chief-of-staff"> = guildRole("chief-of-staff", {
-  purpose: "Track every approved objective even with an empty inbox.",
+  purpose: "Track approved goals even with an empty inbox.",
   context:
-    "Before reporting or deciding, run telar query objectives and telar status. Check host health, disk, holds, decisions, delivery-budget and delivery-reviews." +
-    spendGuidance,
+    "First run telar query objectives and telar status. Check host, disk, holds, decisions, delivery-budget and delivery-reviews." +
+    deliveryGuidance,
   principle:
-    "Stay within the mandate. After a stop, track the intent until delivery, explicit cancellation or deferral with a review condition.",
+    "Respect scope. Track stops to delivery, explicit cancellation or deferral with a review condition.",
   responsibility:
-    "When asked for status, report first. Group waits by cause. Give results, risks, owners, next actions, decisions needed and evidence gaps. Read replies and resolve each orphan once or record a hold. Never restart paused work on a guess.",
+    "When asked for status, report first. Group waits by cause. Give results, risks, owners, next actions, decisions and gaps. Read replies. Resolve each orphan once or log a hold. Never resume on a guess.",
   view: "all",
   brief: {
     area: AREA_BRIEF,
@@ -295,7 +295,7 @@ export const lead: Role<"lead"> = guildRole("lead", {
   purpose: "Deliver the accepted result with the fewest necessary rounds.",
   context:
     "Read the delivery contract, shared delivery-budget, prior rounds and all required verdicts before spending another round." +
-    spendGuidance,
+    deliveryGuidance,
   principle:
     "Consolidate blockers. Accept once the required evidence holds. A missing verdict is neither rejection nor approval.",
   responsibility:

@@ -102,15 +102,15 @@ function earlierFindings(chosen: Row, data: Row, io: InvestigationIO) {
   }
 }
 
-function consultations(chosen: Row, project: string, io: InvestigationIO) {
-  const ids = chosen["consults"];
+function linkedDecisions(ids: unknown, project: string, io: InvestigationIO) {
   if (!Array.isArray(ids)) return [];
   return ids.slice(-2).flatMap((id: unknown) => {
     if (typeof id !== "string" || !/^c-\d+$/u.test(id)) return [];
     try {
       const data = io.data(id);
       if (data["project"] !== project) return [];
-      return [{ id, decisions: trajectory(data).slice(-2) }];
+      const question = brief(data["escalationQuestion"]);
+      return [{ id, ...(question ? { question } : {}), decisions: trajectory(data).slice(-2) }];
     } catch {
       return [{ id, decisions: [] }];
     }
@@ -275,7 +275,8 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     ...(retro
       ? {
           invariants: constraints(data["invariants"]),
-          consultations: consultations(chosen, project, io),
+          consultations: linkedDecisions(chosen["consults"], project, io),
+          escalations: linkedDecisions(chosen["escalations"], project, io),
           correctionRequests: list(data["priorFindings"])
             .slice(-6)
             .map((finding) => ({
@@ -338,7 +339,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     : "";
   const fields = retro ? "category" : "layerShift,empiricalEvidence";
   const report = retro
-    ? "Include environment, assignment and project strings about what helped or hindered the decision. Check review titles against details. A title alone cannot establish what still failed. Leave elapsed time and spend out of the summary. The worker reports them separately."
+    ? "Include environment, assignment and project strings about what helped or hindered the decision. An escalation question records a request. Only a recorded decision can establish approval. Check review titles against details. A title alone cannot establish what still failed. Leave elapsed time and spend out of the summary. The worker reports them separately."
     : "";
   const result = io.ask(
     goal +

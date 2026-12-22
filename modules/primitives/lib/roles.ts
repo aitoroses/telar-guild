@@ -37,7 +37,7 @@ export function isRepositoryWorker(role: string): role is RepositoryWorkerRole {
 }
 
 export const REPOSITORY_RULE =
-  "Read each repo's root AGENTS.md and applicable directory instructions at the revision you work on. Recheck when scope or revision changes. Without a root file, only investigate or carry out an authorized preparation change. Land it before product edits. Follow local checks within your role. Keep outputs in assigned measured storage, including in child processes and fixtures. Wait on busy resources. Record gaps and continue when verification is clear. For a missing guarantee or conflict, stop that step and report evidence through your role.";
+  "Read each repo's root AGENTS.md and applicable directory instructions at the revision you work on. Recheck when scope or revision changes. Without a root file, only investigate or carry out an authorized preparation change. Land it before product edits. Follow local checks within your role. Keep build targets, caches and retained artifacts in assigned measured storage, including in child processes and fixtures. Checks may manage their own isolated scratch if they clean it up. Respect stricter limits and never redirect builds there. Wait on busy resources. Record gaps and continue when verification is clear. For a missing guarantee or conflict, stop that step and report evidence through your role.";
 
 export function repositoryRule(role: string): string {
   return isRepositoryWorker(role) ? REPOSITORY_RULE : "";

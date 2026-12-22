@@ -310,6 +310,35 @@ describe("investigation evidence", () => {
       },
     });
   });
+  it("distinguishes a proposed exception from a decision in both stages", () => {
+    const { io } = fixture();
+    const requests: string[] = [];
+    const escalations = ["c-000020", "c-000021", "c-000022"];
+    analyze(retro, {
+      ...io,
+      query: ([view]) => (view === "retro-window" ? [{ ...sample, escalations }] : []),
+      data(id) {
+        requests.push(id);
+        if (id === sample.case) return io.data(id);
+        if (id === "c-000021") return { project: "other", escalationQuestion: "private-message" };
+        return {
+          project: "app",
+          escalationQuestion: "Can /home/.../out count as assigned?",
+          notes: ["private-thread"],
+          decisions: [],
+        };
+      },
+      ask(prompt, context) {
+        expect(context).toMatchObject({
+          escalations: [
+            { id: "c-000022", question: "Can [private path] count as assigned?", decisions: [] },
+          ],
+        });
+        return io.ask(prompt, context);
+      },
+    });
+    expect(requests).toEqual([sample.case, "c-000021", "c-000022"]);
+  });
   it("checks attribution against scoped consult decisions in both stages", () => {
     const { io } = fixture();
     const requests: string[] = [];

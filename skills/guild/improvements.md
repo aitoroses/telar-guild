@@ -12,6 +12,8 @@ For a requested investigation, identify what the User wants to learn. For a sche
 
 Compare findings with the final build and later review before triage. Several readings of one defect count as one incident. Close the linked conversation when resolved. Keep a wait only when the decision genuinely depends on other work.
 
+Before ordering delivery, tie each prerequisite to the current task. For a storage question, check which paths hold build targets, caches or retained evidence and which hold isolated scratch the check cleans up. Identify the applicable rule and the proof for each. Preserve explicit limits. Stop the affected step if proof is missing and check what can be established with existing resources before withdrawing.
+
 After ordering delivery, finish other outstanding duties and end the turn. When the outcome ends, the improvement brings you back to measure the effect or settle a withdrawal.
 
 Before spending more or reporting, run `telar query investigation-cost <run> --json` on the Retro or Garden case. Use `wholeTurnsUsd` to reserve for shared work, including area coordination. Report `linkedUsd` separately if a turn also served other work. Never add those figures, a delivery subtotal or the area's history together. Flag running turns, missing prices and any preparation outside the run. Check the delivery's own cap with `telar query delivery-budget <outcome> --json`.

@@ -147,6 +147,10 @@ Each repository's root `AGENTS.md` is the starting point for contributors. Point
 
 Builders, verifiers, reviewers and architects read the instructions at the revision they work on. The [ACP runtime](../reference/runners.md#guildruntimeacp1) reminds them on fresh and resumed turns. Manual workers follow the same role guide. The role and the brief still determine authority and required evidence.
 
+Before ordering work, identify what the installation assigns and what each check owns. Build targets, caches and retained evidence use assigned measured storage, including in child processes. If the task requires a separate allocation, verify it before starting. A writable directory alone cannot prove assignment.
+
+For temporary fixtures, check how the repository creates, isolates and removes them. A short-lived socket directory or a private input generated and removed by a documentation check can have a different lifetime from a build cache. Keep the existing check intact. Never redirect a build to temporary storage. If the brief or installation restricts even temporary paths, verify those paths too or stop the affected step.
+
 Registration can proceed without a root file. In that case, workers can investigate and the team can order a preparation change based on the repository's scripts, CI and documentation. Land it before product edits. If a local check is clear despite a documentation gap, record the gap and continue. If an essential instruction is missing or conflicts with the brief, stop the affected step and report the evidence. Workers apply this rule even when their tools do not load instructions automatically.
 
 ### Cargo build targets

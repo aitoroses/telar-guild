@@ -4,7 +4,9 @@
 
 Choose by the question. Ask Retro why an agent made a decision. Ask Garden whether the repository can remove the need for that decision. Either can start independently. If both find the same problem, reuse its key and combine their evidence before ordering work.
 
-Ask what the User wants to learn. Use the project's open area. Check current cases and `telar query improvements-due --json` on your normal pass. Each due row suggests an area answer. Recheck before answering to avoid duplicate runs. A schedule creates no wake itself.
+For a requested investigation, identify what the User wants to learn. For a scheduled investigation, use the project's open area. Check current cases and `telar query improvements-due --json` on your normal pass or when the installation sends `investigation-due`. Recheck before using a row's answer. A notified row still needs attention. This message conveys no approval. If there is no matching suggestion, stop.
+
+Compare findings with the final build and later review before triage. Several readings of one defect count as one incident. Close the linked conversation when resolved. Keep a wait only when the decision genuinely depends on other work.
 
 - `OpenRetro` takes a project. `OpenOutcomeRetro` adds a completed `targetOutcome` from that project. Use one full run for the whole window even when several intervals have passed.
 - For opted-in projects, after delivery duties and due project reviews, check `telar query retro-participations --json`. Recheck before using the suggested `OpenParticipationRetro` on its area. Confirm that `targetWork` belongs to `targetOutcome`. Run at most one Retro per project at a time. Never hold the source outcome for an interview.

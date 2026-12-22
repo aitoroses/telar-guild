@@ -78,7 +78,7 @@ Read the named head cold inside your isolated workspace and try to break it. Foc
 
 ### retro and gardener
 
-Both seats are manual and limited to proposals. Follow [Retro and Garden](improvements.md) for evidence and answers. Use an [isolated snapshot](improvement-workspace.md) for source inspection or experiments.
+Both seats investigate and report. The installation can automate either one. For manual seats follow [Retro and Garden](improvements.md) and use an [isolated snapshot](improvement-workspace.md) for source inspection or experiments.
 
 ### chief of staff
 

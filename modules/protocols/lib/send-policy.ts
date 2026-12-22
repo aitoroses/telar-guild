@@ -20,6 +20,26 @@ export const APPROVED_USER_MESSAGE_STEPS: readonly ApprovedUserMessageStep[] = [
 ];
 
 export function evaluateGuildSendPolicy(input: SendHookInput): SendVerdict {
+  const { subject } = input;
+  if (subject["_tag"] === "Message") {
+    const notice = subject.messageKind === "investigation-due";
+    const notifier =
+      subject.origin?.["_tag"] === "Seat" && subject.origin.role === "investigation-notifier";
+    if (
+      (notice || notifier) &&
+      !(
+        notice &&
+        notifier &&
+        input.case.protocol === "area" &&
+        input.toRole === "chief-of-staff" &&
+        input.seat.role === "chief-of-staff"
+      )
+    )
+      return {
+        _tag: "Deny",
+        reason: "Investigation notices go only from the installation to the chief on an area",
+      };
+  }
   const isUserRecipient = input.toRole === "user" || input.seat.role === "user";
   const isChiefAskBrief =
     input.subject["_tag"] === "Message" &&

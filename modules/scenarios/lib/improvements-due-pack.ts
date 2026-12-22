@@ -52,7 +52,7 @@ export function improvementsDueProof(): NamedScenarioFile {
     from: "designing",
     to: "closed",
   }).build();
-  const common = { case: "c-000001", project, activity: 1 };
+  const common = { case: "c-000001", project, activity: 1, notified: 0 };
   return {
     fileName: "active-improvement-windows.scenario.json",
     scenario,

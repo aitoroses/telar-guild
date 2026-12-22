@@ -76,6 +76,15 @@ export function admitRunnerSurfaces(seating: GuildSeating): readonly AdmissionPr
       fix: "Assign it to retro or gardener only.",
     });
   for (const [role, entry] of Object.entries(seating.roles ?? {})) {
+    if (
+      role === "investigation-notifier" &&
+      (entry.manual !== true || Object.keys(entry).length !== 1)
+    )
+      problems.push({
+        path: "seating.roles." + role,
+        message: "Only the installation can send an investigation notice",
+        fix: "Keep the notifier manual without a runtime.",
+      });
     if (entry.runner === investigationId && !isInvestigator(role))
       problems.push({
         path: "seating.roles." + role,

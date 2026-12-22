@@ -61,9 +61,23 @@ const investigator = { manual: false, runner: "guild/runner/investigation/1" } a
 const roles = { retro: investigator, gardener: investigator };
 ```
 
-Run `telar query improvements-due --json`. Ask the chief to open one suggestion. Follow it with `telar case <id> --data --json` and check its summary, proposal and evidence. A failed worker leaves the run open. Check its user service in the journal before cancelling and reopening. To return to manual operation, finish or cancel open investigations first, then remove the runner entries.
+Run `telar query improvements-due --json`. The chief can open a suggestion on a normal turn. To reach an idle chief, follow the steps below. Inspect the resulting case with `telar case <id> --data --json` and check its summary, proposal and evidence. A failed worker leaves the run open. Check its service log before cancelling and reopening. To return to manual operation, stop the notifier, finish or cancel open investigations, then remove the runner entries.
 
 The reference analysis samples one outcome in the window and up to ten recent outcomes for context. Give it pinned Git objects and keep repository code out of the analysis process. Use [manual investigation](../../skills/guild/improvement-workspace.md) for experiments requiring a build or a writable copy. An interview can cost extra. If its price is unknown the worker can report just the analyst subtotal in `analyst.usd`.
+
+### Reach an idle chief
+
+Add `"investigation-notifier": { manual: true }` to `seating.roles` and run `telar check`. This gives the installation a sender with no model or approval rights. Only enable the sender for a host that can run the matching investigators. Sending a message can start a paid chief turn.
+
+Run one serialized check from the host. Skip unhealthy, paused or busy installations. Select one due row with `notified: 0` for an automated seat. Recheck immediately before sending. Given project `alpha` on area `c-000001`, a Retro message looks like this.
+
+```sh
+telar send c-000001 - --as investigation-notifier <<'JSON'
+{"to":"chief-of-staff","kind":"investigation-due","payload":{"project":"alpha","repo":"","mode":"retro"}}
+JSON
+```
+
+For Garden use `mode: "garden"` and the row's repo. A recorded message sets `notified` to 1 for that window. The row stays visible to the chief until the investigation starts. A cancelled run or a withheld message needs attention. Neither should start repeated paid turns. A completed full run starts a new window. See [the decision](../adr/0146-notify-the-chief-once-per-delivery-window.md).
 
 ## Learn from a turn while delivery continues
 

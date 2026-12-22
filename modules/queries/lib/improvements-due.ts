@@ -9,6 +9,7 @@ interface Due {
   readonly repo: string;
   readonly mode: string;
   readonly activity: number;
+  readonly notified: number;
   readonly answer:
     | { readonly _tag: "OpenRetro"; readonly project: string }
     | {
@@ -26,6 +27,7 @@ const row = Schema.Struct({
   repo: Schema.String,
   mode: text,
   activity: Schema.Int,
+  notified: Schema.Int,
   answer: Schema.fromJsonString(
     Schema.Union([
       Schema.Struct({ _tag: Schema.Literal("OpenRetro"), project: text }),
@@ -96,6 +98,16 @@ due AS (
     END
 )
 SELECT area AS "case", project, repo, mode, activity,
+       EXISTS (
+         SELECT 1 FROM facts m WHERE m.case_id=due.area AND m.seq>due.cursor
+          AND m.kind='message-recorded'
+          AND json_extract(m.payload,'$.message_kind')='investigation-due'
+          AND json_extract(m.payload,'$.from_role')='investigation-notifier'
+          AND json_extract(m.payload,'$.to_role')='chief-of-staff'
+          AND json_extract(m.payload,'$.payload.project')=due.project
+          AND json_extract(m.payload,'$.payload.repo')=due.repo
+          AND json_extract(m.payload,'$.payload.mode')=due.mode
+       ) AS notified,
        CASE mode WHEN 'retro' THEN json_object('_tag','OpenRetro','project',project)
        ELSE json_object('_tag','OpenGarden','project',project,'repo',repo,'mode',mode) END AS answer
 FROM due WHERE position = 1 ORDER BY project, repo
@@ -112,6 +124,7 @@ export const improvementsDue: View<Due, NoViewArgs> = defineView({
     repo: "text",
     mode: "title",
     activity: "count",
+    notified: "count",
     answer: "json",
   },
   show: ["case", "project", "repo", "mode"],

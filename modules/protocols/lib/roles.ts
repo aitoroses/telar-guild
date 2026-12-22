@@ -169,7 +169,7 @@ export function withInvestigationBrief(
         base.guide +
         ` ${retroPurpose} ${gardenPurpose} Each can start independently where enabled. Reuse the problem key when findings overlap.` +
         (automated.length
-          ? ` Automated seats: ${automated.join(", ")}. After delivery duties, recheck improvements-due and open one due run for these seats without asking. Wait for the report before opening another. Triage proposals under the existing approval policy.`
+          ? ` Automated seats: ${automated.join(", ")}. After delivery duties, recheck improvements-due and open one due run for these seats without asking. Wait for the report before opening another. Triage proposals under the existing approval policy. A due notice is only a wake. Check the latest build, review and prior decisions before deciding. Decline superseded or unsupported work and close the linked conversation when resolved.`
           : " Recheck improvements-due before opening a suggested run.") +
         " Confirm coverage for manual seats." +
         (participations

@@ -102,6 +102,7 @@ export interface GuildWorldOptions {
 }
 
 export interface GuildWorld {
+  readonly investigationNotifier: boolean;
   readonly automatedInvestigators: readonly string[];
   readonly observers: GuildObservers;
   readonly grants: Readonly<Record<string, GranteeGrantsDecl>>;
@@ -111,6 +112,7 @@ export interface GuildWorld {
 /** Single entry point for everything guild contributes to the world: observers, grants, and runners. */
 export function guildWorld(config: AdmittedGuildConfig, options?: GuildWorldOptions): GuildWorld {
   return Object.freeze({
+    investigationNotifier: options?.seating?.roles?.["investigation-notifier"]?.manual === true,
     automatedInvestigators: Object.keys(investigationSeats).filter((role) => {
       const seat = options?.seating?.roles?.[role];
       return seat?.manual === false && seat.runner === investigationId;

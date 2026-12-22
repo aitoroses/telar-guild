@@ -66,6 +66,7 @@ const decode = Schema.decodeUnknownSync(
         summary: Schema.NonEmptyString,
         proposal: Schema.optional(fields),
         interview: Schema.optional(fields),
+        observation: Schema.optional(fields),
         report: Schema.optional(fields),
       }),
     ]),
@@ -96,6 +97,10 @@ function poll(ref: string, powers: WorldPowers): RunnerReport {
   const { startedAt, endedAt, usd, summary, interview, proposal, report } = result;
   const answers = [];
   if (current.state !== "collecting-1") {
+    if (result.observation) {
+      if (role !== "retro") invalid("Observation requires Retro");
+      answers.push({ case: id, payload: { ...result.observation, _tag: "Observe" } });
+    }
     if (interview) {
       if (role !== "retro" || current.data["interviews"] !== true)
         invalid("Interview not permitted");

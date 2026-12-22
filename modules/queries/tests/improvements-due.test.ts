@@ -61,6 +61,22 @@ function fixture() {
     end,
     merge,
     event,
+    notify() {
+      const notice = {
+        message_kind: "investigation-due",
+        from_role: "investigation-notifier",
+        to_role: "chief-of-staff",
+        payload: { project, repo: "", mode: "retro" },
+      };
+      db.prepare(
+        "INSERT INTO facts(case_id,kind,at_ms,payload) SELECT 'a','message-recorded',now_ms,? FROM clock",
+      ).run(JSON.stringify(notice));
+    },
+    notifications: () =>
+      db
+        .prepare(improvementsDue.sql)
+        .all()
+        .map((row) => row["notified"]),
     advance: (days: number) => db.prepare("UPDATE clock SET now_ms = now_ms + ?").run(day * days),
     due: () =>
       db
@@ -72,6 +88,23 @@ function fixture() {
 }
 
 describe("improvements-due", () => {
+  it("remembers a notice until the next successful window without hiding the duty from the chief", () => {
+    using t = fixture();
+    t.adopt(1);
+    t.merge("one");
+    t.end("one");
+    expect(t.notifications()).toEqual([0, 0]);
+    t.notify();
+    expect(t.notifications()).toEqual([1, 0]);
+    t.open("cancel", "retro", { project, mode: "retro" });
+    t.end("cancel", "cancelled");
+    expect(t.notifications()).toEqual([1, 0]);
+    t.open("report", "retro", { project, mode: "retro" });
+    t.merge("two");
+    t.end("two");
+    t.end("report");
+    expect(t.notifications()).toEqual([0, 0]);
+  });
   it("uses the adopted frequency and counts a successful split once when its root closes", () => {
     using t = fixture();
     t.adopt(1);

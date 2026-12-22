@@ -12,7 +12,9 @@ An explicit [investigation seat](../how-to/run-retro-and-garden.md#automate-inve
 
 Use `{ref,project,repo?,mode,prompt,targetOutcome,targetWork?,interviews?}` for start and `{ref}` otherwise. The runner constructs `ref` as `installation:seat:case:role`. Accept only the bound case and a matching role. Exit successfully with no output on start and end. Keep the same job across repeated calls. Bound its lifetime and remove private inputs and results at end.
 
-Poll returns JSON with `state`. For `done`, include `startedAt` and `endedAt` in UTC, a nonempty `summary` and optionally `usd` for the whole turn or `analystUsd` for a known subtotal. The [reference analysis](../../scripts/investigation-analysis.ts) builds the optional `proposal`, `interview` and `report` fields. Provide its five functions using the seat's scoped views, pinned repository objects, a tool-free analyst and the operator's isolated interview service. Never pass a participant transcript to the analyst.
+Poll returns JSON with `state`. For `done`, include `startedAt` and `endedAt` in UTC, a nonempty `summary` and optionally `usd` for the whole turn or `analystUsd` for a known subtotal. The [reference analysis](../../scripts/investigation-analysis.ts) builds the optional `proposal`, `interview`, `report` and `observation` fields. Provide scoped views, pinned repository objects, a tool-free analyst and the installation's isolated interview service. Never pass a participant transcript to the analyst.
+
+To collect a follow-up, implement `closedAt(id, project)` using the closed delivery's `stateSince` in milliseconds. Return undefined for a missing or mismatched delivery. Only Retro may return an observation. The analyzer sets the improvement and sample IDs. The model supplies a measurement or null for a non-comparable sample. The history view checks the order again by trail sequence.
 
 The runner assigns the case and answer tags. Telar admits each answer as the reporting seat. An investigator cannot approve its own proposal. [ADR 0145](../adr/0145-automate-investigations-with-a-bounded-runner.md) describes the trust boundary.
 

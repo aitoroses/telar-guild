@@ -342,19 +342,8 @@ function investigationRecovery({ kind, valid, analyst, propose, data }: Investig
   return { cancel, blocker };
 }
 
-export function investigation(
-  kind: Investigation,
-  all: readonly InvestigationPolicy[],
-): { proto: AnyProtocol; turns: Record<string, Turn> } {
-  const model = investigationModel(kind, all);
-  const { start, analyst, data, valid, propose, max } = model;
-  const turns: Record<string, Turn> = {
-    [start]: [analyst.name],
-    finishing: "system",
-    blocked: [chiefOfStaff.name],
-  };
-  const { cancel, blocker } = investigationRecovery(model);
-  const steps: [AnyStep, ...AnyStep[]] = [
+function cleanSteps({ start, analyst, data, valid, propose }: InvestigationModel) {
+  return [
     step("clean", {
       from: start,
       to: "finishing",
@@ -377,6 +366,23 @@ export function investigation(
         }),
       ],
     }),
+  ] as const;
+}
+
+export function investigation(
+  kind: Investigation,
+  all: readonly InvestigationPolicy[],
+): { proto: AnyProtocol; turns: Record<string, Turn> } {
+  const model = investigationModel(kind, all);
+  const { start, analyst, data, valid, propose, max } = model;
+  const turns: Record<string, Turn> = {
+    [start]: [analyst.name],
+    finishing: "system",
+    blocked: [chiefOfStaff.name],
+  };
+  const { cancel, blocker } = investigationRecovery(model);
+  const steps: [AnyStep, ...AnyStep[]] = [
+    ...cleanSteps(model),
     cancel(start),
     blocker(start),
     cancel("blocked"),

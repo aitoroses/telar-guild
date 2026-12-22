@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.75.11](https://github.com/aitoroses/telar-guild/compare/v0.75.10...v0.75.11) (2026-12-22)
+
+
+### Bug Fixes
+
+* **retro:** retain stop conditions and label the delivery subtotal ([03c9a29](https://github.com/aitoroses/telar-guild/commit/03c9a2996739c00094a242f5573a2a78ce4e1040))
+* **retro:** retain stop conditions and label the delivery subtotal ([a9b7b97](https://github.com/aitoroses/telar-guild/commit/a9b7b97447d02c1aff0b5cd453823943a00fbe0f))
+
 ## [0.75.10](https://github.com/aitoroses/telar-guild/compare/v0.75.9...v0.75.10) (2026-12-22)
 
 

@@ -70,7 +70,7 @@ describe("investigation evidence", () => {
     const task = {
       ...garden,
       mode: "challenge",
-      prompt: "Reduce export time",
+      prompt: "🌱".repeat(1191) + " Budget 5",
       source: { revision, files },
     };
     const inputs: InvestigationIO = {
@@ -112,6 +112,7 @@ describe("investigation evidence", () => {
     expect(analyze(task, inputs)).toMatchObject({
       proposal: { evidence: [{ kind: "commit", id: revision }] },
     });
+    expect(() => analyze({ ...task, prompt: task.prompt + "!" }, inputs)).toThrow("1200");
     expect(() => analyze(task, { ...inputs, excerpts: () => "" })).toThrow("revision");
     for (const bad of [
       { revision: "HEAD", files },

@@ -27,6 +27,9 @@ import type { Turn } from "./turns.ts";
 const agentText = (description: string) =>
   t.string({ nonEmpty: true, audience: "agent", description });
 
+const investigationPrompt = (description: string) =>
+  t.string({ nonEmpty: true, maxLength: 1200, audience: "agent", description });
+
 const MAX_TOPICS_PER_AREA = 500;
 
 const modes = ["garden", "weeds", "shape", "formal", "verify", "no-prose"] as const;
@@ -65,7 +68,7 @@ function investigationVariants(policies: readonly InvestigationPolicy[]) {
           OpenFocusedRetro: {
             project,
             targetOutcome: caseRef,
-            prompt: agentText("Decision to investigate and open question"),
+            prompt: investigationPrompt("Decision to investigate and open question"),
           },
         }
       : {}),
@@ -74,11 +77,11 @@ function investigationVariants(policies: readonly InvestigationPolicy[]) {
           OpenGarden: { ...target, mode: t.enum(modes) },
           OpenChallenge: {
             ...target,
-            prompt: agentText("Objective and constraints of a single experiment"),
+            prompt: investigationPrompt("Objective and constraints of a single experiment"),
           },
           OpenSourceChallenge: {
             ...target,
-            prompt: agentText("Objective, constraints and evidence at this revision"),
+            prompt: investigationPrompt("Objective, constraints and evidence at this revision"),
             source: investigationSource,
           },
         }

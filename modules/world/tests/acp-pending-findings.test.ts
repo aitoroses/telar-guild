@@ -122,7 +122,11 @@ describe("guild/runtime/acp/1 ends every worker turn's prefix with the repositor
       "only investigate or carry out an authorized preparation change",
     );
     expect(REPOSITORY_RULE).toContain("Land it before product edits");
-    expect(REPOSITORY_RULE).toContain("assigned measured storage");
+    expect(REPOSITORY_RULE).toContain(
+      "build targets, caches and retained artifacts in assigned measured storage",
+    );
+    expect(REPOSITORY_RULE).toContain("isolated scratch");
+    expect(REPOSITORY_RULE).toContain("never redirect builds there");
     expect(REPOSITORY_RULE).toContain("continue when verification is clear");
     expect(REPOSITORY_RULE).toContain("stop that step and report evidence through your role");
     expect(REPOSITORY_RULE).not.toMatch(/cargo|pnpm|pytest|--target-dir/i);

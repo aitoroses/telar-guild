@@ -83,7 +83,7 @@ The worker puts the outcome's elapsed time and recorded subtotal at the start of
 
 On a directed Retro of a withdrawn delivery, compare the last review with the correction. A reviewer can keep the original title while acknowledging a partial fix in the detail. The analyst reads one additional case at most. It includes up to three final details only when the project, outcome, round, revision and finding titles match. If only a title is available, leave the remaining defect unconfirmed.
 
-When participants disagree about who changed the plan, check the consultation. The analyst reads up to two decision records from each of the last two consultations listed for the outcome, using the investigating seat. It can distinguish a recommendation from the final decision without copying the conversation. If the record is unavailable, leave attribution open.
+When participants disagree about who changed the plan, check the consultation and any escalation. The analyst uses the investigating seat to read the last two of each linked to the outcome. It keeps up to two decision records per case and an excerpt of the escalation question. A question shows what someone asked. Check the recorded decision before treating a suggestion as approved. If the record is unavailable, leave attribution open.
 
 The recorded outcome cost includes its child work. Count those shares once and report missing prices as unknown. To measure a whole assignment, also check the area and conversations for shares of coordination turns. Compare their increments after the final turn settles. If other assignments were active, report only the shares you can attribute.
 

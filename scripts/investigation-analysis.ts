@@ -53,14 +53,14 @@ function constraints(value: unknown): string[] {
 function trajectory(data: Row) {
   const all = list(data["decisions"]);
   return (all.length > 7 ? [...all.slice(0, 2), ...all.slice(-5)] : all).map((batch) => {
-    // Share the same text budget across the batch. Later choices often carry stop rules.
+    // The decision contract bounds each choice at 500 characters. A stop rule can be last.
     const choices = list(batch["decisions"]).slice(0, 6);
     const count = Math.max(2, choices.length);
     return {
       fact: brief(batch["fact"]),
       role: brief(batch["role"]),
       choices: choices.map((choice) => ({
-        decision: brief(choice["decision"]).slice(0, Math.floor(960 / count)),
+        decision: brief(choice["decision"]).slice(0, 500),
         why: brief(choice["why"]).slice(0, Math.floor(560 / count)),
       })),
     };
@@ -253,6 +253,12 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   const final = decisions.at(-1);
   if (final?.fact && /^f-\d+$/u.test(final.fact))
     evidence.push({ kind: "fact", id: final.fact, title: "Latest recorded decision" });
+  const usd = chosen["usd"];
+  const elapsed = chosen["elapsedMs"];
+  const recordedOutcomeUsd =
+    typeof usd === "number" && Number.isFinite(usd) && usd >= 0 ? usd : null;
+  const outcomeElapsedMs =
+    typeof elapsed === "number" && Number.isSafeInteger(elapsed) && elapsed >= 0 ? elapsed : null;
   const context = {
     project,
     repo,
@@ -276,7 +282,8 @@ export function analyze(task: Row, io: InvestigationIO): Row {
               title: brief(finding["title"]),
               detail: brief(finding["detail"]),
             })),
-          recordedOutcomeUsd: typeof chosen["usd"] === "number" ? chosen["usd"] : null,
+          recordedOutcomeUsd,
+          outcomeElapsedMs,
         }
       : {}),
     decisions,
@@ -331,7 +338,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     : "";
   const fields = retro ? "category" : "layerShift,empiricalEvidence";
   const report = retro
-    ? "Include environment, assignment and project strings about what helped or hindered the decision. Check review titles against details. A title alone cannot establish what still failed."
+    ? "Include environment, assignment and project strings about what helped or hindered the decision. Check review titles against details. A title alone cannot establish what still failed. Leave elapsed time and spend out of the summary. The worker reports them separately."
     : "";
   const result = io.ask(
     goal +
@@ -356,7 +363,15 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       response: response?.slice(0, 3000) ?? "No interview evidence",
     },
   );
-  const out: Row = { summary: text(result["summary"]) };
+  const summary = text(result["summary"]);
+  const out: Row = { summary };
+  if (retro) {
+    const time =
+      outcomeElapsedMs === null ? "elapsed time unknown" : outcomeElapsedMs + " ms elapsed";
+    const cost =
+      recordedOutcomeUsd === null ? "subtotal unknown" : "USD " + recordedOutcomeUsd + " subtotal";
+    out["summary"] = `Outcome and children · ${time} · ${cost}. ${summary}`;
+  }
   if (follow && result["observation"] != null)
     out["observation"] = {
       improvement: follow.improvement,
@@ -390,7 +405,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     if (!["hygiene", "structural", "protected"].includes(text(picked["risk"])))
       throw new Error("Unknown risk");
     if (history.some((r) => r["key"] === picked["key"] && r["action"] != null)) {
-      out["summary"] = "Already tracked. " + text(result["summary"]);
+      out["summary"] = "Already tracked. " + out["summary"];
       return out;
     }
     out["proposal"] = { ...picked, evidence };

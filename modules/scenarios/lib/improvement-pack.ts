@@ -677,6 +677,49 @@ export function improvementScenarios(): readonly NamedScenarioFile[] {
       },
       { expect: { states: { $focused: "cancelled" } } },
     )
+    .answer(
+      {
+        case: "$a",
+        seat: "$cos",
+        payload: {
+          _tag: "OpenChallenge",
+          project,
+          repo,
+          prompt: "Report only on duplicate imports",
+        },
+      },
+      { bind: { $report: bindChildOn("$a", "garden", "gardener") } },
+    )
+    .bindSeat("$reporter", { binding: "case", role: "gardener", case: "$report" })
+    .answer({
+      case: "$report",
+      seat: "$reporter",
+      payload: {
+        ...finding,
+        layerShift: "Review to type check",
+        empiricalEvidence: "Two reopens",
+      },
+    })
+    .answer(
+      { case: "$report", seat: "$reporter", payload: submitted },
+      { bind: { $ritual: bindChildOn("$a", "conversation", "topic") } },
+    )
+    .answer(
+      {
+        case: "$report",
+        seat: "$cos",
+        payload: { _tag: "Decline", reason: "Report delivered. No further work requested." },
+      },
+      { expect: { states: { $report: "closed" } } },
+    )
+    .answer(
+      {
+        case: "$ritual",
+        seat: "$cos",
+        payload: { _tag: "CloseRequest", reason: "Report delivered" },
+      },
+      { expect: { states: { $report: "closed", $ritual: "closed" } } },
+    )
     .build();
   return [
     {

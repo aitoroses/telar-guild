@@ -73,6 +73,8 @@ Answer `Clean` with a summary if nothing warrants action. Otherwise deduplicate 
 
 ## Chief review and follow-up
 
+If the User asks only for a report, return the findings, evidence and limits. Unless the User explicitly wants a decision left open, answer `Decline` on each proposal with the reason that this request ends at the report. Keep the finding in the history. Close the linked ritual with `CloseRequest` and verify both cases are closed. Waiting on the ritual itself leaves the chief waiting on its own decision.
+
 Use `telar query improvements PROJECT --json` and open the linked ritual. Use `AskNonReserved` with `AcceptScope` and the run id as `scopeId` for the batch. Present the batch in one Brief with the recommendation, expected effect and risks. Confirm exactly which items the User approves. Answer on the run, last proposal first, with a reason for each.
 
 - `Accept` requires a decision citing the approving `user-message`. Keep the separate approvals for money, credentials, people and irreversible actions. Never infer consent from silence.

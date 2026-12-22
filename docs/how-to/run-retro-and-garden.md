@@ -161,6 +161,8 @@ Use `unknown` for an unavailable result. Each side can include `elapsedMs` and `
 
 ## Decide and measure
 
+You can ask for a report without starting a delivery. For a report-only request, the chief records why it is declining additional work and closes the review conversation. The proposals stay in `improvement-history`. Say explicitly if you want to keep a decision open.
+
 A clean run ends without a decision. Otherwise the chief brings the findings to a [ritual](../learn/work-and-roles.md#conversations-and-topics). Approve specific proposals, decline with a reason or defer until named cases end. For example, approve just the input check and ask whether invalid inputs still reach review over the next ten comparable changes.
 
 ```sh

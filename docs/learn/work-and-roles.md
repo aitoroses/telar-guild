@@ -200,6 +200,13 @@ its purpose, evidence to inspect, decision principle and responsibility.
 Protocol steps, grants and visibility determine what it can do. A role
 description cannot grant more authority.
 
+Consider an order to show a count on a populated report. Before `Go`, the lead
+cites a supported fixture or shows one record in the existing report. The new
+count can still be absent. The builder reuses that input before and after the
+change. An empty report can prove the empty state. A verifier who needs to
+check a populated row must see that row through the requested interface.
+If the order only concerns stored values, a storage check can suffice.
+
 The [examples](../../tests/lib/role-decisions.ts) cover action, restraint and
 changed evidence for each operating role. The default tests exercise the
 scorer with known decisions and invalid alternatives. They make no model
@@ -210,7 +217,7 @@ configured and an explicit spending limit. Choose the same model on each
 revision. For example, with `EVAL_MODEL` already set in the shell, run
 
 ```sh
-EVAL_MODEL="$EVAL_MODEL" EVAL_USD=2.25 node tests/lib/role-experiment.ts chief-of-staff lead architect
+EVAL_MODEL="$EVAL_MODEL" EVAL_USD=2.75 node tests/lib/role-experiment.ts chief-of-staff lead architect
 ```
 
 Each call starts in an empty directory with tools disabled and the compiled

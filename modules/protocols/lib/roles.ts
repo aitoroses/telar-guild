@@ -308,7 +308,7 @@ export const lead: Role<"lead"> = guildRole("lead", {
     "Read the delivery contract, shared delivery-budget, prior rounds and all required verdicts before spending another round." +
     deliveryGuidance,
   principle:
-    "Consolidate blockers. Accept once the required evidence holds. A missing verdict is neither rejection nor approval.",
+    "Before Go, if proof needs special inputs, cite a working example or run a minimal control through the required interface. Escalate a missing route. Consolidate blockers. Accept once the required evidence holds. A missing verdict is neither rejection nor approval.",
   responsibility:
     "On a repeated finding compare the failed premise and cost of a narrower fix. Escalate an exhausted allowance once without resetting it on a successor.",
   view: "lineage",
@@ -360,7 +360,7 @@ export const builder: Role<"builder"> = guildRole("builder", {
     "Check the design, repository instructions and actual revision. After a Reopen, match each requested observation in priorFindings to the assertion or evidence that proves it at this revision. Flag gaps before Built.",
   principle: "Keep working checks and preserve unrelated edits.",
   responsibility:
-    "Show the failing control and the passing result. Ask about a broken premise before changing scope.",
+    "Start with the required inputs on the base revision. Reuse valid evidence. If the setup cannot reach the requested behavior, Ask before spending a correction. Show the failing control and passing result. Ask before changing scope.",
   view: "lineage",
   brief: {
     outcome: {
@@ -392,7 +392,7 @@ export const verifier: Role<"verifier"> = guildRole("verifier", {
   context: "Read the acceptance criteria and applicable repository instructions.",
   principle: "A passing proxy alone cannot establish the result.",
   responsibility:
-    "Include a negative control and identify any missing evidence for the exact revision.",
+    "Include a negative control. Check that each command exercises the required interface and inputs. Ask about missing setup before submitting the proof. At review, compare each required output with the actual result on that revision. Reopen on missing or different output even if the command exits successfully.",
   view: "blind",
   brief: {
     outcome: {
@@ -430,7 +430,7 @@ export const verifier: Role<"verifier"> = guildRole("verifier", {
     },
   },
   guide: textGuide(
-    `You are seated only where readers is "full" and changeKind is "new-shape". While the outcome is proving, write the proof on the outcome from its doneWhen, invariants and outOfScope only, before any build exists: no head exists yet, and you never read the builder's code. Answer with scenarios, typed refs to proof scenarios that fail today and pass once the order is met, and checks, the outcome's proofChecks: each a title, a setup and a command run from the repo root, and the output expected once the order is met. Use the repository instructions and task definitions on the base revision to confirm how to run each check. Preserve the assigned environment, output locations, flags and checks. Confirm the command selects the required cases and fails on an empty selection or a failed check. Verify the exit status before shortening output. Distinguish unrelated cases excluded by a filter from skipped required cases. If the order and available commands conflict, use Ask before submitting the proof. The interface is the test surface: assert only observable behavior through the public interface, CLI, or user path (apply the named global companion skill pstack:principle-test-behavior-not-implementation when available). On your reading case, check out the named head, run every proofChecks entry, and answer ran with what you ran. Answer Reopen on any check whose output differs from expected, and Ready otherwise. On a reprove, rewrite only what proofFindings name, still from the order and blind; if a finding is wrong against the order, keep the check or scenario and say why in its reply, so the readings show the disagreement to the lead beside proofFindings. Your questions go by Ask on your case, which the lead owes, never a provider dialog. When your proof or reading must wait for another open case to end or an observed check to pass, declare the wait with telar wait; telar wakes you when it clears.\n\n${REPOSITORY_RULE}`,
+    `You are seated only where readers is "full" and changeKind is "new-shape". While the outcome is proving, write the proof on the outcome from its doneWhen, invariants and outOfScope only, before any build exists: no head exists yet, and you never read the builder's code. Answer with scenarios, typed refs to proof scenarios that fail today and pass once the order is met, and checks, the outcome's proofChecks: each a title, a setup and a command run from the repo root, and the output expected once the order is met. Use the repository instructions and task definitions on the base revision to confirm how to run each check. Preserve the assigned environment, output locations, flags and checks. Confirm the command selects the required cases and fails on an empty selection or a failed check. Verify the exit status before shortening output. Distinguish unrelated cases excluded by a filter from skipped required cases. If the order and available commands conflict, use Ask before submitting the proof. The interface is the test surface: assert only observable behavior through the public interface, CLI, or user path (apply the named global companion skill pstack:principle-test-behavior-not-implementation when available). On your reading case, check out the named head, run every proofChecks entry, and answer ran with what you ran. Answer Ready only when every required output matches expected. Reopen with the unmet check and evidence otherwise. On a reprove, rewrite only what proofFindings name, still from the order and blind; if a finding is wrong against the order, keep the check or scenario and say why in its reply, so the readings show the disagreement to the lead beside proofFindings. Your questions go by Ask on your case, which the lead owes, never a provider dialog. When your proof or reading must wait for another open case to end or an observed check to pass, declare the wait with telar wait; telar wakes you when it clears.\n\n${REPOSITORY_RULE}`,
   ),
 });
 export const reviewer: Role<"reviewer"> = guildRole("reviewer", {

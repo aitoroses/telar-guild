@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.21](https://github.com/aitoroses/telar-guild/compare/v0.75.20...v0.75.21) (2026-12-22)
+
+
+### Bug Fixes
+
+* **guild:** preserve the full question and limits in directed investigations ([#519](https://github.com/aitoroses/telar-guild/issues/519)) ([7e89ffb](https://github.com/aitoroses/telar-guild/commit/7e89ffbc81c7299d534b1a8aa15d03ba209a633b))
+
 ## [0.75.20](https://github.com/aitoroses/telar-guild/compare/v0.75.19...v0.75.20) (2026-12-22)
 
 

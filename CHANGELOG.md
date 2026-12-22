@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.75.18](https://github.com/aitoroses/telar-guild/compare/v0.75.17...v0.75.18) (2026-12-22)
+
+
+### Bug Fixes
+
+* **guild:** count known analyst spend when an interview is unpriced ([9737508](https://github.com/aitoroses/telar-guild/commit/9737508d0626459383d41009a26a2e788d12bf4b))
+* **guild:** count known analyst spend when an interview is unpriced ([cda199a](https://github.com/aitoroses/telar-guild/commit/cda199af73fdde5082362c1ab522557d57114885))
+
 ## [0.75.17](https://github.com/aitoroses/telar-guild/compare/v0.75.16...v0.75.17) (2026-12-22)
 
 

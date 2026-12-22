@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.23](https://github.com/aitoroses/telar-guild/compare/v0.75.22...v0.75.23) (2026-12-22)
+
+
+### Bug Fixes
+
+* **roles:** check that required evidence is reachable before building ([#524](https://github.com/aitoroses/telar-guild/issues/524)) ([5daf101](https://github.com/aitoroses/telar-guild/commit/5daf10109d86318b41f3268f19ca1cea0bacd55f))
+
 ## [0.75.22](https://github.com/aitoroses/telar-guild/compare/v0.75.21...v0.75.22) (2026-12-22)
 
 

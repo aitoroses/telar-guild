@@ -104,7 +104,7 @@ Here is the full `telar.config.ts` after setting `defaults.maxReopenRounds` to `
 <!-- x-release-please-start-version -->
 
 ```ts
-import { guild } from "github:aitoroses/telar-guild@v0.75.22";
+import { guild } from "github:aitoroses/telar-guild@v0.75.23";
 
 export default guild.config({
   name: "acme",

@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { existsSync, mkdirSync, watch, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, watch, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { call } from "../installation/installation.mjs";
@@ -21,7 +21,7 @@ import { checkpoint, createHostScratch, isJsonRecord } from "./lib/host-harness.
 
 const BB = "guild/surface/bb/1";
 const TERMINAL = "telar.std/surface/terminal/1";
-const scratch = createHostScratch("host-acp-resume-");
+const scratch = realpathSync(createHostScratch("host-acp-resume-"));
 
 function startCwd(w: AttachWorld): unknown {
   return jsonLines(w.acpLog).find((e) => e["method"] === "session/new")?.["cwd"];

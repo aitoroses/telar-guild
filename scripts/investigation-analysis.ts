@@ -143,6 +143,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   const project = text(task["project"]);
   const target = brief(task["targetOutcome"]);
   const work = brief(task["targetWork"]);
+  const focused = retro && target && task["mode"] === "retro" && brief(task["prompt"]).trim();
   const pin = task["source"] == null ? undefined : sourceRequest(task["source"]);
   if (pin && (retro || task["mode"] !== "challenge" || target || work))
     throw new EvidenceGap("source", "Invalid source scope");
@@ -157,7 +158,8 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     (r) =>
       r["protocol"] === "outcome" &&
       (!target || r["case"] === target) &&
-      (r["state"] === "closed" || (work && target && task["mode"] === "participation")),
+      ((r["cancellation"] != null ? focused : r["state"] === "closed") ||
+        (work && target && task["mode"] === "participation")),
   );
   const chosen: Row | undefined = pin
     ? {}
@@ -183,7 +185,13 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   const history = io
     .query(["improvement-history", project])
     .filter((r) => r["project"] === project);
-  const follow = retro ? followUp(history, chosen, project, io) : undefined;
+  const cancellation = chosen["cancellation"] == null ? undefined : record(chosen["cancellation"]);
+  const follow = retro && !cancellation ? followUp(history, chosen, project, io) : undefined;
+  if (cancellation) {
+    const fact = text(cancellation["fact"]);
+    if (!/^f-\d+$/u.test(fact)) throw new Error("Invalid cancellation reference");
+    evidence.push({ kind: "fact", id: fact, title: "Outcome withdrawn" });
+  }
   const decisions = trajectory(data);
   const final = decisions.at(-1);
   if (final?.fact && /^f-\d+$/u.test(final.fact))
@@ -193,6 +201,9 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     repo,
     mode: task["mode"],
     objective: brief(task["prompt"]),
+    ...(cancellation
+      ? { cancellation: { fact: cancellation["fact"], reason: brief(cancellation["reason"]) } }
+      : {}),
     id,
     revision,
     source,

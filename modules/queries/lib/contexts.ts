@@ -30,6 +30,7 @@ interface ContextRow {
 }
 
 interface RetroRow extends ContextRow {
+  readonly cancellation: { readonly fact: string; readonly reason: string } | null;
   readonly targetOutcome: string | null;
   readonly targetWork: string | null;
   readonly summary: string | null;
@@ -97,6 +98,9 @@ const context = {
 const gardenRow = Schema.Struct(context);
 const retroRow = Schema.Struct({
   ...context,
+  cancellation: Schema.NullOr(
+    Schema.fromJsonString(Schema.Struct({ fact: text, reason: Schema.String })),
+  ),
   targetOutcome: nullableText,
   targetWork: nullableText,
   summary: nullableText,
@@ -238,6 +242,7 @@ const work = `${attributedWork}
   ),`;
 
 const retroColumns = `,
+  c.withdrawal AS cancellation,
   CASE WHEN c.protocol='retro' THEN NULLIF(json_extract(c.data,'$.targetOutcome'),'') END AS targetOutcome,
   CASE WHEN c.protocol='retro' THEN json_extract(c.data,'$.targetWork') END AS targetWork,
   CASE WHEN c.protocol='retro' THEN json_extract(c.data,'$.summary') END AS summary,
@@ -253,15 +258,27 @@ const retroColumns = `,
     JOIN case_own child ON child.case_id = co.case_id WHERE co.outcome_id = c.id AND child.protocol = 'escalation') AS escalations,
   spend.usd, COALESCE(spend.turns, '[]') AS turns`;
 
+// A withdrawal keeps its last workflow state. Join its terminal fact only for
+// an explicit Retro target, so it cannot advance the project window.
 const contextSql = (protocol: "retro" | "garden"): string =>
   compactSql(`
 WITH RECURSIVE ${TRAIL_DIMENSION_CTES},
 ${protocol === "retro" ? work : ""}
 scope AS MATERIALIZED (
   SELECT c.*, cd.project, cd.repo, opened.seq, opened.at_ms, closed.at_ms AS closed_at, closed.seq AS closed_seq
+    ${
+      protocol === "retro"
+        ? `, CASE WHEN closed.kind='case-cancelled' THEN
+      json_object('fact', closed.id, 'reason', json_extract(closed.payload, '$.reason')) END AS withdrawal`
+        : ""
+    }
   FROM cases c JOIN case_dims cd ON cd.case_id = c.id
   CROSS JOIN facts opened ON opened.case_id = c.id AND +opened.kind = 'case-opened'
-  LEFT JOIN facts closed ON closed.case_id = c.id AND +closed.kind = 'case-closed'
+  LEFT JOIN facts closed ON closed.case_id = c.id AND +closed.kind = ${
+    protocol === "retro"
+      ? "CASE WHEN c.id = :outcome AND c.phase = 'cancelled' THEN 'case-cancelled' ELSE 'case-closed' END"
+      : "'case-closed'"
+  }
   WHERE cd.project = :project ${protocol === "garden" ? "AND cd.repo = :repo" : ""}
     AND ((c.protocol = 'outcome' AND ${protocol === "retro" ? retroScope : gardenScope})
       OR (c.protocol = '${protocol}' AND (c.phase = 'closed' OR json_array_length(c.data, '$.decisions') > 0)))
@@ -310,6 +327,7 @@ export const retroWindow: View<
   row: Schema.toStandardSchemaV1(retroRow),
   columns: {
     ...columns,
+    cancellation: "json",
     targetOutcome: "case",
     targetWork: "fact",
     summary: "text",

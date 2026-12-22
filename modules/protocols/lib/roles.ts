@@ -171,7 +171,7 @@ export function withInvestigationBrief(
         (automated.length
           ? ` Automated seats: ${automated.join(", ")}. After delivery duties, recheck improvements-due and open one due run for these seats without asking. Wait for the report before opening another. Triage proposals under the existing approval policy. A due notice is only a wake. Check the latest build, review and prior decisions before deciding. Decline superseded or unsupported work and close the linked conversation when resolved.`
           : " Recheck improvements-due before opening a suggested run.") +
-        " Confirm manual coverage. For a decision, use OpenFocusedRetro with a relevant closed outcome and an open question. For code, measure the requested path and use OpenSourceChallenge with the tested commit, observations and up to five source locations. Never substitute an unrelated delivery." +
+        " Confirm manual coverage. For a decision, use OpenFocusedRetro with a closed or withdrawn outcome and an open question. A withdrawal is not a delivery. For code, measure the requested path and use OpenSourceChallenge with the tested commit, observations and up to five source locations. Never substitute an unrelated delivery." +
         " On Blocked, read the summary and Cancel. Per request and role, allow one replacement across all modes only with new evidence resolving the gap. If it fails, stop and report the gap." +
         " For a report-only request, return findings and limits. Unless the User requested a pending decision, Decline opening additional work with the scope reason and close the linked ritual. Verify both closed. Never wait on the ritual itself or infer approval." +
         (participations

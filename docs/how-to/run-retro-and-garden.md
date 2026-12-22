@@ -51,6 +51,7 @@ The operator handling each manual seat follows [the investigation instructions](
 Describe the symptom, the result you need and the constraints. The chief finds the evidence. You can ask for either role independently.
 
 - Ask “Why did we accept the handoff before the import check ran?” The chief uses `OpenFocusedRetro` with a completed outcome and an open question. Retro compares the decision with the final review and asks the participant if the record leaves a gap. A case visible to the chief may predate the investigator's access.
+- Ask “What informed the last correction before we stopped the experiment?” Name the withdrawn outcome. Its last state may still be `reading`. A targeted `retro-window` shows the cancellation fact and reason alongside that state. The chief can use `OpenFocusedRetro` to investigate without reopening the work. The attempt stays out of delivery counts and follow-up samples.
 - Ask “Can we cut the cost of checking imports without losing coverage?” The chief measures the current command, resolves the tested commit and uses `OpenSourceChallenge`. Garden receives the observations and selected source excerpts at that commit. It can propose a way to test an improvement. Only a repeat measurement establishes the result.
 
 If evidence is missing, look for `blocked` and the summary on the investigation. The chief owes `Cancel` with a reason. It can open one replacement if it finds new evidence within the mandate. A cancelled investigation leaves the delivery window intact. It grants no permission to close the underlying work.

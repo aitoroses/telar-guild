@@ -263,12 +263,18 @@ describe("investigation evidence", () => {
           const base = { ...io.data(id), round: "f-000032" };
           return id === sample.case
             ? base
-            : { ...base, outcome: sample.case, findings: [{ title: row.title, detail }] };
+            : {
+                ...base,
+                outcome: sample.case,
+                caseState: "ready",
+                reader: "reviewer",
+                findings: [{ title: row.title, detail }],
+              };
         },
         ask(prompt, context) {
           const findings = record(context)["earlierFindings"];
           if (task === retro) {
-            expect(findings).toEqual([{ ...row, detail }]);
+            expect(findings).toEqual([{ ...row, detail, state: "ready", reader: "reviewer" }]);
           } else expect(findings).toEqual([row]);
           return io.ask(prompt, context);
         },
@@ -456,7 +462,11 @@ describe("investigation evidence", () => {
       outcome: "c-000021",
       criterion: "one round",
     };
-    const run = (end: number, observations: object[], observation: string | null) =>
+    const run = (
+      end: number,
+      observations: object[],
+      observation: string | null | { notComparable: string },
+    ) =>
       analyze(retro, {
         ...io,
         closedAt: () => end,
@@ -476,6 +486,12 @@ describe("investigation evidence", () => {
     expect(run(80, [], "Too early")).not.toHaveProperty("observation");
     expect(run(79, [{ sample: sample.case }], "Repeat")).not.toHaveProperty("observation");
     expect(run(79, [], null)).not.toHaveProperty("observation");
+    const excluded = run(79, [], { notComparable: "No quantitative check in this delivery." });
+    expect(excluded).not.toHaveProperty("observation");
+    expect(excluded["summary"]).toContain("No quantitative check in this delivery.");
+    expect(run(79, [], null)["summary"]).toContain("No reason supplied");
+    expect(run(80, [], null)["summary"]).not.toContain("No reason supplied");
+    expect(run(79, [{ sample: sample.case }], null)["summary"]).not.toContain("No reason supplied");
   });
   it("selects the recorded participant and retains a summary, never the source reply", () => {
     const { io, interviews } = fixture();

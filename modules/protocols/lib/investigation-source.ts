@@ -10,7 +10,8 @@ export const investigationSource: TypeDef<InvestigationSource> = t.struct({
   revision: t.string({
     nonEmpty: true,
     audience: "agent",
-    description: "Full commit id of the measured revision in this repository",
+    description:
+      "Full commit id reachable from a named ref in Garden's repository. After a squash, use the integrated commit with its own measurements.",
   }),
   files: t.array(
     t.struct({

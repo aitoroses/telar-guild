@@ -146,6 +146,11 @@ function areaModel(policies: readonly InvestigationPolicy[]) {
           from: "open",
           to: "open",
           optional: true,
+          ...(tag === "OpenSourceChallenge"
+            ? {
+                guide: guide`Check Garden can reach the measured commit. Prefer a reachable default-branch commit with its own results.`,
+              }
+            : {}),
           needs: [answer(chiefOfStaff, openAnswer, [tag])],
           then: [
             openChild(protocolRef(kind), {

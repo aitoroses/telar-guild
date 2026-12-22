@@ -11,7 +11,6 @@ import {
   childrenEnded,
   contract,
   currentCase,
-  emit,
   engine,
   field,
   fields,
@@ -31,7 +30,6 @@ import {
 } from "telar/spec";
 import { typedRef } from "telar/std";
 import type { ImprovementPolicy } from "../../config/index.ts";
-import { InvestigationReportMessageKind } from "../../messages/index.ts";
 import { someDecisions } from "./decisions.ts";
 import { approveImprovement, chiefOfStaff, gardener, lead, retroRole, topic } from "./roles.ts";
 import { outcomeCompare } from "./sizing.ts";
@@ -124,6 +122,18 @@ function distinctKeys(count: number): Need[] {
   ).flat();
 }
 const disposition = t.struct({ proposal: text, disposition: text, reason: text, fact: text });
+const conclusion = contract(
+  "investigation-conclusion",
+  t.union({
+    Report: {
+      conclusion: t.string({
+        nonEmpty: true,
+        audience: "agent",
+        description: "Answer the request with evidence, limitations and recorded cost",
+      }),
+    },
+  }),
+);
 const numbered = (n: number, name: (typeof kept)[number]) => field<string>(name + n);
 
 function investigationModel(kind: Investigation, all: readonly InvestigationPolicy[]) {
@@ -195,6 +205,7 @@ function investigationModel(kind: Investigation, all: readonly InvestigationPoli
     }),
     decisions: engine(t.array(disposition), { default: [], allowFromParentEffect: false }),
     summary: engine(t.optional(text), { allowFromParentEffect: false }),
+    conclusion: engine(t.optional(text), { allowFromParentEffect: false }),
   });
   const valid: Need[] = [
     oneOf(
@@ -355,16 +366,17 @@ function cleanSteps({ start, analyst, data, valid, propose }: InvestigationModel
       to: "closed",
       needs: [outcomeCompare.bool({ left: data.directed, op: "eq", right: false })],
     }),
-    step("report-clean", {
+    step("return-clean", {
       from: "finishing",
-      to: "closed",
+      to: "reporting",
       needs: [outcomeCompare.bool({ left: data.directed, op: "eq", right: true })],
-      then: [
-        emit(InvestigationReportMessageKind, {
-          to: chiefOfStaff,
-          payload: { run: currentCase.id },
-        }),
-      ],
+    }),
+    step("report", {
+      from: "reporting",
+      to: "closed",
+      needs: [answer(chiefOfStaff, conclusion, ["Report"])],
+      then: [set(data.conclusion, fromAnswer("conclusion"))],
+      guide: guide`Read the prompt, summary and investigation-cost. Give the requester the conclusion and limits. Missing evidence does not rule out a problem. No approval or retry is implied.`,
     }),
   ] as const;
 }
@@ -378,6 +390,7 @@ export function investigation(
   const turns: Record<string, Turn> = {
     [start]: [analyst.name],
     finishing: "system",
+    reporting: [chiefOfStaff.name],
     blocked: [chiefOfStaff.name],
   };
   const { cancel, blocker } = investigationRecovery(model);
@@ -454,6 +467,7 @@ export function investigation(
           data.prompt,
           ...(kind === "garden" ? [field("source")] : []),
           data.summary,
+          data.conclusion,
           data.proposals,
           data.decisions,
         ],

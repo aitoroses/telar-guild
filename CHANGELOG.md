@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.31](https://github.com/aitoroses/telar-guild/compare/v0.75.30...v0.75.31) (2026-12-22)
+
+
+### Bug Fixes
+
+* **retro:** attribute integration to the recorded merge check ([#540](https://github.com/aitoroses/telar-guild/issues/540)) ([d4e5e8f](https://github.com/aitoroses/telar-guild/commit/d4e5e8f47392e8daf9f34b10e292471b4785094f))
+
 ## [0.75.30](https://github.com/aitoroses/telar-guild/compare/v0.75.29...v0.75.30) (2026-12-22)
 
 

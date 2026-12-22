@@ -36,7 +36,9 @@ telar query retro-window alpha all --limit 0 --json
 
 Look for matching findings across outcomes. Ask which evidence the reviewer had when they accepted each change.
 
-The submitted head can differ from the commit on the target branch. A successful `github.merged` check for the same repository and head can supply `merged.commit` and the supporting `merged.fact`. If `merged` is null, leave the integration commit unknown.
+The submitted head can differ from the commit on the target branch. A successful `github.merged` check for the same repository and head can supply `merged.commit` and the supporting `merged.fact`. The reference worker prints that pair under `Integrated` and links the full commit and check in the report. A decision to merge proves intent only. If `merged` is null, leave the integration commit unknown.
+
+The worker marks an omitted sentence when the analyst names either known commit in its summary using seven or more hex digits. Even an accurate sentence can be omitted. Use the linked check to verify attribution. This guard covers the summary only.
 
 To start with Garden, ask “Can we give callers one obvious way to validate input in `alpha-svc`?” The chief can open a `shape` investigation even if no review has flagged a problem.
 
@@ -57,6 +59,8 @@ Describe the symptom, the result you need and the constraints. The chief finds t
 - Ask “Can we cut the cost of checking imports without losing coverage?” The chief measures the current command, resolves the tested commit and uses `OpenSourceChallenge`. Garden sees only the selected excerpts from that commit. For example, include the command loop, the import checker and a second caller that already checks imports in batches. Garden can compare the coverage of both callers and propose an experiment. Only a repeat measurement establishes the result.
 
 Check which files the worker accepts before choosing excerpts. One rejected file blocks the whole request. For example, if the worker accepts code but excludes Markdown, summarize the relevant decision in the prompt. A worker can report the rejected location by position in the list, counting from one. For a recurring problem, give Garden the measurements from comparable cases before it assesses the benefit.
+
+A measured problem can justify a small experiment before anyone knows the cause. For example, compare the same imports with one and many callers. If the number of checks stays constant, stop before changing the checker. If it grows with callers, try batching and compare coverage and elapsed time. The chief checks scope and approval before anyone runs the experiment.
 
 Before opening a source challenge, check that Garden can read the measured commit from a branch or tag in its repository. Prefer a measured commit on the default branch. After a squash, the original PR commit may appear in the hosting service but be missing from Garden's copy. If the integrated commit has comparable results of its own, cite those and keep the PR measurements separate. Even identical trees can have different run times. If no measured revision is reachable, report the gap before spending an attempt.
 

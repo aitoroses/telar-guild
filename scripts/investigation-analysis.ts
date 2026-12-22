@@ -179,7 +179,7 @@ function take(source: Row, names: string[]): Record<string, string> {
 }
 
 const retroGoal =
-  "Retro improves the decisions agents make. Compare the original assignment, later correctionRequests and the proof supplied. A missing proof does not imply missing instructions. The buildHead identifies submitted work. Use merged.commit and its check fact for the integrated revision when present. Earlier summaries may misidentify it. If absent, do not report a merge hash. For disputed decisions prefer the role and fact in consultations over later accounts. Leave attribution open when records are missing. Excerpts are partial. recordedOutcomeUsd covers recorded work on this outcome and its descendants only. Null means unknown. Name one actionable improvement in the project, role, or tooling if supported.";
+  "Retro improves the decisions agents make. Compare the original assignment, later correctionRequests and the proof supplied. A missing proof does not imply missing instructions. The buildHead identifies submitted work. Leave integration hashes and citations to the worker. A merge decision alone proves only intent. For disputed decisions prefer the role and fact in consultations over later accounts. Leave attribution open when records are missing. Excerpts are partial. recordedOutcomeUsd covers recorded work on this outcome and its descendants only. Null means unknown. Name one actionable improvement in the project, role, or tooling if supported.";
 const gardenGoal =
   "Garden reduces the decisions agents need to make. Find a choice code structure, types or fast deterministic tooling could remove. Cite the revision and a measured observation from the supplied data. Never claim to have run a test. Propose a falsifiable experiment only if supported.";
 
@@ -262,6 +262,22 @@ function earlierInterviews(rows: Row[], project: string) {
   return interviews;
 }
 
+// A prior interview can repeat the submitted head as a merge commit. Keep
+// revision attribution in the checked record, without rewriting the claim.
+function assessment(summary: string, head: string, integrated: string | undefined) {
+  const hashes = [head, integrated ?? ""].filter((id) => /^[a-f0-9]{40}$/u.test(id));
+  if (!hashes.length) return summary;
+  return summary
+    .split(/(?<=[.!?])\s+/u)
+    .map((sentence) => {
+      const ids = sentence.match(/\b[a-f0-9]{7,40}\b/giu) ?? [];
+      return ids.some((id) => hashes.some((hash) => hash.startsWith(id.toLowerCase())))
+        ? "[Revision statement omitted.]"
+        : sentence;
+    })
+    .join(" ");
+}
+
 export function analyze(task: Row, io: InvestigationIO): Row {
   const role = text(task["ref"]).split(":")[3];
   const retro = role === "retro";
@@ -332,6 +348,19 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   const final = decisions.at(-1);
   if (final?.fact && /^f-\d+$/u.test(final.fact))
     evidence.push({ kind: "fact", id: final.fact, title: "Latest recorded decision" });
+  const merged = retro && chosen["merged"] != null ? record(chosen["merged"]) : undefined;
+  const commit = merged && text(merged["commit"]);
+  let integration = "";
+  if (merged && commit) {
+    const fact = text(merged["fact"]);
+    if (!/^[a-f0-9]{40}$/u.test(commit) || !/^f-\d+$/u.test(fact))
+      throw new Error("Invalid integration reference");
+    evidence.push(
+      { kind: "fact", id: fact, title: "Verified integration" },
+      { kind: "commit", id: commit, title: "Integrated revision" },
+    );
+    integration = ` Integrated · ${commit.slice(0, 8)} (${fact}).`;
+  }
   const usd = chosen["usd"];
   const elapsed = chosen["elapsedMs"];
   const recordedOutcomeUsd =
@@ -434,7 +463,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
         ? " Assess this one sample using follow.signal. The overall criterion may need more samples. Even with no proposal, return observation as a string with the comparable measurement and its evidence, including zero events when supported. If the sample is not comparable or evidence is missing, return observation as {notComparable:string} with the specific reason. Do not decide overall effectiveness."
         : "") +
       (pin
-        ? " Cite the pinned commit and lines. Verify the conditions for reuse. If a necessary premise is missing, name it and return proposal null. Separate supplied measurements from inferences. A proposal is an experiment, never a claim of unmeasured gains."
+        ? " Cite the pinned commit and lines. Verify the conditions for reuse. Separate measurements from inferences. Time until an event does not measure work inside it. A measured problem on a visible path can justify an experiment before the cause is known. Compare competing explanations with one isolated control. State what to measure before editing and when to stop. Preserve required checks. Propose a minimal change only with evidence of equivalence. A measurement alone qualifies if it can decide the next step. If neither is supported, name the gap and return proposal null. Never assume a gain or permission."
         : " Cite the selected outcome.") +
       " Return JSON with summary (state limits), and proposal null if clean or one object of short nonempty strings key,target,title,change,doneWhen,subtraction,risk,baseline,signal,criterion," +
       fields +
@@ -457,7 +486,8 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       outcomeElapsedMs === null ? "elapsed time unknown" : outcomeElapsedMs + " ms elapsed";
     const cost =
       recordedOutcomeUsd === null ? "subtotal unknown" : "USD " + recordedOutcomeUsd + " subtotal";
-    out["summary"] = `Outcome and children · ${time} · ${cost}. Basis · ${basis}. ${summary}`;
+    out["summary"] =
+      `Outcome and children · ${time} · ${cost}. Basis · ${basis}.${integration} ${assessment(summary, revision, commit)}`;
   }
   if (follow) {
     const observation = result["observation"];

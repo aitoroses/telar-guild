@@ -77,7 +77,9 @@ function investigationVariants(policies: readonly InvestigationPolicy[]) {
           OpenGarden: { ...target, mode: t.enum(modes) },
           OpenChallenge: {
             ...target,
-            prompt: investigationPrompt("Objective and constraints of a single experiment"),
+            prompt: investigationPrompt(
+              "Experiment on the latest closed outcome diff only. Use OpenSourceChallenge for specific files.",
+            ),
           },
           OpenSourceChallenge: {
             ...target,
@@ -150,7 +152,11 @@ function areaModel(policies: readonly InvestigationPolicy[]) {
             ? {
                 guide: guide`Check the measured commit is reachable and each excerpt fits the worker's file policy. Give Garden costs or delays from comparable cases when available. Summarize verified constraints from unsupported documents in the prompt.`,
               }
-            : {}),
+            : tag === "OpenChallenge"
+              ? {
+                  guide: guide`Check garden-context first. Only the latest closed outcome supplies a diff. Use OpenSourceChallenge for other code. Naming files in a prompt cannot select them.`,
+                }
+              : {}),
           needs: [answer(chiefOfStaff, openAnswer, [tag])],
           then: [
             openChild(protocolRef(kind), {

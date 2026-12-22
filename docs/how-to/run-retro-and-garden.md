@@ -166,6 +166,20 @@ Follow the [comparison procedure](../../skills/guild/improvements.md#compare-one
 
 Use `unknown` for an unavailable result. Each side can include `elapsedMs` and `usd` when known. Read the pairs and their source facts with `telar case CASE --data --json | jq '.data.trials'`. Finish with `Clean` if there is nothing new to propose. A trial stays on this investigation. It neither opens work nor counts as a later delivery.
 
+## Check spend before another turn
+
+Use the Retro or Garden case id, even after the investigation closes.
+
+```sh
+telar query investigation-cost c-000002 --json
+```
+
+The query follows the run, its approval conversation, improvements and delivery attempts, including reviews and recorded replacements. It counts each recorded turn once.
+
+Suppose one $4 turn serves the area, Garden, the approval and a delivery. The three linked cases account for $3 in `linkedUsd`. The full turn costs $4 in `wholeTurnsUsd`. Reserve for the full turn when checking headroom. It can include other work. Adding the two amounts, adding the delivery budget's spend or summing whole turns across runs can count work twice.
+
+`sharedTurns` counts turns that also served cases outside the run. `unknownTurns` counts turns without a usable price. Both amounts include only known prices and stay null when none are available. Call them subtotals while work is running or prices are missing. Check separately for work that touched only the area, such as preparation before a run opened.
+
 ## Decide and measure
 
 You can ask for a report without starting a delivery. For a report-only request, the chief records why it is declining additional work and closes the review conversation. The proposals stay in `improvement-history`. Say explicitly if you want to keep a decision open.

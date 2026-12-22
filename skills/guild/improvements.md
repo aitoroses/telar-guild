@@ -12,7 +12,9 @@ For a requested investigation, identify what the User wants to learn. For a sche
 
 Compare findings with the final build and later review before triage. Several readings of one defect count as one incident. Close the linked conversation when resolved. Keep a wait only when the decision genuinely depends on other work.
 
-After ordering delivery, finish other outstanding duties and end the turn. When the outcome ends, the improvement brings you back to measure the effect or settle a withdrawal. Count each turn once, including any share charged to the area. Label missing prices and partial totals.
+After ordering delivery, finish other outstanding duties and end the turn. When the outcome ends, the improvement brings you back to measure the effect or settle a withdrawal.
+
+Before spending more or reporting, run `telar query investigation-cost <run> --json` on the Retro or Garden case. Use `wholeTurnsUsd` to reserve for shared work, including area coordination. Report `linkedUsd` separately if a turn also served other work. Never add those figures, a delivery subtotal or the area's history together. Flag running turns, missing prices and any preparation outside the run. Check the delivery's own cap with `telar query delivery-budget <outcome> --json`.
 
 - `OpenRetro` takes a project. `OpenOutcomeRetro` adds a completed `targetOutcome` from that project. Use one full run for the whole window even when several intervals have passed.
 - For opted-in projects, after delivery duties and due project reviews, check `telar query retro-participations --json`. Recheck before using the suggested `OpenParticipationRetro` on its area. Confirm that `targetWork` belongs to `targetOutcome`. Run at most one Retro per project at a time. Never hold the source outcome for an interview.

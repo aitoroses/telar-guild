@@ -36,7 +36,7 @@ const row: Schema.Decoder<BudgetResult> = Schema.Struct({
 
 // A replacement's parent can be a different conversation. Only a recorded,
 // same-project link can move it into this tree. UNION collapses duplicate paths.
-export const ownership = (live: boolean): string => `
+export const deliveryLinks = `
 improvement_retries AS MATERIALIZED (
  SELECT a.id original,b.id successor
  FROM cases p JOIN cases a ON a.parent=p.id JOIN cases b ON b.parent=p.id AND a.id<>b.id
@@ -54,7 +54,8 @@ links AS MATERIALIZED (
  AND a.id<>b.id AND json_extract(a.data,'$.project')=json_extract(b.data,'$.project')
  UNION ALL SELECT original,successor FROM improvement_retries
 ),
-edges AS (
+`;
+export const ownership = (live: boolean): string => `${deliveryLinks}edges AS (
  SELECT c.parent parent,c.id child FROM cases c JOIN cases p ON p.id=c.parent
  WHERE c.protocol='outcome' AND p.protocol='outcome'
  UNION SELECT original,successor FROM links

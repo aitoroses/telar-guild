@@ -67,7 +67,7 @@ function declaredOwners(turns: Turns): string {
 // Keep this aggregation on demand, outside admission and the compact seat projection.
 export function objectives(turns: Turns): View<Objective, NoViewArgs> {
   const sql = compactSql(`
-    ${accounting(true, true)},
+    ${accounting("objectives")},
     duty AS MATERIALIZED (
       SELECT p.key protocol, s.key state, s.value owner
       FROM json_each('${declaredOwners(turns)}') p CROSS JOIN json_each(p.value) s

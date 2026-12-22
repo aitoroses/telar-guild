@@ -62,6 +62,7 @@ import {
   composeGuildSendPolicy,
   delegationTargetEvaluator,
   guildInstallation,
+  GUILD_TURNS,
   majorityEvaluator,
   priorResolutionsEvaluator,
   priorResolutionsFixedEvaluator,
@@ -117,13 +118,13 @@ import {
   buildProbeScenarios,
   buildTracerScenarios,
   buildVitalSignsScenarios,
-  guildObjectives,
   buildWorldObserverScenarios,
   type NamedScenarioFile,
 } from "../modules/scenarios/index.ts";
 import {
   decisions,
   deliveryContract,
+  objectives,
   deliveryBudget,
   deliveryHoldsSql,
   deliveryReviews,
@@ -316,6 +317,7 @@ function packScenarios(config: GuildHostConfig): readonly Readonly<Record<string
   return [conversationScenario(firstArea ?? DEFAULT_PACK_AREA), ...outcomes];
 }
 
+const guildObjectives = objectives(GUILD_TURNS);
 export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
   buildTracerScenarios,
   buildMessagesScenarios,
@@ -358,7 +360,7 @@ export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
   buildAwaitsUpcastProofScenarios,
   buildUpcastMergeRequestedScenarios,
   buildAckScenarios,
-  buildAreaScenarios,
+  () => buildAreaScenarios(guildObjectives),
   buildConfigScenarios,
   buildConfigAdmissionScenarios,
   buildDelegationScenarios,

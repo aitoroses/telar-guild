@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.37](https://github.com/aitoroses/telar-guild/compare/v0.75.36...v0.75.37) (2026-12-22)
+
+
+### Bug Fixes
+
+* **garden:** select Garden evidence before opening an investigation ([#552](https://github.com/aitoroses/telar-guild/issues/552)) ([8442d4d](https://github.com/aitoroses/telar-guild/commit/8442d4d07c799bbb02fb8989f84f2238c4975192))
+
 ## [0.75.36](https://github.com/aitoroses/telar-guild/compare/v0.75.35...v0.75.36) (2026-12-22)
 
 

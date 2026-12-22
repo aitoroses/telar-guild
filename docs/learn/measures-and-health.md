@@ -57,7 +57,7 @@ Shipping fast while tests slow down or lint warnings climb quietly degrades a re
 <!-- x-release-please-start-version -->
 
 ```ts
-import { guild } from "github:aitoroses/telar-guild@v0.75.37";
+import { guild } from "github:aitoroses/telar-guild@v0.75.38";
 
 export default guild.config({
   name: "acme",

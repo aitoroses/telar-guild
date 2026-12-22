@@ -177,7 +177,7 @@ describe("investigation evidence", () => {
     const task = { ...retro, mode: "retro", targetOutcome: sample.case, prompt: "What changed?" };
     const latest = "c-000008";
     const title = "Missing check";
-    const finding = { title, detail: "Check now runs. See /home/person/out", extra: "private-log" };
+    const finding = { title, detail: "Check now runs. See /home/.../out", extra: "private-log" };
     const review = {
       ...io.data(latest),
       outcome: sample.case,

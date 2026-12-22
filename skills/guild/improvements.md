@@ -20,6 +20,8 @@ In `reporting`, a focused Retro or Garden challenge finished without a proposal.
 
 Before spending more or reporting, run `telar query investigation-cost <run> --json` on the Retro or Garden case. If `turns` is zero, check `telar case <run> --json` for `cost`. A seat can see the case while the query cannot see its work records. Report a case subtotal and leave the run total unknown. Otherwise use `wholeTurnsUsd` to reserve for shared work, including area coordination. Report `linkedUsd` separately if a turn also served other work. Never add those figures, a delivery subtotal or the area's history together. Flag running turns, missing prices and any preparation outside the run. Check the delivery's own cap with `telar query delivery-budget <outcome> --json`.
 
+The full price can already include the turn that opened the investigation from its area. Check the [matching rule](../../docs/how-to/run-retro-and-garden.md#check-spend-before-another-turn) before reserving extra preparation costs.
+
 - `OpenRetro` takes a project. `OpenOutcomeRetro` adds a completed `targetOutcome` from that project. Use one full run for the whole window even when several intervals have passed.
 - For opted-in projects, after delivery duties and due project reviews, check `telar query retro-participations --json`. Recheck before using the suggested `OpenParticipationRetro` on its area. Confirm that `targetWork` belongs to `targetOutcome`. Run at most one Retro per project at a time. Never hold the source outcome for an interview.
 - `OpenGarden` takes a project, its repo id and one mode below. For an explicit challenge use `OpenChallenge` with a `prompt` naming the goal and constraints.

@@ -1,6 +1,5 @@
 import { testConfig } from "../../config/index.ts";
 import {
-  deliveryBudget,
   improvements,
   improvementHistory,
   investigationCost,
@@ -8,6 +7,7 @@ import {
   retroParticipations,
 } from "../../queries/index.ts";
 import { finding, approved, counted, builderTurn, interviewTurn } from "./improvement-fixtures.ts";
+import { withdrawalProofs } from "./improvement-withdrawal-proofs.ts";
 import { bindChildOn, driveOutcome } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -66,7 +66,6 @@ const expected = {
   after: [],
   assessments: [],
   observations: [],
-  ...counted(0),
   observationReason: null,
   at: 1767225600000,
   category: null,
@@ -463,6 +462,7 @@ export function improvementScenarios(
     mode: "retro",
     repo: null,
   };
+  const inconclusive = { ...observation, fact: "f-000154", result: "Inconclusive" };
   const parked = driveOutcome(delivery, {
     case: "$o",
     lead: "$lead",
@@ -508,7 +508,7 @@ export function improvementScenarios(
       },
     });
   const reading = { observation: "Duplicate caught before review", evidence: finding.evidence };
-  const adoption = driveOutcome(parked, {
+  const observing = driveOutcome(parked, {
     case: "$later",
     lead: "$lead",
     prefix: "later",
@@ -553,7 +553,22 @@ export function improvementScenarios(
     .answer(
       { case: "$target", seat: "$fresh", payload: { _tag: "Clean", summary: "No new proposals" } },
       { expect: { states: { $i: "observing", $target: "closed" } } },
-    )
+    );
+  const adopted = {
+    ...retroRow,
+    case: "c-000004",
+    improvement: "c-000004",
+    outcome: "c-000005",
+    outcomeState: "closed",
+    decision: "f-000041",
+    proposal: "f-000026",
+    reason: approved.reason,
+    disposition: "accepted",
+    observationReason: "Need more changes with imports",
+    observations: [{ ...reading, improvement: "c-000004", sample: "c-000007", fact: "f-000278" }],
+    after: ["c-000003"],
+  };
+  const adoption = observing
     .answer(
       { case: "$i", seat: "$cos", payload: { _tag: "Effective", ...observation } },
       { expect: { states: { $i: "closed" } } },
@@ -794,62 +809,7 @@ export function improvementScenarios(
       { expect: { states: { $report: "closed", $ritual: "closed" } } },
     )
     .build();
-  const budgetRow = {
-    elapsedMs: 120_000,
-    knownUsd: null,
-    limitReason: "",
-    maxCostUsd: null,
-    maxElapsedMinutes: null,
-    maxReopenRounds: null,
-    mode: "unconfigured",
-    project,
-    reopens: 0,
-    root: "c-000005",
-    state: "designing",
-    turns: 0,
-    unknownTurns: 0,
-  };
-  const objectiveRow = (next: string) => ({
-    acceptance: finding.doneWhen,
-    at: 1_767_225_720_000,
-    attempts: 2,
-    elapsedMs: 120_000,
-    evidence: "f-000072",
-    interrupted: 0,
-    knownUsd: null,
-    maxCostUsd: null,
-    maxElapsedMinutes: null,
-    maxReopenRounds: null,
-    next,
-    objective: finding.title,
-    project,
-    reopens: 0,
-    risk: "stopped attempt",
-    root: "c-000005",
-    spec: null,
-    state: "designing",
-    unknownTurns: 0,
-  });
-  const withdrawalProofs = (next: string) =>
-    [
-      { view: deliveryBudget, args: { case: "all" }, rows: [budgetRow] },
-      {
-        view: investigationCost,
-        args: { case: "c-000002" },
-        rows: [
-          {
-            run: "c-000002",
-            turns: 0,
-            unknownTurns: 0,
-            sharedTurns: 0,
-            linkedUsd: null,
-            wholeTurnsUsd: null,
-          },
-        ],
-      },
-      { view: guildObjectives, args: {}, rows: [objectiveRow(next)] },
-    ] as const;
-  const pending = withdrawalProofs("chief-of-staff: reconcile disposition");
+  const pending = withdrawalProofs(guildObjectives, "chief-of-staff: reconcile disposition");
   return [
     {
       scenario: recorded("improvement-participation-due").build(),
@@ -917,7 +877,27 @@ export function improvementScenarios(
       fileName: "improvement-stop.scenario.json",
       queryProofs: [
         { view: improvements, args: { project }, rows: [] },
-        ...withdrawalProofs("final stop (undelivered)"),
+        ...withdrawalProofs(guildObjectives, "final stop (undelivered)"),
+      ],
+    },
+    {
+      scenario: observing.build(),
+      fileName: "improvement-observing.scenario.json",
+      queryProofs: [
+        {
+          view: improvements,
+          args: { project },
+          rows: [
+            {
+              ...adopted,
+              ...counted(1),
+              action: "wait",
+              state: "observing",
+              result: "Inconclusive",
+              assessments: [inconclusive],
+            },
+          ],
+        },
       ],
     },
     {
@@ -929,24 +909,10 @@ export function improvementScenarios(
           args: { project },
           rows: [
             {
-              ...retroRow,
-              case: "c-000004",
-              improvement: "c-000004",
-              outcome: "c-000005",
-              outcomeState: "closed",
-              decision: "f-000041",
-              proposal: "f-000026",
-              reason: approved.reason,
-              disposition: "accepted",
+              ...adopted,
               result: "Effective",
-              observationReason: "Need more changes with imports",
-              ...counted(1),
-              observations: [
-                { ...reading, improvement: "c-000004", sample: "c-000007", fact: "f-000278" },
-              ],
-              after: ["c-000003"],
               assessments: [
-                { ...observation, fact: "f-000154", result: "Inconclusive" },
+                inconclusive,
                 { ...observation, fact: "f-000291", result: "Effective" },
               ],
             },
@@ -977,6 +943,7 @@ export function improvementScenarios(
           rows: [
             {
               ...expected,
+              ...counted(0),
               action: "deliver",
               case: "c-000005",
               decision: "f-000035",

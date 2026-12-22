@@ -50,8 +50,6 @@ interface ImprovementRow {
     readonly observation: string;
     readonly evidence: Evidence;
   }[];
-  readonly observationCount: number;
-  readonly riskAndObservations: string;
   readonly state: string;
   readonly action: "triage" | "revisit" | "evaluate" | "deliver" | "wait" | null;
   readonly after: readonly string[];
@@ -79,7 +77,7 @@ const assessment = Schema.Struct({
   sampleSize: Schema.Int,
   reason: text,
 });
-const row: Schema.Decoder<ImprovementRow> = Schema.Struct({
+const rowFields = {
   case: text,
   run: text,
   ritual: optional,
@@ -110,20 +108,28 @@ const row: Schema.Decoder<ImprovementRow> = Schema.Struct({
   reason: optional,
   observationReason: optional,
   observations: Schema.fromJsonString(Schema.Array(sample)),
-  observationCount: Schema.Int,
-  riskAndObservations: text,
   state: text,
   action: Schema.NullOr(Schema.Literals(["triage", "revisit", "evaluate", "deliver", "wait"])),
   after: Schema.fromJsonString(Schema.Array(text)),
   result: Schema.NullOr(result),
   assessments: Schema.fromJsonString(Schema.Array(assessment)),
+};
+interface CountedRow extends ImprovementRow {
+  readonly observationCount: number;
+  readonly riskAndObservations: string;
+}
+const row: Schema.Decoder<ImprovementRow> = Schema.Struct(rowFields);
+const countedRow: Schema.Decoder<CountedRow> = Schema.Struct({
+  ...rowFields,
+  observationCount: Schema.Int,
+  riskAndObservations: text,
 });
 
 // A problem key can recur, including after a regression. The proposal's answer
 // fact identifies exactly one attempt across its decision, delivery and tests.
 // Start with the small set of investigations. A facts-first plan repeatedly
 // expands every case's JSON for unrelated events, even with no observations.
-const proposals = `
+const proposals = (extra: string) => `
 WITH submitted AS MATERIALIZED (
   SELECT r.id AS run, r.parent AS area_id, r.state AS stage, r.data, p.key AS position, p.value AS finding,
          f.id AS proposal, f.seq, f.at_ms AS at, d.value AS triage
@@ -189,8 +195,7 @@ SELECT COALESCE(CASE WHEN action = 'deliver' THEN outcome END, improvement, run)
                 CASE json_extract(triage, '$.disposition') WHEN 'Accept' THEN 'accepted'
                   WHEN 'Decline' THEN 'declined' WHEN 'Defer' THEN 'deferred' END) AS disposition,
        COALESCE(json_extract(follow, '$.reason'),json_extract(triage, '$.reason')) AS reason,
-       json_extract(follow,'$.observationReason') AS observationReason, observations,
-       observationCount, json_extract(finding, '$.risk') || ' · observations ' || observationCount AS riskAndObservations,
+       json_extract(follow,'$.observationReason') AS observationReason, observations,${extra}
        state, action, COALESCE(json_extract(follow, '$.after'), '[]') AS "after",
        json_extract(follow, '$.assessments[#-1].result') AS result,
        COALESCE(json_extract(follow, '$.assessments'), '[]') AS assessments
@@ -198,57 +203,57 @@ FROM lifecycle
 `;
 
 type ImprovementView = View<ImprovementRow, { readonly project: ViewArg<string> }>;
+type CountedView = View<CountedRow, { readonly project: ViewArg<string> }>;
 const args = { project: { schema: Schema.toStandardSchemaV1(text), description: "project id" } };
-const common = {
-  row: Schema.toStandardSchemaV1(row),
-  columns: {
-    case: "case",
-    run: "case",
-    ritual: "case",
-    improvement: "case",
-    outcome: "case",
-    outcomeState: "state",
-    project: "enum",
-    repo: "enum",
-    mode: "enum",
-    proposal: "fact",
-    at: "time",
-    key: "text",
-    title: "title",
-    target: "text",
-    change: "text",
-    doneWhen: "text",
-    subtraction: "text",
-    category: "enum",
-    layerShift: "text",
-    empiricalEvidence: "text",
-    risk: "enum",
-    evidence: "refs",
-    baseline: "text",
-    signal: "text",
-    criterion: "text",
-    decision: "fact",
-    disposition: "enum",
-    reason: "text",
-    observationReason: "text",
-    observations: "json",
-    observationCount: "count",
-    riskAndObservations: "text",
-    state: "state",
-    action: "enum",
-    after: "json",
-    result: "enum",
-    assessments: "json",
-  },
-  match: ["key", "title", "reason"],
+const columns = {
+  case: "case",
+  run: "case",
+  ritual: "case",
+  improvement: "case",
+  outcome: "case",
+  outcomeState: "state",
+  project: "enum",
+  repo: "enum",
+  mode: "enum",
+  proposal: "fact",
+  at: "time",
+  key: "text",
+  title: "title",
+  target: "text",
+  change: "text",
+  doneWhen: "text",
+  subtraction: "text",
+  category: "enum",
+  layerShift: "text",
+  empiricalEvidence: "text",
+  risk: "enum",
+  evidence: "refs",
+  baseline: "text",
+  signal: "text",
+  criterion: "text",
+  decision: "fact",
+  disposition: "enum",
+  reason: "text",
+  observationReason: "text",
+  observations: "json",
+  state: "state",
+  action: "enum",
+  after: "json",
+  result: "enum",
+  assessments: "json",
 } as const;
+const match = ["key", "title", "reason"] as const;
+const counted = `
+       observationCount, json_extract(finding, '$.risk') || ' · observations ' || observationCount AS riskAndObservations,`;
 
-export const improvements: ImprovementView = defineView({
-  ...common,
+export const improvements: CountedView = defineView({
+  row: Schema.toStandardSchemaV1(countedRow),
+  columns: { ...columns, observationCount: "count", riskAndObservations: "text" },
+  match,
   args,
   name: "improvements",
   summary: "Next decisions and measurements, then improvements in delivery or waiting",
-  sql: compactSql(`${proposals} WHERE action IS NOT NULL
+  sql: compactSql(`${proposals(counted)} WHERE action IS NOT NULL
  ORDER BY CASE action WHEN 'revisit' THEN 1 WHEN 'evaluate' THEN 2 WHEN 'triage' THEN 3
    WHEN 'deliver' THEN 4 ELSE 5 END, seq DESC`),
   show: ["case", "action", "title", "riskAndObservations"],
@@ -257,11 +262,13 @@ export const improvements: ImprovementView = defineView({
 });
 
 export const improvementHistory: ImprovementView = defineView({
-  ...common,
+  row: Schema.toStandardSchemaV1(row),
+  columns,
+  match,
   args,
   name: "improvement-history",
   summary: "Submitted proposals, decisions, deliveries and assessments, newest proposal first",
-  sql: compactSql(`${proposals} ORDER BY seq DESC`),
+  sql: compactSql(`${proposals("")} ORDER BY seq DESC`),
   show: ["key", "title", "disposition", "result"],
   empty: "no visible submitted proposals",
   examples: ["telar query improvement-history alpha --json"],

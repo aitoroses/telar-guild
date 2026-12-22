@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, onTestFinished } from "vitest";
+import type { View, ViewArg } from "telar/spec";
 import { improvements, improvementHistory } from "../index.ts";
 
 const evidence = [{ kind: "fact", id: "review", title: "Repeated review round" }];
@@ -70,7 +71,7 @@ function trail() {
       decisions,
     });
   };
-  const rows = (view: typeof improvements) =>
+  const rows = <R>(view: View<R, { readonly project: ViewArg<string> }>): R[] =>
     db
       .prepare(view.sql)
       .all({ project: "alpha" })
@@ -188,29 +189,24 @@ describe("improvement views", () => {
       };
     });
     add("check", "area", "retro", "closed", { observations });
-    const listed = (view: typeof improvements) =>
-      rows(view) as readonly {
-        improvement: string | null;
-        observationCount: number;
-        observations: readonly unknown[];
-        riskAndObservations: string;
-      }[];
-    const counts = (view: typeof improvements) =>
+    const listed = rows(improvements);
+    const history = rows(improvementHistory);
+    const counts = Object.fromEntries<number>(
+      listed.map((r) => [String(r.improvement), r.observationCount]),
+    );
+    expect(counts).toEqual({ none: 0, two: 2 });
+    expect(
       Object.fromEntries<number>(
-        listed(view).map((r) => [String(r.improvement), r.observationCount]),
-      );
-    const lengths = (view: typeof improvements) =>
-      Object.fromEntries<number>(
-        listed(view).map((r) => [String(r.improvement), r.observations.length]),
-      );
-    expect(counts(improvements)).toEqual({ none: 0, two: 2 });
-    expect(counts(improvements)).toEqual(lengths(improvements));
-    expect(counts(improvementHistory)).toEqual(lengths(improvementHistory));
-    expect(counts(improvementHistory)).toEqual(counts(improvements));
-    expect(listed(improvements).map((r) => r.riskAndObservations)).toEqual([
+        history.map((r) => [String(r.improvement), r.observations.length]),
+      ),
+    ).toEqual(counts);
+    expect(listed.map((r) => r.riskAndObservations)).toEqual([
       "hygiene · observations 2",
       "hygiene · observations 0",
     ]);
+    expect(history.every((r) => !("observationCount" in r) && !("riskAndObservations" in r))).toBe(
+      true,
+    );
     expect(improvements.show).toEqual(["case", "action", "title", "riskAndObservations"]);
     expect(improvements.show).not.toContain("observations");
   });

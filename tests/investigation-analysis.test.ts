@@ -128,6 +128,38 @@ describe("investigation evidence", () => {
     });
     expect(interviews).toHaveLength(1);
   });
+  it("learns from an explicitly focused withdrawal without treating it as delivery", () => {
+    const { io, interviews } = fixture();
+    const cancellation = { fact: "f-000040", reason: "Below the agreed threshold" };
+    const withdrawn = { ...sample, state: "reading", cancellation };
+    const task = { ...retro, mode: "retro", targetOutcome: sample.case, prompt: "What changed?" };
+    const inputs = {
+      ...io,
+      query: () => [withdrawn],
+      ask(instruction: string, evidence: object) {
+        expect(evidence).toMatchObject({ cancellation });
+        expect(evidence).not.toHaveProperty("follow");
+        return io.ask(instruction, evidence);
+      },
+    };
+    for (const other of [
+      retro,
+      garden,
+      { ...task, prompt: "" },
+      { ...task, targetOutcome: "other" },
+    ])
+      expect(() => analyze(other, inputs)).toThrow("eligible");
+    expect(interviews).toHaveLength(0);
+    const result = analyze(task, inputs);
+    expect(result).toMatchObject({
+      report: {
+        evidence: [{ id: sample.case }, { id: cancellation.fact }, { id: "f-000032" }],
+      },
+    });
+    expect(interviews).toHaveLength(1);
+    expect(result).not.toHaveProperty("observation");
+  });
+
   it("contrasts earlier findings with the latest completed turn and recorded correction", () => {
     const { io, interviews } = fixture();
     const decision = {

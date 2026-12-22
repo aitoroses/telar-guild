@@ -175,6 +175,23 @@ const decisions = choices.map((item, index) => ({
   proposal: index === 0 ? "proposal-b" : "proposal-a",
 }));
 describe("retro-window", () => {
+  it("explains a targeted withdrawal without counting it in the full window", () => {
+    const t = trail();
+    t.open("withdrawn", "outcome", service);
+    t.cancel("withdrawn");
+    t.fact("f-8", "case-cancelled", "withdrawn", { reason: "Below the agreed threshold" });
+    t.setTime("f-8", 1050);
+    expect(t.retro()).toEqual([]);
+    const row = retroWindow.row["~standard"].validate(t.retro("withdrawn")[0]);
+    expect(row).toMatchObject({
+      value: {
+        state: "active",
+        elapsedMs: 50,
+        cancellation: { fact: "f-8", reason: "Below the agreed threshold" },
+      },
+    });
+  });
+
   it("reuses a participation report without advancing the project cursor", () => {
     const t = trail();
     t.open("task", "outcome", service);

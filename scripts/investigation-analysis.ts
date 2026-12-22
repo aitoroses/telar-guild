@@ -212,6 +212,46 @@ function sourceRequest(value: unknown) {
   };
 }
 
+function participant(outcome: Row, work: string) {
+  const turns = list(outcome["turns"]).filter((turn) =>
+    work ? turn["fact"] === work : turn["role"] === "builder",
+  );
+  if (work && turns.length !== 1) throw new Error("Wrong work reference");
+  return turns.findLast((t) => t["result"] === "done") ?? turns.at(-1);
+}
+
+// A focused Retro leaves the full window open. The query puts the newest reports first.
+function earlierInterviews(rows: Row[], project: string) {
+  const interviews = new Map<string, { case: string; summary: string }>();
+  for (const row of rows) {
+    const id = brief(row["case"]);
+    const target = brief(row["targetOutcome"]);
+    if (
+      row["protocol"] !== "retro" ||
+      row["project"] !== project ||
+      row["state"] !== "closed" ||
+      !/^c-\d+$/u.test(id) ||
+      !/^c-\d+$/u.test(target) ||
+      row["report"] == null
+    )
+      continue;
+    const report = record(row["report"]);
+    if (report["basis"] !== "interview") continue;
+    for (const ref of list(report["evidence"])) {
+      const fact = brief(ref["id"]);
+      if (
+        ref["kind"] !== "fact" ||
+        !/^f-\d+$/u.test(fact) ||
+        (row["targetWork"] && row["targetWork"] !== fact)
+      )
+        continue;
+      const key = target + "/" + fact;
+      if (!interviews.has(key)) interviews.set(key, { case: id, summary: excerpt(row["summary"]) });
+    }
+  }
+  return interviews;
+}
+
 export function analyze(task: Row, io: InvestigationIO): Row {
   const role = text(task["ref"]).split(":")[3];
   const retro = role === "retro";
@@ -241,10 +281,15 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       ((r["cancellation"] != null ? focused : r["state"] === "closed") ||
         (work && target && task["mode"] === "participation")),
   );
+  const covered = retro && !target && !work ? earlierInterviews(rows, project) : undefined;
+  const priorFor = (row: Row) =>
+    covered?.get(brief(row["case"]) + "/" + brief(participant(row, "")?.["fact"]));
+  const fresh = covered?.size ? candidates.filter((row) => !priorFor(row)) : candidates;
+  const pool = fresh.length ? fresh : candidates;
   const chosen: Row | undefined = pin
     ? {}
     : retro
-      ? (candidates.find((row) => Number(row["reopens"]) > 0) ?? candidates[0])
+      ? (pool.find((row) => Number(row["reopens"]) > 0) ?? pool[0])
       : candidates[0];
   if (!chosen) throw new EvidenceGap("unavailable", "No eligible visible outcome");
   const id = pin?.revision ?? text(chosen["case"]);
@@ -332,15 +377,15 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       elapsedMs: row["elapsedMs"],
     })),
   };
-  const turns = list(chosen["turns"]).filter((turn) =>
-    work ? turn["fact"] === work : turn["role"] === "builder",
-  );
-  if (work && turns.length !== 1) throw new Error("Wrong work reference");
-  const turn = turns.findLast((t) => t["result"] === "done") ?? turns.at(-1);
+  const turn = participant(chosen, work);
+  const priorRetro = priorFor(chosen);
+  if (priorRetro)
+    evidence.push({ kind: "case", id: priorRetro.case, title: "Prior Retro interview" });
   let question, response;
   const goal = retro ? retroGoal : gardenGoal;
   if (
     retro &&
+    !priorRetro &&
     task["interviews"] === true &&
     turn &&
     ["builder", "reviewer", "verifier"].includes(String(turn["role"]))
@@ -387,8 +432,11 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       ...context,
       ...(follow ? { follow } : {}),
       ...(retro ? { basis } : {}),
+      ...(priorRetro ? { priorRetro } : {}),
       question,
-      response: response?.slice(0, 3000) ?? "No interview evidence",
+      response:
+        response?.slice(0, 3000) ??
+        (priorRetro ? "Previous report only. No new interview." : "No interview evidence"),
     },
   );
   const summary = text(result["summary"]);

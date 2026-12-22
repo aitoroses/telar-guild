@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.75.9](https://github.com/aitoroses/telar-guild/compare/v0.75.8...v0.75.9) (2026-12-22)
+
+
+### Bug Fixes
+
+* **deps:** pin telar 6.59.2 ([212d8f7](https://github.com/aitoroses/telar-guild/commit/212d8f712a30d073c0c036739e3661a7510b82ea))
+* **deps:** pin telar 6.59.2 ([55dd8e2](https://github.com/aitoroses/telar-guild/commit/55dd8e23ae55b293b98b07285bae1f6d8664aa97))
+* reconcile shared investigation costs before another turn ([565fc31](https://github.com/aitoroses/telar-guild/commit/565fc315bf3831daa1a5f95cd445c1b571768762))
+* reconcile shared investigation costs before another turn ([04fbe03](https://github.com/aitoroses/telar-guild/commit/04fbe032bfcc363a4bf4a0b0b43bce01724588f2))
+
 ## [0.75.8](https://github.com/aitoroses/telar-guild/compare/v0.75.7...v0.75.8) (2026-12-22)
 
 

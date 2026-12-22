@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.34](https://github.com/aitoroses/telar-guild/compare/v0.75.33...v0.75.34) (2026-12-22)
+
+
+### Bug Fixes
+
+* **outcomes:** let builders report a stop condition without submitting a result ([#546](https://github.com/aitoroses/telar-guild/issues/546)) ([e1bd0ce](https://github.com/aitoroses/telar-guild/commit/e1bd0ce200060132c86c68bac9aba5779beed35c))
+
 ## [0.75.33](https://github.com/aitoroses/telar-guild/compare/v0.75.32...v0.75.33) (2026-12-22)
 
 

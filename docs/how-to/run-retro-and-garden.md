@@ -207,6 +207,8 @@ telar query investigation-cost c-000002 --json
 
 The query follows the run, its approval conversation, improvements and delivery attempts, including reviews and recorded replacements. It counts each visible turn once.
 
+The chief may open a run during a turn recorded against the area alone. The query looks for the chief's answer in the batch that created the run. If exactly one visible turn by that seat served the area and covered the answer time, the query includes its full price in `wholeTurnsUsd`. It counts as a shared turn. Only work assigned to the run contributes to `linkedUsd`, which can remain null. If the match is ambiguous, allow for the uncounted preparation before spending more.
+
 If `turns` is zero, run `telar case c-000002 --json` and check `cost`. A seat can see a case while its query sees no work records. For example, the case can show two turns and one missing price while the query returns zero turns and null amounts. Report the case subtotal with its limits. Leave the investigation total unknown until someone with a complete view can verify it. A zero count alone cannot establish that the work was free.
 
 Suppose one $4 turn serves the area, Garden, the approval and a delivery. The three linked cases account for $3 in `linkedUsd`. The full turn costs $4 in `wholeTurnsUsd`. Reserve for the full turn when checking headroom. It can include other work. Adding the two amounts, adding the delivery budget's spend or summing whole turns across runs can count work twice.

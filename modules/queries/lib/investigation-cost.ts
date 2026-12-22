@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 import { defineView, type View, type ViewArg } from "telar/spec";
 import { compactSql, TRAIL_DIMENSION_CTES } from "./catalog.ts";
 import { workTargets } from "./contexts.ts";
+import { isoToEpochMsSql } from "./costs.ts";
 import { deliveryLinks } from "./delivery-budget.ts";
 
 interface InvestigationCost {
@@ -23,9 +24,14 @@ const cost: Schema.Decoder<InvestigationCost> = Schema.Struct({
 });
 
 // A chief can open a run, its approval and an outcome from the area in one turn.
-// Count its linked shares and its full price separately. Never charge the area's history.
+// The opening answer can be billed only to the area. Reserve that turn when
+// the same seat and batch identify it uniquely. Never assign its area share.
+// No turn can serve a case before it exists. Keep the full history if the
+// opening fact of any scoped case is outside this view.
+const since = `(SELECT MIN(COALESCE(o.seq,0)) FROM scope s LEFT JOIN facts o
+  ON o.case_id=s.id AND +o.kind='case-opened')`;
 const sql = compactSql(`
- WITH RECURSIVE ${TRAIL_DIMENSION_CTES},${workTargets}${deliveryLinks}
+ WITH RECURSIVE ${TRAIL_DIMENSION_CTES},${deliveryLinks}
  investigation AS (
    SELECT id,parent FROM cases WHERE id=:case AND protocol IN ('retro','garden')
  ),
@@ -37,15 +43,29 @@ const sql = compactSql(`
    UNION SELECT c.id FROM scope s JOIN cases c ON c.parent=s.id
    UNION SELECT l.successor FROM scope s JOIN links l ON l.original=s.id
  ),
+ ${workTargets(since)}
+ opening AS MATERIALIZED (
+   SELECT o.seq,a.case_id area,a.at_ms,json_extract(a.payload,'$.seat_id') seat
+   FROM investigation r JOIN facts o ON o.case_id=r.id AND +o.kind='case-opened'
+   CROSS JOIN facts a ON a.case_id=r.parent AND +a.kind='answer-recorded'
+     AND a.batch_id=o.batch_id AND a.seq<o.seq AND json_extract(a.payload,'$.role')='chief-of-staff'
+ ),
+ opening_turn AS (
+   SELECT MAX(w.seq) seq FROM opening o CROSS JOIN work w ON w.seat=o.seat AND w.seq>o.seq
+   WHERE o.area IN (SELECT value FROM json_each(w.targets))
+     AND o.at_ms BETWEEN ${isoToEpochMsSql("w.started")} AND ${isoToEpochMsSql("w.ended")}
+   HAVING COUNT(*)=1
+ ),
  charges AS (
    SELECT w.seq,json_extract(w.readings,'$.usd') usd,
           COALESCE(json_extract(w.readings,'$.usd'),json_extract(w.readings,'$."analyst.usd"')) known,
-          COUNT(*) * 1.0 / json_array_length(w.targets) share
-   FROM work w JOIN json_each(w.targets) t JOIN scope s ON s.id=t.value
+          NULLIF(COUNT(s.id),0) * 1.0 / json_array_length(w.targets) share
+   FROM work w JOIN json_each(w.targets) t LEFT JOIN scope s ON s.id=t.value
+   WHERE s.id IS NOT NULL OR w.seq=(SELECT seq FROM opening_turn)
    GROUP BY w.seq
  )
  SELECT r.id run, COUNT(c.seq) turns, COUNT(c.seq)-COUNT(c.usd) unknownTurns,
-        COUNT(*) FILTER (WHERE c.share<1) sharedTurns,
+        COUNT(c.seq) FILTER (WHERE c.share IS NULL OR c.share<1) sharedTurns,
         SUM(c.known*c.share) linkedUsd,SUM(c.known) wholeTurnsUsd
  FROM investigation r LEFT JOIN charges c ON 1 GROUP BY r.id
 `);

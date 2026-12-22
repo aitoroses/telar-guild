@@ -25,11 +25,11 @@ function trail() {
     CREATE TABLE cases (id TEXT PRIMARY KEY, protocol TEXT, parent TEXT, state TEXT, phase TEXT, data TEXT);
     CREATE TABLE facts (
       seq INTEGER PRIMARY KEY, id TEXT UNIQUE, at_ms INTEGER, kind TEXT, case_id TEXT,
-      spec_version TEXT, payload TEXT, source TEXT, ref TEXT
+      spec_version TEXT, payload TEXT, source TEXT, ref TEXT, batch_id TEXT
     );
   `);
   const fact = (id: string, kind: string, caseId: string | null, payload: Fields) => {
-    db.prepare("INSERT INTO facts VALUES (NULL, ?, 1000, ?, ?, 'spec', ?, NULL, NULL)").run(
+    db.prepare("INSERT INTO facts VALUES (NULL, ?, 1000, ?, ?, 'spec', ?, NULL, NULL, NULL)").run(
       id,
       kind,
       caseId,
@@ -65,6 +65,8 @@ function trail() {
           return checked.value;
         }),
     fact,
+    batch: (id: string, batch: string) =>
+      db.prepare("UPDATE facts SET batch_id=? WHERE id=?").run(batch, id),
     open,
     close,
     retro,
@@ -478,6 +480,41 @@ it("retains the original acceptance and first approved design across replacement
     { orderFact: "open-part", approvalFact: "original", constraints: '["One token"]' },
     { acceptance: "Keep the receipt", approvalTerms: null },
   ]);
+});
+it("reserves the opening turn without assigning its area share to the investigation", () => {
+  const { open, fact, batch, investigation } = trail();
+  open("area", "area", {});
+  fact("answer", "answer-recorded", "area", { role: "chief-of-staff", seat_id: "chief" });
+  open("run", "garden", service, "area");
+  fact("second", "answer-recorded", "area", { role: "chief-of-staff", seat_id: "peer" });
+  open("other", "retro", service, "area");
+  batch("answer", "b1");
+  batch("open-run", "b1");
+  batch("second", "b2");
+  batch("open-other", "b2");
+  const work = (id: string, seat: string, cases: string[], usd: number, start = 0) =>
+    fact(id, "work-recorded", null, {
+      seat_id: seat,
+      cases,
+      started_at: new Date(start).toISOString(),
+      ended_at: new Date(2000).toISOString(),
+      evidence: { readingsScope: "turn", readings: { usd } },
+    });
+  work("late", "chief", ["area"], 50, 1001);
+  work("different", "peer", ["area", "other"], 60);
+  work("opening", "chief", ["area"], 2);
+  expect(investigation("run")).toMatchObject([
+    { turns: 1, sharedTurns: 1, linkedUsd: null, wholeTurnsUsd: 2 },
+  ]);
+  expect(investigation("other")).toMatchObject([
+    { turns: 1, sharedTurns: 1, linkedUsd: 30, wholeTurnsUsd: 60 },
+  ]);
+  work("analyst", "reader", ["run"], 1);
+  expect(investigation("run")).toMatchObject([
+    { turns: 2, sharedTurns: 1, linkedUsd: 1, wholeTurnsUsd: 3 },
+  ]);
+  work("ambiguous", "chief", ["area"], 4);
+  expect(investigation("run")).toMatchObject([{ turns: 1, linkedUsd: 1, wholeTurnsUsd: 1 }]);
 });
 it("separates investigation shares from the price of whole turns without billing the area twice", () => {
   const { open, fact, investigation, cancel } = trail();

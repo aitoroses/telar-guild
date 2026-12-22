@@ -179,7 +179,7 @@ const gardenScope = `c.state IN ('released', 'closing', 'closed')`;
 // when absent. Never sum cumulative readings or bill missing turns as zero.
 // Compute the legacy time bounds once per turn and index activity by actor.
 // Inlining a correlated window here repeats timestamp parsing for each fact.
-export const workTargets: string = `
+export const workTargets = (since?: string): string => `
   reports AS MATERIALIZED (
     SELECT w.seq, w.id, json_extract(w.payload, '$.work_id') AS work_id, json_extract(w.payload, '$.seat_id') AS seat, s.role,
            json_extract(w.payload, '$.profile') AS profile,
@@ -190,7 +190,7 @@ export const workTargets: string = `
            json_extract(w.payload, '$.started_at') AS started, json_extract(w.payload, '$.ended_at') AS ended,
            s.key_kind, s.seat_key, json_extract(w.payload, '$.cases') AS served
     FROM facts w LEFT JOIN seats s ON ${seatAsOf("s", "json_extract(w.payload, '$.seat_id')", "w.seq")}
-    WHERE w.kind = 'work-recorded'
+    WHERE w.kind = 'work-recorded'${since ? ` AND w.seq>=${since}` : ""}
   ),
   legacy AS MATERIALIZED (
     SELECT r.seq, ${isoToEpochMsSql("r.started")} AS since_ms, ${isoToEpochMsSql("r.ended")} + 60000 AS until_ms
@@ -218,7 +218,7 @@ export const workTargets: string = `
     FROM reports r LEFT JOIN legacy l ON l.seq = r.seq
   ),
 `;
-export const attributedWork: string = `${workTargets}  attributed AS (
+export const attributedWork: string = `${workTargets()}  attributed AS (
     SELECT w.*, co.outcome_id, COUNT(*) * 1.0 / json_array_length(w.targets) AS share
     FROM work w JOIN json_each(w.targets) target
     JOIN case_outcome co ON co.case_id = target.value

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.75.16](https://github.com/aitoroses/telar-guild/compare/v0.75.15...v0.75.16) (2026-12-22)
+
+
+### Bug Fixes
+
+* **guild:** preserve final approval limits in bounded Retro evidence ([04adb65](https://github.com/aitoroses/telar-guild/commit/04adb65227c93f0c694e34d9d9d4619790ca9dcf))
+* **guild:** preserve final approval limits in bounded Retro evidence ([05d1e96](https://github.com/aitoroses/telar-guild/commit/05d1e96d5d76d97fb7e8a30ad29da61df8817d84))
+
 ## [0.75.15](https://github.com/aitoroses/telar-guild/compare/v0.75.14...v0.75.15) (2026-12-22)
 
 

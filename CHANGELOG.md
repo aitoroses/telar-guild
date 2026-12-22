@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.75.39](https://github.com/aitoroses/telar-guild/compare/v0.75.38...v0.75.39) (2026-12-22)
+
+
+### Bug Fixes
+
+* **garden:** send evidence of constraints before analysis ([7f772bb](https://github.com/aitoroses/telar-guild/commit/7f772bb185f34882f7b4a59a3edc982267734281))
+* **garden:** send evidence of constraints before analysis ([fe63a80](https://github.com/aitoroses/telar-guild/commit/fe63a800f0c8df7f81b8b4c9f8e2e70e39b29ec8))
+
 ## [0.75.38](https://github.com/aitoroses/telar-guild/compare/v0.75.37...v0.75.38) (2026-12-22)
 
 

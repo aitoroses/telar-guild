@@ -73,6 +73,21 @@ const decode = Schema.decodeUnknownSync(
   ),
 );
 
+function failureSummary(reason?: string) {
+  switch (reason) {
+    case "unavailable":
+      return "No eligible visible outcome. Check the target before opening a replacement.";
+    case "revision":
+      return "Revision unavailable. Verify a named repository ref contains the exact measured commit.";
+    case "source":
+      return "Source unavailable. Check repository scope, file permissions and line numbers.";
+    case "analysis":
+      return "Analyst did not return a valid report. Check the scope and worker diagnostics.";
+    default:
+      return "Investigation worker failed. Inspect the worker before retrying.";
+  }
+}
+
 // Workers return findings only. The runner owns the target and the answer tags.
 // The host checks each answer against the live case and acting seat.
 function poll(ref: string, powers: WorldPowers): RunnerReport {
@@ -89,14 +104,7 @@ function poll(ref: string, powers: WorldPowers): RunnerReport {
   const result = decode(call(powers, "poll", { ref }));
   if (result.state === "working") return { ref, state: "working" };
   if (result.state === "failed") {
-    const summary =
-      result.reason === "unavailable"
-        ? "No eligible visible outcome. Check the target before opening a replacement."
-        : result.reason === "source"
-          ? "Source unavailable. Verify the repository, revision and file locations."
-          : result.reason === "analysis"
-            ? "Analyst did not return a valid report. Check the scope and worker diagnostics."
-            : "Investigation worker failed. Inspect the worker before retrying.";
+    const summary = failureSummary(result.reason);
     return {
       ref,
       state: "idle",

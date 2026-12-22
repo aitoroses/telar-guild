@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.75.8](https://github.com/aitoroses/telar-guild/compare/v0.75.7...v0.75.8) (2026-12-22)
+
+
+### Bug Fixes
+
+* include recovery instructions on resumed turns ([056f50c](https://github.com/aitoroses/telar-guild/commit/056f50c6401c94f12b645619f42362806064eb8b))
+* keep chief stall notices out of investigation workers ([4357ee7](https://github.com/aitoroses/telar-guild/commit/4357ee7201b636ed68b320801714e756815409c9))
+* keep chief stall notices out of investigation workers ([b43fdbf](https://github.com/aitoroses/telar-guild/commit/b43fdbf12704b186e334b869068e56a23aeb515b))
+
 ## [0.75.7](https://github.com/aitoroses/telar-guild/compare/v0.75.6...v0.75.7) (2026-12-22)
 
 

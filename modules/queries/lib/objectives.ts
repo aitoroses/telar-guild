@@ -108,13 +108,12 @@ export function objectives(turns: Turns): View<Objective, NoViewArgs> {
       COALESCE(json_extract(o.payload,'$.data.doneWhen'),'unknown') acceptance,
       NULLIF(json_extract(o.payload,'$.data.specRef'),'') spec,u.state,
       CASE WHEN u.state='closed' THEN 'delivered'
-        WHEN stopped.state='undelivered' THEN 'none: final stop, undelivered'
+        WHEN stopped.state='undelivered' THEN 'final stop (undelivered)'
         WHEN c.phase!='open' THEN 'chief-of-staff: reconcile disposition'
         ELSE COALESCE(a.todo,'unknown') END AS next,
       f.id evidence,f.at_ms at,u.elapsedMs,u.knownUsd,u.unknownTurns,u.reopens,
       u.maxCostUsd,u.maxElapsedMinutes,u.maxReopenRounds,h.attempts,h.interrupted,
       CASE WHEN u.state='closed' THEN ''
-        WHEN stopped.state='undelivered' THEN 'final stop'
         WHEN c.phase!='open' OR u.state IN ('abandoned','escalation-closed') THEN 'stopped attempt'
         WHEN u.knownUsd>=u.maxCostUsd THEN 'cost'
         WHEN u.elapsedMs>=u.maxElapsedMinutes*60000 THEN 'time'

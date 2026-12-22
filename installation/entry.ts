@@ -121,10 +121,10 @@ import {
   buildWorldObserverScenarios,
   type NamedScenarioFile,
 } from "../modules/scenarios/index.ts";
+import { guildObjectives } from "../modules/scenarios/lib/improvement-pack.ts";
 import {
   decisions,
   deliveryContract,
-  objectives,
   deliveryBudget,
   deliveryHoldsSql,
   deliveryReviews,
@@ -878,7 +878,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
     judgmentAccuracy,
     decisions,
     deliveryContract,
-    objectives(GUILD_TURNS),
+    guildObjectives,
     deliveryBudget,
     deliveryReviews,
     vitalSigns,

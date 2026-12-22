@@ -1,10 +1,18 @@
 import { testConfig } from "../../config/index.ts";
-import { improvements, improvementHistory, retroParticipations } from "../../queries/index.ts";
+import { GUILD_TURNS } from "../../protocols/index.ts";
+import {
+  deliveryBudget,
+  improvements,
+  improvementHistory,
+  objectives,
+  retroParticipations,
+} from "../../queries/index.ts";
 import { bindChildOn, driveOutcome } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import { CLARITY_CLEAR_ANSWER, type NamedScenarioFile } from "./tracer-fixtures.ts";
 
+export const guildObjectives = objectives(GUILD_TURNS);
 const project = "demo-app";
 const repo = "api-service";
 const reason = "A repeated failure justifies a small guard";
@@ -373,11 +381,19 @@ export function improvementScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $i: "observing" } } },
     )
     .build();
-  const stopped = replacement(
+  const withdrawal = (id: string, title: string) =>
+    replacement(id, title)
+      .clock({ advanceMs: 120_000 })
+      .withdraw({ case: "$next", seat: "$cos", reason: "Scope withdrawn" })
+      .clock({ advanceMs: 3_600_000 });
+  const withdrawn = withdrawal(
+    "improvement-withdrawn",
+    "A second withdrawal awaits its disposition and stops accruing time",
+  ).build();
+  const stopped = withdrawal(
     "improvement-stop",
     "A second withdrawal ends without measurement or another order",
   )
-    .withdraw({ case: "$next", seat: "$cos", reason: "Scope withdrawn" })
     .answer(
       {
         case: "$i",
@@ -721,6 +737,42 @@ export function improvementScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $report: "closed", $ritual: "closed" } } },
     )
     .build();
+  const budgetRow = {
+    elapsedMs: 120_000,
+    knownUsd: null,
+    limitReason: "",
+    maxCostUsd: null,
+    maxElapsedMinutes: null,
+    maxReopenRounds: null,
+    mode: "unconfigured",
+    project,
+    reopens: 0,
+    root: "c-000005",
+    state: "designing",
+    turns: 0,
+    unknownTurns: 0,
+  };
+  const objectiveRow = (next: string) => ({
+    acceptance: finding.doneWhen,
+    at: 1_767_225_720_000,
+    attempts: 2,
+    elapsedMs: 120_000,
+    evidence: "f-000072",
+    interrupted: 0,
+    knownUsd: null,
+    maxCostUsd: null,
+    maxElapsedMinutes: null,
+    maxReopenRounds: null,
+    next,
+    objective: finding.title,
+    project,
+    reopens: 0,
+    risk: "stopped attempt",
+    root: "c-000005",
+    spec: null,
+    state: "designing",
+    unknownTurns: 0,
+  });
   return [
     {
       scenario: recorded("improvement-participation-due").build(),
@@ -758,9 +810,25 @@ export function improvementScenarios(): readonly NamedScenarioFile[] {
     },
     { scenario: recovered, fileName: "improvement-retry.scenario.json" },
     {
+      scenario: withdrawn,
+      fileName: "improvement-withdrawn.scenario.json",
+      queryProofs: [
+        { view: deliveryBudget, args: { case: "all" }, rows: [budgetRow] },
+        {
+          view: guildObjectives,
+          args: {},
+          rows: [objectiveRow("chief-of-staff: reconcile disposition")],
+        },
+      ],
+    },
+    {
       scenario: stopped,
       fileName: "improvement-stop.scenario.json",
-      queryProofs: [{ view: improvements, args: { project }, rows: [] }],
+      queryProofs: [
+        { view: improvements, args: { project }, rows: [] },
+        { view: deliveryBudget, args: { case: "all" }, rows: [budgetRow] },
+        { view: guildObjectives, args: {}, rows: [objectiveRow("final stop (undelivered)")] },
+      ],
     },
     {
       scenario: adoption,

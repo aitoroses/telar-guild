@@ -175,7 +175,7 @@ SELECT id caseId,
 export const deliveryBudget: View<BudgetResult, { readonly case: ViewArg<string> }> = defineView({
   name: "delivery-budget",
   summary:
-    "Shared delivery spend and elapsed time through closure or now, with the largest per-result reopen count",
+    "Shared delivery spend and elapsed time through closure, cancellation or now, with the largest per-result reopen count",
   args: {
     case: {
       schema: Schema.toStandardSchemaV1(Schema.NonEmptyString),

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.75.40](https://github.com/aitoroses/telar-guild/compare/v0.75.39...v0.75.40) (2026-12-22)
+
+
+### Bug Fixes
+
+* **retro:** keep the requested attempts in focus across the interview ([5b42252](https://github.com/aitoroses/telar-guild/commit/5b42252345ad828e8fb907eca1defd54993a4ddb))
+* **retro:** keep the requested attempts in focus across the interview ([028b668](https://github.com/aitoroses/telar-guild/commit/028b668bf48b5a6d722019c0caac534e295fa40a))
+
 ## [0.75.39](https://github.com/aitoroses/telar-guild/compare/v0.75.38...v0.75.39) (2026-12-22)
 
 

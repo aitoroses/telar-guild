@@ -7,7 +7,7 @@ import {
   type objectives,
   retroParticipations,
 } from "../../queries/index.ts";
-import { finding, approved } from "./improvement-fixtures.ts";
+import { finding, approved, builderTurn, interviewTurn } from "./improvement-fixtures.ts";
 import { bindChildOn, driveOutcome } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -90,21 +90,7 @@ export function improvementScenarios(
         },
       })
       .bindSeat("$builder", { binding: "case", role: "builder", case: "$o" })
-      .runnerReport({
-        seat: "$builder",
-        report: {
-          ref: "run",
-          state: "idle",
-          work: [
-            {
-              id: "w1",
-              startedAt: "2026-01-01T00:00:00Z",
-              endedAt: "2026-01-01T00:00:01Z",
-              evidence: { readings: { usd: 1 }, readingsScope: "turn" },
-            },
-          ],
-        },
-      });
+      .runnerReport(builderTurn);
   const fact = "f-000013";
   const participationAnswer = {
     _tag: "OpenParticipationRetro",
@@ -118,21 +104,7 @@ export function improvementScenarios(
       { bind: { $r: bindChildOn("$a", "retro", "retro") } },
     )
     .bindSeat("$retro", { binding: "case", role: "retro", case: "$r" })
-    .runnerReport({
-      seat: "$retro",
-      report: {
-        ref: "analysis",
-        state: "idle",
-        work: [
-          {
-            id: "interview",
-            startedAt: "2026-01-01T00:00:02Z",
-            endedAt: "2026-01-01T00:00:03Z",
-            evidence: { readingsScope: "turn", readings: { "analyst.usd": 0.25 } },
-          },
-        ],
-      },
-    })
+    .runnerReport(interviewTurn)
     .answer({
       case: "$r",
       seat: "$retro",

@@ -174,6 +174,31 @@ describe("investigation evidence", () => {
     );
     expect(passes).toBe(2);
   });
+  it("keeps the requested attempts in view when the interview uses a later turn", () => {
+    const { io, interviews } = fixture();
+    const decisions = [
+      batch("builder", "f-000014"),
+      batch("lead", "f-000015"),
+      batch("builder", "f-000020"),
+      batch("builder", "f-000027"),
+    ];
+    const prompt = "Compare f-000014 and f-000020 against f-000015. Check f-000014 and f-0000270.";
+    analyze(
+      { ...retro, mode: "retro", targetOutcome: sample.case, prompt },
+      {
+        ...io,
+        data: (id) => ({ ...io.data(id), decisions }),
+        ask(instruction, context) {
+          expect(context).toMatchObject({
+            requestedRoleDecisions: ["f-000014", "f-000020"],
+            decisions: decisions.map(({ fact }) => ({ fact })),
+          });
+          return io.ask(instruction, context);
+        },
+      },
+    );
+    expect(interviews).toEqual([["s-000002", "f-000032", "What told you it was ready?"]]);
+  });
   it("uses the verified integration as a separate source from the build head", () => {
     const { io } = fixture();
     const merged = { commit: "b".repeat(40), fact: "f-000077" };

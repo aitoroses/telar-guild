@@ -592,6 +592,8 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const cue = open?.guide?.slice(0, 120);
     expect(cue).toContain("reachable");
     expect(cue).toContain("measured");
+    expect(cue).toContain("file policy");
+    expect(open?.guide).toContain("comparable cases");
     expect(spec.schemas["area-answer"]).toHaveProperty(
       "variants.OpenSourceChallenge.fields.source.schema.fields.revision.schema.description",
       expect.stringContaining("own measurements"),

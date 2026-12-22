@@ -100,6 +100,25 @@ describe.each(["retro", "gardener"])("%s isolation", (role) => {
     const { ref } = runner.wake(input, powers);
     runner.wake({ ...input, ref, continuing: true }, powers);
     expect(runner.poll({ ref, options: {} }, powers).state).toBe("working");
+    const source = {
+      files: [
+        { path: "a.ts", line: 1 },
+        { path: "b.md", line: 1 },
+      ],
+    };
+    const scoped = {
+      ...powers,
+      read: fakeRead({ cases: [{ ...current, data: { ...current.data, source } }] }),
+    };
+    for (const location of [2, 3, "private diagnostic", 1.5, undefined]) {
+      response = { state: "failed", reason: "source", location, summary: "untrusted diagnostic" };
+      const label = role === "gardener" && location === 2 ? "Source location 2" : "Source";
+      expect(runner.poll({ ref, options: {} }, scoped).answers?.[0]?.payload).toEqual({
+        _tag: "Blocked",
+        summary:
+          label + " unavailable. Check the worker's file policy, repository and line number.",
+      });
+    }
     response = { state: "failed", reason: "revision", summary: "untrusted diagnostic" };
     expect(runner.poll({ ref, options: {} }, powers).answers?.[0]?.payload).toEqual({
       _tag: "Blocked",
@@ -147,7 +166,7 @@ describe.each(["retro", "gardener"])("%s isolation", (role) => {
       ).answers,
     ).toBeUndefined();
     runner.end({ seat, ref, options: {} }, powers);
-    expect(operations).toEqual(["start", "poll", "poll", "poll", "poll", "poll", "end"]);
+    expect(operations).toEqual(["start", ...Array<string>(10).fill("poll"), "end"]);
   });
 
   it("refuses direct launch before reading files, opening worktrees or starting a process", () => {

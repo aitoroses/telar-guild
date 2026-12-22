@@ -148,7 +148,7 @@ function areaModel(policies: readonly InvestigationPolicy[]) {
           optional: true,
           ...(tag === "OpenSourceChallenge"
             ? {
-                guide: guide`Check Garden can reach the measured commit. Prefer a reachable default-branch commit with its own results.`,
+                guide: guide`Check the measured commit is reachable and each excerpt fits the worker's file policy. Give Garden costs or delays from comparable cases when available. Summarize verified constraints from unsupported documents in the prompt.`,
               }
             : {}),
           needs: [answer(chiefOfStaff, openAnswer, [tag])],

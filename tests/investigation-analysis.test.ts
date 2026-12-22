@@ -135,7 +135,8 @@ describe("investigation evidence", () => {
     analyze(task, {
       ...io,
       ask(instruction, evidence) {
-        expect(evidence).toMatchObject({ objective: task.prompt });
+        expect(evidence).toMatchObject({ objective: task.prompt, buildHead: "revision" });
+        expect(evidence).not.toHaveProperty("revision");
         return io.ask(instruction, evidence);
       },
     });

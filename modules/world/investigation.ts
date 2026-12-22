@@ -56,7 +56,11 @@ const decode = Schema.decodeUnknownSync(
   Schema.fromJsonString(
     Schema.Union([
       Schema.Struct({ state: Schema.Literal("working") }),
-      Schema.Struct({ state: Schema.Literal("failed"), reason: Schema.optional(Schema.String) }),
+      Schema.Struct({
+        state: Schema.Literal("failed"),
+        reason: Schema.optional(Schema.String),
+        location: Schema.optional(Schema.Unknown),
+      }),
       Schema.Struct({
         state: Schema.Literal("done"),
         startedAt: Schema.NonEmptyString,
@@ -73,14 +77,24 @@ const decode = Schema.decodeUnknownSync(
   ),
 );
 
-function failureSummary(reason?: string) {
+function failureSummary(reason: string | undefined, source: unknown, location: unknown) {
   switch (reason) {
     case "unavailable":
       return "No eligible visible outcome. Check the target before opening a replacement.";
     case "revision":
       return "Revision unavailable. Verify a named repository ref contains the exact measured commit.";
-    case "source":
-      return "Source unavailable. Check repository scope, file permissions and line numbers.";
+    case "source": {
+      const files = source && typeof source === "object" && "files" in source && source.files;
+      const label =
+        Array.isArray(files) &&
+        typeof location === "number" &&
+        Number.isSafeInteger(location) &&
+        location >= 1 &&
+        location <= files.length
+          ? "Source location " + location
+          : "Source";
+      return label + " unavailable. Check the worker's file policy, repository and line number.";
+    }
     case "analysis":
       return "Analyst did not return a valid report. Check the scope and worker diagnostics.";
     default:
@@ -104,7 +118,11 @@ function poll(ref: string, powers: WorldPowers): RunnerReport {
   const result = decode(call(powers, "poll", { ref }));
   if (result.state === "working") return { ref, state: "working" };
   if (result.state === "failed") {
-    const summary = failureSummary(result.reason);
+    const summary = failureSummary(
+      result.reason,
+      role === "gardener" ? current.data["source"] : undefined,
+      result.location,
+    );
     return {
       ref,
       state: "idle",

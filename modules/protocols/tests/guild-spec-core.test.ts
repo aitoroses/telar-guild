@@ -599,6 +599,12 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(cue).toContain("reachable");
     expect(cue).toContain("measured");
     expect(cue).toContain("file policy");
+    expect(cue).toContain("contract test");
+    expect(cue).toContain("summarize the rule.");
+    expect(spec.schemas["area-answer"]).toHaveProperty(
+      "variants.OpenSourceChallenge.fields.prompt.schema.description",
+      expect.stringContaining("verified constraints"),
+    );
     expect(open?.guide).toContain("comparable cases");
     expect(spec.schemas["area-answer"]).toHaveProperty(
       "variants.OpenSourceChallenge.fields.source.schema.fields.revision.schema.description",

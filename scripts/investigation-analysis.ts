@@ -64,10 +64,9 @@ function constraints(value: unknown): string[] {
 }
 
 // Keep the original design, authorization and final handoff on long cases.
-function sampleDecisions(all: Row[], objective: string) {
+function sampleDecisions(all: Row[], requested: ReadonlySet<string>) {
   if (all.length <= 7) return all;
   const recent = all.slice(-5);
-  const requested = new Set(objective.match(/\bf-\d+\b/gu));
   if (!requested.size) return [...all.slice(0, 2), ...recent];
 
   const middle = all.slice(2, -1).filter((row) => requested.has(brief(row["fact"])));
@@ -79,8 +78,8 @@ function sampleDecisions(all: Row[], objective: string) {
   return all.filter((row) => keep.has(row));
 }
 
-function trajectory(data: Row, objective = "") {
-  return sampleDecisions(list(data["decisions"]), objective).map((batch) => {
+function trajectory(data: Row, requested = new Set<string>()) {
+  return sampleDecisions(list(data["decisions"]), requested).map((batch) => {
     // The decision contract bounds each choice at 500 characters. A stop rule can be last.
     const choices = list(batch["decisions"]).slice(0, 6);
     const count = Math.max(2, choices.length);
@@ -377,7 +376,12 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     if (!/^f-\d+$/u.test(fact)) throw new Error("Invalid cancellation reference");
     evidence.push({ kind: "fact", id: fact, title: "Outcome withdrawn" });
   }
-  const decisions = trajectory(data, retro ? objective : "");
+  const requested = new Set<string>(retro ? objective.match(/\bf-\d+\b/gu) : []);
+  const decisions = trajectory(data, requested);
+  const turn = participant(chosen, work);
+  const requestedRoleDecisions = decisions
+    .filter((batch) => batch.role === turn?.["role"] && requested.has(batch.fact))
+    .map(({ fact }) => fact);
   const final = decisions.at(-1);
   if (final?.fact && /^f-\d+$/u.test(final.fact))
     evidence.push({ kind: "fact", id: final.fact, title: "Latest recorded decision" });
@@ -442,6 +446,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
         }
       : {}),
     decisions,
+    ...(requestedRoleDecisions.length ? { requestedRoleDecisions } : {}),
     reviewedBuild: brief(data["round"]),
     earlierFindings: retro ? reviewedFindings(findings, chosen, data, io) : findings,
     health: list(chosen["health"]).slice(0, 4),
@@ -461,7 +466,6 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       elapsedMs: row["elapsedMs"],
     })),
   };
-  const turn = participant(chosen, work);
   const priorRetro = priorFor(chosen);
   if (priorRetro)
     evidence.push({ kind: "case", id: priorRetro.case, title: "Prior Retro interview" });
@@ -478,8 +482,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     const fact = text(turn["fact"]);
     if (!/^s-\d+$/u.test(seat) || !/^f-\d+$/u.test(fact)) throw new Error("Invalid participant");
     const plan = io.ask(
-      goal +
-        " If a decision needs clarification, return one open question for this participant about the evidence they used. Separate earlier attempts from later fixes. Ask for their account without suggesting an answer or presuming a failure. Never request actions or private data. Return JSON {question:string|null}.",
+      "Find the gap in the objective that only the participant can clarify. Return one open question about the evidence they used, or null if the records suffice. Cover the requestedRoleDecisions separately in that question. A later turn lets you ask about earlier attempts. Do not assume who made a decision, suggest an answer or request actions or private data. Return JSON {question:string|null}.",
       { ...context, role: turn["role"], result: turn["result"] },
     );
     if (plan["question"] !== null) {
@@ -490,7 +493,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   }
   const basis = response ? "interview" : question ? "partial" : "records";
   const note = response
-    ? "Include recollection and verification strings. Verify the recollection against the records. Leave linked decision citations to the worker."
+    ? "Include recollection and verification strings. Verify the recollection against the records. Flag any requestedRoleDecisions the answer leaves unexplained. Keep each claim with its own attempt. Leave linked decision citations to the worker."
     : "";
   const fields = retro ? "category" : "layerShift,empiricalEvidence";
   const report = retro

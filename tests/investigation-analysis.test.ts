@@ -192,7 +192,7 @@ describe("investigation evidence", () => {
         priorFindings: [
           {
             title: "Check both reads",
-            detail: "Read at creation and again after restart. See /home/private-path/file",
+            detail: "Read at creation and again after restart. See /home/.../file",
             evidence: [{ title: "private-reference" }],
           },
         ],

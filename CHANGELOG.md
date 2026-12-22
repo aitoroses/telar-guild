@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.36](https://github.com/aitoroses/telar-guild/compare/v0.75.35...v0.75.36) (2026-12-22)
+
+
+### Bug Fixes
+
+* **retro:** preserve decisions requested in the investigation prompt ([#550](https://github.com/aitoroses/telar-guild/issues/550)) ([a3fdc60](https://github.com/aitoroses/telar-guild/commit/a3fdc60107797f047feeb6f27410f5db432d115f))
+
 ## [0.75.35](https://github.com/aitoroses/telar-guild/compare/v0.75.34...v0.75.35) (2026-12-22)
 
 

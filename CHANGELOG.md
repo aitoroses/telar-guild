@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.2](https://github.com/aitoroses/telar-guild/compare/v0.75.1...v0.75.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* distinguish missing revisions and support CI evidence in investigations ([#478](https://github.com/aitoroses/telar-guild/issues/478)) ([dd1c248](https://github.com/aitoroses/telar-guild/commit/dd1c248e399610f15c3e90cedc534520a35f400f))
+
 ## [0.75.1](https://github.com/aitoroses/telar-guild/compare/v0.75.0...v0.75.1) (2026-12-22)
 
 

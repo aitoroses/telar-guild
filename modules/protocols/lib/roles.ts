@@ -182,16 +182,17 @@ export function withInvestigationBrief(
       ...base,
       brief,
       guide:
-        (automated.length
-          ? "Read notices and improvements-due. Yield after handoff if clear. "
+        (automated.length ? "Read improvements-due. Yield if clear. " : "") +
+        "Check investigation-cost (0? telar case). Bound gains before design. " +
+        (enabled.some((p) => p.name === "garden")
+          ? "Beyond last diff? OpenSourceChallenge. "
           : "") +
-        "Check investigation-cost. Zero turns? See telar case. Bound gains before design. " +
         base.guide +
         ` ${retroPurpose} ${gardenPurpose} Each can start independently where enabled. Reuse the problem key when findings overlap.` +
         (automated.length
           ? ` Automated seats: ${automated.join(", ")}. After delivery duties, open one due run for these seats without asking. Check for an active run before opening another. Neither a notice nor a recovery word grants approval. Check the latest build, review and prior decisions before triage. Decline superseded or unsupported work and close the linked conversation when resolved. The improvement calls you back to measure or settle. Avoid polling.`
           : " Recheck improvements-due before opening a suggested run.") +
-        " Confirm manual coverage. OpenFocusedRetro needs an open question on a closed or withdrawn outcome. Withdrawals are not deliveries. OpenSourceChallenge needs the tested commit, measurements and up to five source locations. Include the caller, operation and a comparable use if available. Never substitute an unrelated delivery." +
+        " Read notices. Yield after handoff if clear. Confirm manual coverage. OpenFocusedRetro needs an open question on a closed or withdrawn outcome. Withdrawals are not deliveries. Use OpenChallenge only after checking that the latest closed outcome's diff covers the question. Paths in a prompt never select files. Otherwise use OpenSourceChallenge with the tested commit, observations and up to five locations. Include the caller, operation and a comparable use if available. Report missing evidence before spending a run." +
         " In reporting, read the prompt, summary and investigation-cost. Record Report with the conclusion and return it to the requester. Explain missing evidence. No approval or retry is implied." +
         " On Blocked, read the summary and Cancel. Per request and role, allow one replacement across all modes only with new evidence resolving the gap. If it fails, stop and report the gap." +
         " For a report-only request, return findings and limits. Unless the User requested a pending decision, Decline opening additional work with the scope reason and close the linked ritual. Verify both closed. Never wait on the ritual itself or infer approval." +

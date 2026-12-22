@@ -51,7 +51,11 @@ describe("investigation evidence", () => {
   it("uses the measured revision for a challenge even without a relevant delivery", () => {
     const { io } = fixture();
     const revision = "a".repeat(40);
-    const files = [{ path: "lib/export.ts", line: 42 }];
+    const files = [
+      { path: "lib/export.ts", line: 42 },
+      { path: ".github/workflows/ci.yml", line: 75 },
+      { path: ".config/nextest.toml", line: 23 },
+    ];
     const task = {
       ...garden,
       mode: "challenge",
@@ -101,6 +105,9 @@ describe("investigation evidence", () => {
       { revision: "HEAD", files },
       { revision, files: [] },
       { revision, files: [{ path: "../file", line: 1 }] },
+      { revision, files: [{ path: ".github/workflows/../file.yml", line: 1 }] },
+      { revision, files: [{ path: ".config/other.toml", line: 1 }] },
+      { revision, files: [{ path: ".github/workflows/.env", line: 1 }] },
     ])
       expect(() => analyze({ ...task, source: bad }, inputs)).toThrow("source");
   });

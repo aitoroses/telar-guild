@@ -322,6 +322,11 @@ function investigationRecovery({ kind, valid, analyst, propose, data }: Investig
       to: "cancelled",
       ...(from === "blocked" ? {} : { optional: true as const }),
       needs: [answer(chiefOfStaff, cancelAnswer, ["Cancel"])],
+      ...(from === "blocked"
+        ? {
+            guide: guide`Cancel and record the missing evidence. If this was a replacement, stop and report the gap. A different mode, revision or prompt still counts toward the same request.`,
+          }
+        : {}),
     });
   const blocker = (from: string) =>
     step("report-blocker-" + from, {

@@ -5,9 +5,10 @@ export interface Location {
   path: string;
   line: number;
 }
+type MissingEvidence = "unavailable" | "source" | "revision";
 export class EvidenceGap extends Error {
-  readonly reason: "unavailable" | "source";
-  constructor(reason: "unavailable" | "source", message: string) {
+  readonly reason: MissingEvidence;
+  constructor(reason: MissingEvidence, message: string) {
     super(message);
     this.reason = reason;
   }
@@ -100,6 +101,13 @@ const retroGoal =
 const gardenGoal =
   "Garden reduces the decisions agents need to make. Find a choice code structure, types or fast deterministic tooling could remove. Cite the revision and a measured observation from the supplied data. Never claim to have run a test. Propose a falsifiable experiment only if supported.";
 
+export function isBuildConfig(path: string): boolean {
+  return (
+    path === ".config/nextest.toml" ||
+    /^\.github\/workflows\/[a-zA-Z0-9_][a-zA-Z0-9_.-]*\.ya?ml$/u.test(path)
+  );
+}
+
 function sourceRequest(value: unknown) {
   const { revision, files } = record(value);
   if (
@@ -117,7 +125,8 @@ function sourceRequest(value: unknown) {
       if (
         typeof path !== "string" ||
         path.length > 320 ||
-        !path.split("/").every((part) => /^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/u.test(part)) ||
+        (!isBuildConfig(path) &&
+          !path.split("/").every((part) => /^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/u.test(part))) ||
         typeof line !== "number" ||
         !Number.isSafeInteger(line) ||
         line < 1

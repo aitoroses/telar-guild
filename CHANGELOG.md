@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.75.6](https://github.com/aitoroses/telar-guild/compare/v0.75.5...v0.75.6) (2026-12-22)
+
+
+### Bug Fixes
+
+* give Retro the correction requests behind a review ([bd85d21](https://github.com/aitoroses/telar-guild/commit/bd85d2149286bc9bdfe94ae2e7d5024df7b5c7da))
+* give Retro the correction requests behind a review ([e72bd1c](https://github.com/aitoroses/telar-guild/commit/e72bd1cad08af5cbcfa74fedd859daf9b80165ae))
+* keep recurring guidance short and verify the resulting guide fingerprints ([c7d52c5](https://github.com/aitoroses/telar-guild/commit/c7d52c5bd1c51b1d636a5f336875476df4ae76d2))
+
 ## [0.75.5](https://github.com/aitoroses/telar-guild/compare/v0.75.4...v0.75.5) (2026-12-22)
 
 

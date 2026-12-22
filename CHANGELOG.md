@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.75.13](https://github.com/aitoroses/telar-guild/compare/v0.75.12...v0.75.13) (2026-12-22)
+
+
+### Bug Fixes
+
+* **guild:** distinguish check scratch and review the escalation before withdrawal ([69bf43d](https://github.com/aitoroses/telar-guild/commit/69bf43d4d1b3ce2c05f2dc2b4a78b50079adc108))
+* **guild:** distinguish check scratch and review the escalation before withdrawal ([eb164f0](https://github.com/aitoroses/telar-guild/commit/eb164f06fc3ec18c7ac89ca681ce21011acff8e9))
+* **guild:** fit recovery cues in resumed turns and refresh the verified guide ([ab0dd34](https://github.com/aitoroses/telar-guild/commit/ab0dd34906024bc9a5b31547513c97cfe8878a13))
+
 ## [0.75.12](https://github.com/aitoroses/telar-guild/compare/v0.75.11...v0.75.12) (2026-12-22)
 
 

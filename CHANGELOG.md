@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.74.0](https://github.com/aitoroses/telar-guild/compare/v0.73.0...v0.74.0) (2026-12-22)
+
+
+### Features
+
+* notify the chief once per due investigation and verify later evidence ([#472](https://github.com/aitoroses/telar-guild/issues/472)) ([ddee011](https://github.com/aitoroses/telar-guild/commit/ddee0112a6df825a3eff4b563e915c4dffee788c))
+
 ## [0.73.0](https://github.com/aitoroses/telar-guild/compare/v0.72.0...v0.73.0) (2026-12-21)
 
 

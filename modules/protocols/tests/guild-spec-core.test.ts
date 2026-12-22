@@ -596,6 +596,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       ["area", "stuck-notice"],
       ["chief-of-staff", "improvements-due"],
       ["chief-of-staff", "investigation-cost"],
+      ["chief-of-staff", "telar case"],
       ["chief-of-staff", "before design"],
     ] as const) {
       const summary = roles[name]?.guide?.split("\n\n")[0] ?? "";

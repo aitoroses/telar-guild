@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.75.7](https://github.com/aitoroses/telar-guild/compare/v0.75.6...v0.75.7) (2026-12-22)
+
+
+### Bug Fixes
+
+* check consultation decisions before attributing a change in Retro ([1f1475a](https://github.com/aitoroses/telar-guild/commit/1f1475aa7ce1f48b4bd29a394a8c241da66c6efc))
+* distinguish a consultation recommendation from its final decision ([2695e60](https://github.com/aitoroses/telar-guild/commit/2695e60abcd0584d791a80a1424434d45e646aa7))
+
 ## [0.75.6](https://github.com/aitoroses/telar-guild/compare/v0.75.5...v0.75.6) (2026-12-22)
 
 

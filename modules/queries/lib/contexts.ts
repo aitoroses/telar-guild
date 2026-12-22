@@ -30,6 +30,7 @@ interface ContextRow {
 }
 
 interface RetroRow extends ContextRow {
+  readonly merged: { readonly commit: string; readonly fact: string } | null;
   readonly cancellation: { readonly fact: string; readonly reason: string } | null;
   readonly targetOutcome: string | null;
   readonly targetWork: string | null;
@@ -98,6 +99,7 @@ const context = {
 const gardenRow = Schema.Struct(context);
 const retroRow = Schema.Struct({
   ...context,
+  merged: Schema.NullOr(Schema.fromJsonString(Schema.Struct({ commit: text, fact: text }))),
   cancellation: Schema.NullOr(
     Schema.fromJsonString(Schema.Struct({ fact: text, reason: Schema.String })),
   ),
@@ -244,6 +246,18 @@ const work = `${attributedWork}
 
 const retroColumns = `,
   c.withdrawal AS cancellation,
+  CASE WHEN c.protocol='outcome' THEN (
+    SELECT json_object('commit', json_extract(r.value,'$.id'), 'fact', h.id)
+    FROM facts h CROSS JOIN json_each(h.payload,'$.evidence.refs') r
+    WHERE h.case_id=c.id AND +h.kind='check-observed'
+      AND json_extract(h.payload,'$.check')='github.merged' AND json_extract(h.payload,'$.ok')=1
+      AND json_extract(h.payload,'$.args.repo')=c.repo
+      AND json_extract(h.payload,'$.args.head')=json_extract(c.data,'$.head')
+      AND json_extract(r.value,'$.kind')='commit'
+    GROUP BY h.seq HAVING COUNT(*)=1 AND length(json_extract(r.value,'$.id'))=40
+      AND json_extract(r.value,'$.id') NOT GLOB '*[^a-f0-9]*'
+    ORDER BY h.seq DESC LIMIT 1
+  ) END AS merged,
   CASE WHEN c.protocol='retro' THEN NULLIF(json_extract(c.data,'$.targetOutcome'),'') END AS targetOutcome,
   CASE WHEN c.protocol='retro' THEN json_extract(c.data,'$.targetWork') END AS targetWork,
   CASE WHEN c.protocol='retro' THEN json_extract(c.data,'$.summary') END AS summary,
@@ -329,6 +343,7 @@ export const retroWindow: View<
   columns: {
     ...columns,
     cancellation: "json",
+    merged: "json",
     targetOutcome: "case",
     targetWork: "fact",
     summary: "text",

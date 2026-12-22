@@ -36,6 +36,8 @@ telar query retro-window alpha all --limit 0 --json
 
 Look for matching findings across outcomes. Ask which evidence the reviewer had when they accepted each change.
 
+The submitted head can differ from the commit on the target branch. A successful `github.merged` check for the same repository and head can supply `merged.commit` and the supporting `merged.fact`. If `merged` is null, leave the integration commit unknown.
+
 To start with Garden, ask “Can we give callers one obvious way to validate input in `alpha-svc`?” The chief can open a `shape` investigation even if no review has flagged a problem.
 
 ```sh

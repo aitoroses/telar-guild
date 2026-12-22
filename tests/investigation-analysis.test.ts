@@ -20,6 +20,17 @@ const sample = {
     },
   ],
 };
+const batch = (role: string, fact: string) => ({
+  role,
+  fact,
+  decisions: [
+    {
+      decision: role === "lead" ? "Use a narrower fix" : "Stop",
+      why: "Observed the failure",
+      extra: "private-message",
+    },
+  ],
+});
 function fixture() {
   const interviews: string[][] = [];
   const io: InvestigationIO = {
@@ -218,6 +229,54 @@ describe("investigation evidence", () => {
     expect(result).toMatchObject({
       report: {
         evidence: [{ id: sample.case }, { id: decision.fact }, { id: "f-000038" }],
+      },
+    });
+  });
+  it("checks attribution against scoped consult decisions in both stages", () => {
+    const { io } = fixture();
+    const requests: string[] = [];
+    const consults = ["c-000020", "c-000021", "c-000022"];
+    const result = analyze(retro, {
+      ...io,
+      query: ([view]) => (view === "retro-window" ? [{ ...sample, consults }] : []),
+      data(id) {
+        requests.push(id);
+        if (id === sample.case) return io.data(id);
+        if (id === "c-000021")
+          return { project: "other", decisions: [batch("private-role", "f-000099")] };
+        return {
+          project: "app",
+          decisions: [batch("architect", "f-000040"), batch("lead", "f-000041")],
+        };
+      },
+      ask(prompt, context) {
+        expect(context).toMatchObject({
+          consultations: [
+            {
+              id: "c-000022",
+              decisions: [
+                { role: "architect", fact: "f-000040" },
+                { role: "lead", fact: "f-000041" },
+              ],
+            },
+          ],
+        });
+        return io.ask(prompt, context);
+      },
+    });
+    expect(requests).toEqual([sample.case, "c-000021", "c-000022"]);
+    expect(result).toHaveProperty("report.basis", "interview");
+    analyze(retro, {
+      ...io,
+      query: ([view]) =>
+        view === "retro-window" ? [{ ...sample, consults: ["invalid", "c-000022"] }] : [],
+      data(id) {
+        if (id === sample.case) return io.data(id);
+        throw new Error("private-reason");
+      },
+      ask(prompt, context) {
+        expect(context).toMatchObject({ consultations: [{ id: "c-000022", decisions: [] }] });
+        return io.ask(prompt, context);
       },
     });
   });

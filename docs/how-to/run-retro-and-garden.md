@@ -75,7 +75,11 @@ Run `telar query improvements-due --json`. The chief can open a suggestion on a 
 
 The reference analysis samples one outcome in the window and up to ten recent outcomes for context. Give it pinned Git objects and keep repository code out of the analysis process. Use [manual investigation](../../skills/guild/improvement-workspace.md) for experiments requiring a build or a writable copy. An interview can cost extra. If its price is unknown the worker can report just the analyst subtotal in `analyst.usd`.
 
-Retro compares the assignment with the constraints and correction requests available to the builder. Both the interview plan and the report use excerpts of up to six invariants, six exclusions and the last six correction requests (up to 1,200 characters per detail). Before attributing a missing check to unclear instructions, verify the full request in `telar case OUTCOME --data --json`. A reviewer may already have specified exactly what to check. The recorded outcome cost includes its child work. Count those shares once and report missing prices as unknown.
+Retro compares the assignment with the constraints and correction requests available to the builder. Both the interview plan and the report use excerpts of up to six invariants, six exclusions and the last six correction requests (up to 1,200 characters per detail). Before attributing a missing check to unclear instructions, verify the full request in `telar case OUTCOME --data --json`. A reviewer may already have specified exactly what to check.
+
+When participants disagree about who changed the plan, check the consultation. The analyst reads up to two decision records from each of the last two consultations listed for the outcome, using the investigating seat. It can distinguish a recommendation from the final decision without copying the conversation. If the record is unavailable, leave attribution open.
+
+The recorded outcome cost includes its child work. Count those shares once and report missing prices as unknown. To measure a whole assignment, also check the area and conversations for shares of coordination turns. Compare their increments after the final turn settles. If other assignments were active, report only the shares you can attribute.
 
 ### Reach an idle chief
 

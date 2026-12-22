@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.25](https://github.com/aitoroses/telar-guild/compare/v0.75.24...v0.75.25) (2026-12-22)
+
+
+### Bug Fixes
+
+* **garden:** check revision availability before opening a source challenge ([#528](https://github.com/aitoroses/telar-guild/issues/528)) ([36fb220](https://github.com/aitoroses/telar-guild/commit/36fb220cb460cf4a09d08982870b4126fd00ef3f))
+
 ## [0.75.24](https://github.com/aitoroses/telar-guild/compare/v0.75.23...v0.75.24) (2026-12-22)
 
 

@@ -49,10 +49,10 @@ function constraints(value: unknown): string[] {
   return (Array.isArray(value) ? value.slice(0, 6) : [value]).map(brief).filter(Boolean);
 }
 
-// Keep the first recorded choice and the final handoff, even on a long case.
+// Keep the original design, authorization and final handoff on long cases.
 function trajectory(data: Row) {
   const all = list(data["decisions"]);
-  return (all.length > 6 ? [...all.slice(0, 1), ...all.slice(-5)] : all).map((batch) => ({
+  return (all.length > 7 ? [...all.slice(0, 2), ...all.slice(-5)] : all).map((batch) => ({
     fact: brief(batch["fact"]),
     role: brief(batch["role"]),
     choices: list(batch["decisions"])
@@ -62,6 +62,21 @@ function trajectory(data: Row) {
         why: brief(choice["why"]).slice(0, 280),
       })),
   }));
+}
+
+function consultations(chosen: Row, project: string, io: InvestigationIO) {
+  const ids = chosen["consults"];
+  if (!Array.isArray(ids)) return [];
+  return ids.slice(-2).flatMap((id: unknown) => {
+    if (typeof id !== "string" || !/^c-\d+$/u.test(id)) return [];
+    try {
+      const data = io.data(id);
+      if (data["project"] !== project) return [];
+      return [{ id, decisions: trajectory(data).slice(-2) }];
+    } catch {
+      return [{ id, decisions: [] }];
+    }
+  });
 }
 
 function followUp(history: Row[], chosen: Row, project: string, io: InvestigationIO) {
@@ -101,7 +116,7 @@ function take(source: Row, names: string[]): Record<string, string> {
 }
 
 const retroGoal =
-  "Retro improves the decisions agents make. Reconstruct what was known at each step. Compare the original assignment, later correctionRequests and the proof supplied. A missing proof does not imply missing instructions. Treat excerpts as partial evidence. recordedOutcomeUsd covers recorded work on this outcome and its descendants only. Null means unknown. Name one actionable improvement in the project, role, or tooling if supported.";
+  "Retro improves the decisions agents make. Compare the original assignment, later correctionRequests and the proof supplied. A missing proof does not imply missing instructions. For disputed decisions prefer the role and fact in consultations over later accounts. Leave attribution open when records are missing. Excerpts are partial. recordedOutcomeUsd covers recorded work on this outcome and its descendants only. Null means unknown. Name one actionable improvement in the project, role, or tooling if supported.";
 const gardenGoal =
   "Garden reduces the decisions agents need to make. Find a choice code structure, types or fast deterministic tooling could remove. Cite the revision and a measured observation from the supplied data. Never claim to have run a test. Propose a falsifiable experiment only if supported.";
 
@@ -216,6 +231,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     ...(retro
       ? {
           invariants: constraints(data["invariants"]),
+          consultations: consultations(chosen, project, io),
           correctionRequests: list(data["priorFindings"])
             .slice(-6)
             .map((finding) => ({

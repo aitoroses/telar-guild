@@ -228,6 +228,14 @@ Report a subtotal while work is running or prices are missing. Include the final
 
 You can ask for a report without starting a delivery. For a report-only request, the chief records why it is declining additional work and closes the review conversation. The proposals stay in `improvement-history`. Say explicitly if you want to keep a decision open.
 
+Check feasibility before requesting approval. For example, a view may already calculate six fields. Telar 6.60.0 accepts at most four default columns in `show`. You can still inspect all six for one investigation with this command.
+
+```sh
+telar query investigation-cost c-000002 --fields run,turns,unknownTurns,sharedTurns,linkedUsd,wholeTurnsUsd
+```
+
+If `turns` is zero, the reader has no visible work records for this run. Check the [case subtotal](#check-spend-before-another-turn) before drawing conclusions. Selecting fields preserves the reader's access.
+
 A clean run ends without a decision. Otherwise the chief brings the findings to a [ritual](../learn/work-and-roles.md#conversations-and-topics). Approve specific proposals, decline with a reason or defer until named cases end. For example, approve just the input check and ask whether invalid inputs still reach review over the next ten comparable changes.
 
 ```sh

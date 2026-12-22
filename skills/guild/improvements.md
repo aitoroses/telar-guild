@@ -90,6 +90,8 @@ Answer `Clean` with a summary if nothing warrants action. Otherwise deduplicate 
 
 ## Chief review and follow-up
 
+Before asking for approval, check the assumption most likely to rule out the proposed change. Use the active contract, a pinned validator or a working example with the same limits. Cite the result in the reason. If the proposed change conflicts with a limit, decline it and report any existing supported option. Avoid commissioning a build to learn a published limit.
+
 Before accepting a performance proposal, compare the cost of the work it could remove with the requested saving. Use the cheapest reliable measurement available. If only the owner can measure it, ask for that aggregate during triage. Keep the decision open while waiting. Decline when even removing the whole measured step would miss the target. An estimate can justify asking for a measurement. It cannot prove a speedup.
 
 If the User asks only for a report, return the findings, evidence and limits. Unless the User explicitly wants a decision left open, answer `Decline` on each proposal with the reason that this request ends at the report. Keep the finding in the history. Close the linked ritual with `CloseRequest` and verify both cases are closed. Waiting on the ritual itself leaves the chief waiting on its own decision.

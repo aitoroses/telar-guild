@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.30](https://github.com/aitoroses/telar-guild/compare/v0.75.29...v0.75.30) (2026-12-22)
+
+
+### Bug Fixes
+
+* **investigations:** identify rejected excerpts and distinguish build heads ([#538](https://github.com/aitoroses/telar-guild/issues/538)) ([db26b06](https://github.com/aitoroses/telar-guild/commit/db26b062a49efa4fb381add343463202974c1070))
+
 ## [0.75.29](https://github.com/aitoroses/telar-guild/compare/v0.75.28...v0.75.29) (2026-12-22)
 
 

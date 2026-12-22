@@ -130,8 +130,10 @@ function areaModel(policies: readonly InvestigationPolicy[]) {
             ...(participation ? ["OpenParticipationRetro" as const] : []),
           ] as const)
         : (["OpenGarden", "OpenChallenge", "OpenSourceChallenge"] as const);
-    return tags.map((tag) =>
-      step(
+    return tags.map((tag) => {
+      const directed =
+        tag === "OpenChallenge" || tag === "OpenSourceChallenge" || tag === "OpenFocusedRetro";
+      return step(
         "open-" +
           tag
             .slice(4)
@@ -166,20 +168,16 @@ function areaModel(policies: readonly InvestigationPolicy[]) {
                       : kind === "retro"
                         ? "retro"
                         : fromAnswer("mode"),
-                prompt:
-                  tag === "OpenChallenge" ||
-                  tag === "OpenSourceChallenge" ||
-                  tag === "OpenFocusedRetro"
-                    ? fromAnswer("prompt")
-                    : "",
+                prompt: directed ? fromAnswer("prompt") : "",
+                directed,
                 ...(tag === "OpenSourceChallenge" ? { source: fromAnswer("source") } : {}),
               },
             }),
           ],
           bound: bound("investigations", { max: 500, onLimit: chiefOfStaff }),
         },
-      ),
-    );
+      );
+    });
   };
   return { areaData, openAnswer, investigationSteps };
 }

@@ -405,6 +405,26 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       },
     } as const;
     expect(evaluateGuildSendPolicy(automatic)).toEqual(allowed);
+    const report = {
+      ...automatic,
+      case: { ...automatic.case, protocol: "garden" },
+      subject: {
+        _tag: "Message",
+        messageKind: "investigation-report",
+        origin: { _tag: "Step", step: "report-clean" },
+      },
+    } as const;
+    expect(evaluateGuildSendPolicy(report)).toEqual(allowed);
+    for (const invalid of [
+      { ...report, case: automatic.case },
+      { ...report, toRole: "reviewer" },
+      { ...report, seat: { ...report.seat, role: "builder" } },
+      {
+        ...report,
+        subject: { ...report.subject, origin: { ...automatic.subject.origin, role: "builder" } },
+      },
+    ] as const)
+      expect(evaluateGuildSendPolicy(invalid)["_tag"]).toBe("Deny");
     expect(evaluateGuildSendPolicy({ ...automatic, toRole: "user" })["_tag"]).toBe("Deny");
     expect(
       evaluateGuildSendPolicy({

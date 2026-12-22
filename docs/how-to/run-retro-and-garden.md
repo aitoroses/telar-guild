@@ -54,11 +54,13 @@ Describe the symptom, the result you need and the constraints. The chief finds t
 - Ask “What informed the last correction before we stopped the experiment?” Name the withdrawn outcome. Its last state may still be `reading`. A targeted `retro-window` shows the cancellation fact and reason alongside that state. The chief can use `OpenFocusedRetro` to investigate without reopening the work. The attempt stays out of delivery counts and follow-up samples.
 - Ask “Can we cut the cost of checking imports without losing coverage?” The chief measures the current command, resolves the tested commit and uses `OpenSourceChallenge`. Garden receives the observations and selected source excerpts at that commit. It can propose a way to test an improvement. Only a repeat measurement establishes the result.
 
+If you gave the investigator a specific question, you should get an answer even when it proposes no change. On `Clean`, a focused Retro or Garden challenge closes and sends the chief an `investigation-report` with the case ID. The chief reads the report and explains the result, the limits of the evidence and the cost. For example, an import check may be slow even when the data cannot tell which step caused the delay. The notice grants no authority to retry.
+
 If evidence is missing, look for `blocked` and the summary on the investigation. The chief owes `Cancel` with a reason. It can open one replacement if it finds new evidence within the mandate. A cancelled investigation leaves the delivery window intact. It grants no permission to close the underlying work.
 
 ## Automate investigations
 
-The chief can open a due investigation during a normal turn. A dedicated runner takes the case, collects evidence and returns a report. A clean report closes the case. A proposal goes to the chief for triage under the existing approval policy. Schedules alone never start a paid turn.
+The chief can open a due investigation during a normal turn. A dedicated runner takes the case, collects evidence and returns a report. A routine investigation with no proposal closes silently. A proposal goes to the chief for triage under the existing approval policy. Schedules alone never start a paid turn.
 
 The host needs a trusted `guild-investigate` executable on its service path. The installation owns its model, authentication, process isolation and spend limits. Use [the worker contract](../reference/runners.md#guildrunnerinvestigation1) and the [reference analysis](../../scripts/investigation-analysis.ts) to connect those services. Keep the executable outside project worktrees. Without it, leave the seats manual.
 

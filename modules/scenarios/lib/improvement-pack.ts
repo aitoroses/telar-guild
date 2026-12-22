@@ -54,6 +54,21 @@ const approved = {
   ],
 } as const;
 const submitted = { _tag: "Submit", summary: "Prevent duplicates" } as const;
+const reportNotice = {
+  kind: "message-recorded",
+  message_kind: "investigation-report",
+  to_role: "chief-of-staff",
+};
+const silent = { scope: "step", absent: [reportNotice] } as const;
+const reported = (id: string) =>
+  ({
+    scope: "step" as const,
+    contains: [
+      { ...reportNotice, case_id: id, payload: { run: id } },
+      { kind: "message-delivered", case_id: id, seat_id: "$cos", attempt: 1 },
+    ],
+    absent: [{ kind: "case-opened" }],
+  }) as const;
 const invalid = { expect: { result: { ok: false, code: "INVALID_ANSWER_SHAPE" } } } as const;
 const launch = (id: string, title: string, tiered = false, participation = false) =>
   storyScenario({
@@ -201,7 +216,7 @@ export function improvementScenarios(
     )
     .answer(
       { case: "$r", seat: "$retro", payload: { _tag: "Clean", summary: "No recurring problems" } },
-      { expect: { states: { $r: "closed" } } },
+      { expect: { states: { $r: "closed" }, trail: silent } },
     )
     .answer(
       {
@@ -244,7 +259,46 @@ export function improvementScenarios(
         seat: "$generalist",
         payload: { _tag: "Clean", summary: "One clear path" },
       },
-      { expect: { states: { $general: "closed" } } },
+      { expect: { states: { $general: "closed" }, trail: silent } },
+    )
+    .answer(
+      {
+        case: "$a",
+        seat: "$cos",
+        payload: {
+          _tag: "OpenFocusedRetro",
+          project,
+          targetOutcome: "c-000999",
+          prompt: "What changed?",
+        },
+      },
+      { bind: { $focused: bindChildOn("$a", "retro", "retro") } },
+    )
+    .bindSeat("$analyst", { binding: "case", role: "retro", case: "$focused" })
+    .answer(
+      {
+        case: "$focused",
+        seat: "$analyst",
+        payload: { _tag: "Clean", summary: "Already addressed" },
+      },
+      { expect: { states: { $focused: "closed" }, trail: reported("$focused") } },
+    )
+    .answer(
+      {
+        case: "$a",
+        seat: "$cos",
+        payload: { _tag: "OpenChallenge", project, repo, prompt: "Measure import cost" },
+      },
+      { bind: { $directed: bindChildOn("$a", "garden", "gardener") } },
+    )
+    .bindSeat("$reader", { binding: "case", role: "gardener", case: "$directed" })
+    .answer(
+      {
+        case: "$directed",
+        seat: "$reader",
+        payload: { _tag: "Clean", summary: "No supported change" },
+      },
+      { expect: { states: { $directed: "closed" }, trail: reported("$directed") } },
     )
     .build();
   const duplicate = openRetro(
@@ -725,7 +779,7 @@ export function improvementScenarios(
     })
     .answer(
       { case: "$report", seat: "$reporter", payload: submitted },
-      { bind: { $ritual: bindChildOn("$a", "conversation", "topic") } },
+      { bind: { $ritual: bindChildOn("$a", "conversation", "topic") }, expect: { trail: silent } },
     )
     .answer(
       {
@@ -880,7 +934,7 @@ export function improvementScenarios(
               after: ["c-000003"],
               assessments: [
                 { ...observation, fact: "f-000154", result: "Inconclusive" },
-                { ...observation, fact: "f-000289", result: "Effective" },
+                { ...observation, fact: "f-000291", result: "Effective" },
               ],
             },
             {

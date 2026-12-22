@@ -30,6 +30,20 @@ export function evaluateGuildSendPolicy(input: SendHookInput): SendVerdict {
     )
       return { _tag: "Deny", reason: "Investigators cannot handle stalled seats" };
     const notice = subject.messageKind === "investigation-due";
+    if (
+      subject.messageKind === "investigation-report" &&
+      !(
+        subject.origin?.["_tag"] === "Step" &&
+        subject.origin.step === "report-clean" &&
+        (input.case.protocol === "retro" || input.case.protocol === "garden") &&
+        input.toRole === "chief-of-staff" &&
+        input.seat.role === "chief-of-staff"
+      )
+    )
+      return {
+        _tag: "Deny",
+        reason: "Only a directed investigation can return its report to the chief",
+      };
     const notifier =
       subject.origin?.["_tag"] === "Seat" && subject.origin.role === "investigation-notifier";
     if (

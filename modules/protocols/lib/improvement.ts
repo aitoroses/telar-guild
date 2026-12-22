@@ -11,6 +11,7 @@ import {
   childrenEnded,
   contract,
   currentCase,
+  emit,
   engine,
   field,
   fields,
@@ -30,6 +31,7 @@ import {
 } from "telar/spec";
 import { typedRef } from "telar/std";
 import type { ImprovementPolicy } from "../../config/index.ts";
+import { InvestigationReportMessageKind } from "../../messages/index.ts";
 import { someDecisions } from "./decisions.ts";
 import { approveImprovement, chiefOfStaff, gardener, lead, retroRole, topic } from "./roles.ts";
 import { outcomeCompare } from "./sizing.ts";
@@ -181,6 +183,7 @@ function investigationModel(kind: Investigation, all: readonly InvestigationPoli
         }
       : {}),
     prompt: t.string(),
+    directed: engine(t.boolean(), { default: false, allowFromParentEffect: true }),
     ...(kind === "garden" ? { source: t.optional(investigationSource) } : {}),
     trials: engine(t.array(t.struct({ ...trial, fact: text })), {
       default: [],
@@ -345,14 +348,34 @@ export function investigation(
 ): { proto: AnyProtocol; turns: Record<string, Turn> } {
   const model = investigationModel(kind, all);
   const { start, analyst, data, valid, propose, max } = model;
-  const turns: Record<string, Turn> = { [start]: [analyst.name], blocked: [chiefOfStaff.name] };
+  const turns: Record<string, Turn> = {
+    [start]: [analyst.name],
+    finishing: "system",
+    blocked: [chiefOfStaff.name],
+  };
   const { cancel, blocker } = investigationRecovery(model);
   const steps: [AnyStep, ...AnyStep[]] = [
     step("clean", {
       from: start,
-      to: "closed",
+      to: "finishing",
       needs: [...valid, answer(analyst, propose, ["Clean"])],
       then: [set(data.summary, fromAnswer("summary"))],
+    }),
+    step("finish-clean", {
+      from: "finishing",
+      to: "closed",
+      needs: [outcomeCompare.bool({ left: data.directed, op: "eq", right: false })],
+    }),
+    step("report-clean", {
+      from: "finishing",
+      to: "closed",
+      needs: [outcomeCompare.bool({ left: data.directed, op: "eq", right: true })],
+      then: [
+        emit(InvestigationReportMessageKind, {
+          to: chiefOfStaff,
+          payload: { run: currentCase.id },
+        }),
+      ],
     }),
     cancel(start),
     blocker(start),

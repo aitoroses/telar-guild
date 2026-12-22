@@ -56,6 +56,18 @@ export const InvestigationDueMessageKind: MessageKind<
   ack: ack.none(),
 });
 
+export const InvestigationReportMessageKind: MessageKind<
+  "investigation-report",
+  StructContract<string, { readonly run: TypeDef<string> }>
+> = message("investigation-report", {
+  payload: contract("investigation-report-payload", {
+    run: agentString("Closed investigation with a requested report"),
+  }),
+  template: (p) =>
+    guide`Read telar case ${p.run} --data --json and telar query investigation-cost ${p.run}. Report the answer, limits and cost to the requester. Distinguish missing evidence from a finding that nothing needs changing. This report grants no approval or retry.`,
+  ack: ack.none(),
+});
+
 export const WordMessageKind: MessageKind<
   "word",
   StructContract<string, { readonly brief: typeof stdBrief }>

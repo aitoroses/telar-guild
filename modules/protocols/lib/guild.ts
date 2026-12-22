@@ -84,6 +84,7 @@ import {
   MISSED_ACK,
   WordMessageKind,
   InvestigationDueMessageKind,
+  InvestigationReportMessageKind,
 } from "../../messages/index.ts";
 import type { GuildRole } from "../../primitives/index.ts";
 import {
@@ -360,6 +361,8 @@ function installationMessages(
   });
 
   const mergedMessages = new Map<string, AnyMessageKind>(defaultMessages.map((m) => [m.name, m]));
+  if (improvementPolicies(config).some((p) => p.retro || p.garden))
+    mergedMessages.set(InvestigationReportMessageKind.name, InvestigationReportMessageKind);
   if (world.investigationNotifier)
     mergedMessages.set(InvestigationDueMessageKind.name, InvestigationDueMessageKind);
   if (config.data.federation) {

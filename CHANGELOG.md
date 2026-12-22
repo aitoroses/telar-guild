@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.27](https://github.com/aitoroses/telar-guild/compare/v0.75.26...v0.75.27) (2026-12-22)
+
+
+### Bug Fixes
+
+* **retro:** show why a follow-up skips a sample ([#532](https://github.com/aitoroses/telar-guild/issues/532)) ([21c8cae](https://github.com/aitoroses/telar-guild/commit/21c8caea1bd9495405cfa8173b654189806af684))
+
 ## [0.75.26](https://github.com/aitoroses/telar-guild/compare/v0.75.25...v0.75.26) (2026-12-22)
 
 

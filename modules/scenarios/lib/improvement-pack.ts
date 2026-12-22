@@ -118,6 +118,21 @@ export function improvementScenarios(
       { bind: { $r: bindChildOn("$a", "retro", "retro") } },
     )
     .bindSeat("$retro", { binding: "case", role: "retro", case: "$r" })
+    .runnerReport({
+      seat: "$retro",
+      report: {
+        ref: "analysis",
+        state: "idle",
+        work: [
+          {
+            id: "interview",
+            startedAt: "2026-01-01T00:00:02Z",
+            endedAt: "2026-01-01T00:00:03Z",
+            evidence: { readingsScope: "turn", readings: { "analyst.usd": 0.25 } },
+          },
+        ],
+      },
+    })
     .answer({
       case: "$r",
       seat: "$retro",
@@ -880,7 +895,23 @@ export function improvementScenarios(
     {
       scenario: inspected,
       fileName: "improvement-participation.scenario.json",
-      queryProofs: [{ view: retroParticipations, args: {}, rows: [] }],
+      queryProofs: [
+        { view: retroParticipations, args: {}, rows: [] },
+        {
+          view: investigationCost,
+          args: { case: "c-000003" },
+          rows: [
+            {
+              run: "c-000003",
+              turns: 1,
+              unknownTurns: 1,
+              sharedTurns: 0,
+              linkedUsd: 0.25,
+              wholeTurnsUsd: 0.25,
+            },
+          ],
+        },
+      ],
     },
     { scenario: duplicate, fileName: "improvement-duplicate.scenario.json" },
     { scenario: challenge, fileName: "improvement-challenge.scenario.json" },

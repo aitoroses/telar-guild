@@ -502,6 +502,23 @@ it("separates investigation shares from the price of whole turns without billing
   expect(investigation("area")).toEqual([]);
 });
 
+it("keeps a known analyst charge in the subtotal without pricing the interview", () => {
+  const { open, fact, investigation } = trail();
+  open("retro", "retro", service);
+  const record = (id: string, readings: Record<string, number>) =>
+    fact(id, "work-recorded", null, {
+      seat_id: "analyst",
+      cases: ["retro"],
+      evidence: { readingsScope: "turn", readings },
+    });
+  record("interview", { "analyst.usd": 0.25 });
+  record("complete", { usd: 1, "analyst.usd": 0.5 });
+  record("unpriced", {});
+  expect(investigation("retro")).toMatchObject([
+    { turns: 3, unknownTurns: 2, linkedUsd: 1.25, wholeTurnsUsd: 1.25 },
+  ]);
+});
+
 describe("delivery budget", () => {
   const rule = {
     mode: "observe",

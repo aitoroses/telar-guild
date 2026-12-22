@@ -39,13 +39,14 @@ const sql = compactSql(`
  ),
  charges AS (
    SELECT w.seq,json_extract(w.readings,'$.usd') usd,
+          COALESCE(json_extract(w.readings,'$.usd'),json_extract(w.readings,'$."analyst.usd"')) known,
           COUNT(*) * 1.0 / json_array_length(w.targets) share
    FROM work w JOIN json_each(w.targets) t JOIN scope s ON s.id=t.value
    GROUP BY w.seq
  )
  SELECT r.id run, COUNT(c.seq) turns, COUNT(c.seq)-COUNT(c.usd) unknownTurns,
         COUNT(*) FILTER (WHERE c.share<1) sharedTurns,
-        SUM(c.usd*c.share) linkedUsd,SUM(c.usd) wholeTurnsUsd
+        SUM(c.known*c.share) linkedUsd,SUM(c.known) wholeTurnsUsd
  FROM investigation r LEFT JOIN charges c ON 1 GROUP BY r.id
 `);
 
@@ -53,7 +54,7 @@ export const investigationCost: View<InvestigationCost, { readonly case: ViewArg
   defineView({
     name: "investigation-cost",
     summary:
-      "Recorded spend for one Retro or Garden run, its approval and deliveries. Whole turns include shares outside the run.",
+      "Known spend for an investigation, approval and deliveries. Unknown turns can include a priced analyst and an unpriced interview.",
     args: {
       case: {
         schema: Schema.toStandardSchemaV1(Schema.NonEmptyString),

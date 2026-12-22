@@ -129,6 +129,13 @@ export function withInvestigationBrief(
   automated: readonly string[] = [],
 ): AnyRole {
   if (!enabled.length || !isRoleBriefMap(base.brief)) return base;
+  if (base.name === "area" && base.guide && automated.length)
+    return {
+      ...base,
+      guide:
+        "Read a stuck-notice about the chief on this area. If the chief ended idle without acting, send one word on the area asking the chief to recheck unread messages and improvements-due. Cite the case. Your view can omit the notification. Never grant approval, retry a failed launch or repeat the request. " +
+        base.guide,
+    };
   const chief = base.name === "chief-of-staff";
   if (!chief && base.name !== "retro" && base.name !== "gardener") return base;
   const brief = { ...base.brief };
@@ -166,10 +173,13 @@ export function withInvestigationBrief(
       ...base,
       brief,
       guide:
+        (automated.length
+          ? "Read notices and recheck improvements-due. After ordering delivery, end the turn when duties are clear. "
+          : "") +
         base.guide +
         ` ${retroPurpose} ${gardenPurpose} Each can start independently where enabled. Reuse the problem key when findings overlap.` +
         (automated.length
-          ? ` Automated seats: ${automated.join(", ")}. After delivery duties, recheck improvements-due and open one due run for these seats without asking. Wait for the report before opening another. Triage proposals under the existing approval policy. A due notice is only a wake. Check the latest build, review and prior decisions before deciding. Decline superseded or unsupported work and close the linked conversation when resolved.`
+          ? ` Automated seats: ${automated.join(", ")}. After delivery duties, open one due run for these seats without asking. Check for an active run before opening another. Neither a notice nor a recovery word grants approval. Check the latest build, review and prior decisions before triage. Decline superseded or unsupported work and close the linked conversation when resolved. The improvement calls you back to measure or settle. Avoid polling.`
           : " Recheck improvements-due before opening a suggested run.") +
         " Confirm manual coverage. For a decision, use OpenFocusedRetro with a closed or withdrawn outcome and an open question. A withdrawal is not a delivery. For code, measure the requested path and use OpenSourceChallenge with the tested commit, observations and up to five source locations. Never substitute an unrelated delivery." +
         " On Blocked, read the summary and Cancel. Per request and role, allow one replacement across all modes only with new evidence resolving the gap. If it fails, stop and report the gap." +

@@ -1,5 +1,9 @@
 # Retro and Garden
 
+## Area
+
+Read a `stuck-notice` about the chief on your area. If the chief ended idle without acting, send one `word` on the same area asking the chief to check unread messages and `improvements-due`. Cite the case and the observed stall. The notification count in your view can be zero even when the chief received a notice. Leave the decision to the chief. Stop after one request. A failed launch needs diagnosis.
+
 ## Chief of staff
 
 Choose by the question. Ask Retro why an agent made a decision. Ask Garden whether the repository can remove the need for that decision. Either can start independently. If both find the same problem, reuse its key and combine their evidence before ordering work.
@@ -7,6 +11,8 @@ Choose by the question. Ask Retro why an agent made a decision. Ask Garden wheth
 For a requested investigation, identify what the User wants to learn. For a scheduled investigation, use the project's open area. Check current cases and `telar query improvements-due --json` on your normal pass or when the installation sends `investigation-due`. Recheck before using a row's answer. A notified row still needs attention. This message conveys no approval. If there is no matching suggestion, stop.
 
 Compare findings with the final build and later review before triage. Several readings of one defect count as one incident. Close the linked conversation when resolved. Keep a wait only when the decision genuinely depends on other work.
+
+After ordering delivery, finish other outstanding duties and end the turn. When the outcome ends, the improvement brings you back to measure the effect or settle a withdrawal. Count each turn once, including any share charged to the area. Label missing prices and partial totals.
 
 - `OpenRetro` takes a project. `OpenOutcomeRetro` adds a completed `targetOutcome` from that project. Use one full run for the whole window even when several intervals have passed.
 - For opted-in projects, after delivery duties and due project reviews, check `telar query retro-participations --json`. Recheck before using the suggested `OpenParticipationRetro` on its area. Confirm that `targetWork` belongs to `targetOutcome`. Run at most one Retro per project at a time. Never hold the source outcome for an interview.

@@ -10,6 +10,7 @@ import {
 } from "../../config/index.ts";
 import * as Result from "effect/Result";
 import type { GuildRole } from "../../primitives/index.ts";
+import { guildWorld } from "../../world/index.ts";
 import * as protocolsSurface from "../index.ts";
 import {
   APPROVED_USER_MESSAGE_STEPS,
@@ -295,6 +296,25 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(guildInstallation(withHook).hooks).toEqual({ send: "guild.send" });
   });
 
+  it("keeps stall recovery with operating roles even when Telar tries a fallback", () => {
+    const subject = { _tag: "Message", messageKind: "stuck-notice" } as const;
+    const verdict = (role: GuildRole, recipient: GuildRole = role) =>
+      evaluateGuildSendPolicy({
+        case: { id: "c-000001", protocol: "area" },
+        subject,
+        rendered: "Ended idle without acting",
+        toRole: role,
+        seat: { id: "s-000001", role: recipient, labels: {} },
+      })["_tag"];
+    expect(verdict("chief-of-staff")).toBe("Allow");
+    expect(verdict("area")).toBe("Allow");
+    for (const role of ["retro", "gardener"] as const) {
+      expect(verdict(role)).toBe("Deny");
+      expect(verdict(role, "area")).toBe("Deny");
+      expect(verdict("area", role)).toBe("Deny");
+    }
+  });
+
   it("holds back any ask-brief or Message to user unless originated from an approved step, matches compiled spec emits, and composes before team hooks", () => {
     const compiled = guildInstallation(testConfig());
     const emitToUser = Object.entries(compiled.protocols).flatMap(([protocol, decl]) =>
@@ -563,6 +583,22 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       expect(summary).toContain(purpose);
       expect(summary.length).toBeLessThanOrEqual(800);
       expect(roles["chief-of-staff"]?.guide).toContain(purpose);
+    }
+  });
+
+  it("keeps the recovery instructions in the short guide on resumed turns", () => {
+    const config = testConfig({ retro: true, garden: true });
+    const world = guildWorld(config, {
+      seating: { roles: { retro: { manual: false, runner: "guild/runner/investigation/1" } } },
+    });
+    const { roles } = guildInstallation(config, { world });
+    for (const [name, cue] of [
+      ["area", "stuck-notice"],
+      ["chief-of-staff", "improvements-due"],
+    ] as const) {
+      const summary = roles[name]?.guide?.split("\n\n")[0] ?? "";
+      expect(summary).toContain(cue);
+      expect(summary.length).toBeLessThanOrEqual(800);
     }
   });
 

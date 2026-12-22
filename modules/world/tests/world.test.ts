@@ -264,7 +264,7 @@ describe("admitRunnerSurfaces", () => {
       onStuckRole: "chief-of-staff",
       roles: {
         user: { manual: true },
-        "chief-of-staff": { wakeOnReply: true },
+        "chief-of-staff": { wakeOnReply: true, onStuckRole: "area" },
         retro: { manual: true },
         gardener: { manual: true },
       },

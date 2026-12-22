@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyze, type InvestigationIO } from "../scripts/investigation-analysis.ts";
+import { analyze, record, type InvestigationIO } from "../scripts/investigation-analysis.ts";
 
 const retro = { ref: "team:s-000003:c-000009:retro", project: "app", interviews: true };
 const garden = { ...retro, ref: "team:s-000003:c-000010:gardener", repo: "api" };
@@ -307,6 +307,28 @@ describe("investigation evidence", () => {
     expect(result).toMatchObject({
       report: {
         evidence: [{ id: sample.case }, { id: decision.fact }, { id: "f-000038" }],
+      },
+    });
+  });
+  it("keeps the approved scope and final stop rule within the same evidence budget", () => {
+    const { io } = fixture();
+    const approvalTerms =
+      "Only the test. " +
+      "Evidence. ".repeat(120) +
+      "/home/.../" +
+      "private".repeat(145) +
+      " Stop before another build.";
+    analyze(retro, {
+      ...io,
+      data: (id) => ({ ...io.data(id), approvalTerms }),
+      ask(prompt, context) {
+        const text = record(context)["approvalTerms"];
+        expect(text).toMatch(
+          /^Only the test\..*\[omitted\].*\[private path\] Stop before another build\.$/u,
+        );
+        expect(text).toHaveLength(1200);
+        expect(text).not.toContain("privateprivate");
+        return io.ask(prompt, context);
       },
     });
   });

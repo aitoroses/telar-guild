@@ -10,6 +10,7 @@ import {
 } from "../../config/index.ts";
 import * as Result from "effect/Result";
 import type { GuildRole } from "../../primitives/index.ts";
+import { guildWorld } from "../../world/index.ts";
 import * as protocolsSurface from "../index.ts";
 import {
   APPROVED_USER_MESSAGE_STEPS,
@@ -582,6 +583,22 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       expect(summary).toContain(purpose);
       expect(summary.length).toBeLessThanOrEqual(800);
       expect(roles["chief-of-staff"]?.guide).toContain(purpose);
+    }
+  });
+
+  it("keeps the recovery instructions in the short guide on resumed turns", () => {
+    const config = testConfig({ retro: true, garden: true });
+    const world = guildWorld(config, {
+      seating: { roles: { retro: { manual: false, runner: "guild/runner/investigation/1" } } },
+    });
+    const { roles } = guildInstallation(config, { world });
+    for (const [name, cue] of [
+      ["area", "stuck-notice"],
+      ["chief-of-staff", "improvements-due"],
+    ] as const) {
+      const summary = roles[name]?.guide?.split("\n\n")[0] ?? "";
+      expect(summary).toContain(cue);
+      expect(summary.length).toBeLessThanOrEqual(800);
     }
   });
 

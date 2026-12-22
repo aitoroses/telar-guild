@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.26](https://github.com/aitoroses/telar-guild/compare/v0.75.25...v0.75.26) (2026-12-22)
+
+
+### Bug Fixes
+
+* **retro:** reuse a prior interview in the project window ([#530](https://github.com/aitoroses/telar-guild/issues/530)) ([549e261](https://github.com/aitoroses/telar-guild/commit/549e26161eafe65b669e4cad07d3b793d470e725))
+
 ## [0.75.25](https://github.com/aitoroses/telar-guild/compare/v0.75.24...v0.75.25) (2026-12-22)
 
 

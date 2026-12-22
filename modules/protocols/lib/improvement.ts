@@ -256,7 +256,7 @@ function triageSteps({ kind, data, tiered }: InvestigationModel, n: number) {
             key: numbered(n, "key"),
             title: numbered(n, "title"),
             doneWhen: numbered(n, "doneWhen"),
-            ...(tag === "Defer" ? {} : { initialApproval: fromAnswer("reason") }),
+            ...(tag === "Defer" ? {} : { reason: fromAnswer("reason") }),
             subtraction: numbered(n, "subtraction"),
             disposition: tag === "Defer" ? "deferred" : "accepted",
             after: tag === "Defer" ? fromAnswer("after") : [],
@@ -520,16 +520,15 @@ function deliveryModel() {
     doneWhen: text,
     subtraction: text,
     disposition: text,
-    initialApproval: engine(t.string(), { default: "", allowFromParentEffect: true }),
     after: t.array(caseRef),
     assessments: engine(t.array(t.struct({ ...observation, fact: text, result: text })), {
       default: [],
       allowFromParentEffect: false,
     }),
-    reason: engine(t.optional(text), { allowFromParentEffect: false }),
+    reason: engine(t.optional(text), { allowFromParentEffect: true }),
     observationReason: engine(t.optional(text), { allowFromParentEffect: false }),
   });
-  const order = (terms: ArgInput<string>) =>
+  const order = (terms: ArgInput<string | undefined>) =>
     openChild(outcome, {
       for: lead,
       seatScopeFrom: "project",
@@ -651,7 +650,7 @@ export function improvementProtocol(): AnyProtocol {
         from: "pending",
         to: "delivering",
         needs: [eq(data.disposition, "accepted")],
-        then: [order(data.initialApproval)],
+        then: [order(data.reason)],
       }),
       step("hold", { from: "pending", to: "deferred", needs: [eq(data.disposition, "deferred")] }),
       step("due", { from: "deferred", to: "due", needs: [casesEnded({ field: data.after })] }),

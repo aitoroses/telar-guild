@@ -183,8 +183,9 @@ export function withInvestigationBrief(
       brief,
       guide:
         (automated.length
-          ? "Read notices and recheck improvements-due. Check investigation-cost. End turn after handoff if clear. "
+          ? "Read notices. Recheck improvements-due and investigation-cost. End turn after handoff if clear. "
           : "Check investigation-cost for spend. ") +
+        "Bound possible gains before design. " +
         base.guide +
         ` ${retroPurpose} ${gardenPurpose} Each can start independently where enabled. Reuse the problem key when findings overlap.` +
         (automated.length

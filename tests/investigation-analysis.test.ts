@@ -319,7 +319,8 @@ describe("investigation evidence", () => {
       query: ([view]) => (view === "retro-window" ? [{ ...sample, escalations }] : []),
       data(id) {
         requests.push(id);
-        if (id === sample.case) return io.data(id);
+        if (id === sample.case)
+          return { ...io.data(id), approvalTerms: "Use /home/example/input before starting" };
         if (id === "c-000021") return { project: "other", escalationQuestion: "private-message" };
         return {
           project: "app",
@@ -330,6 +331,7 @@ describe("investigation evidence", () => {
       },
       ask(prompt, context) {
         expect(context).toMatchObject({
+          approvalTerms: "Use [private path] before starting",
           escalations: [
             { id: "c-000022", question: "Can [private path] count as assigned?", decisions: [] },
           ],

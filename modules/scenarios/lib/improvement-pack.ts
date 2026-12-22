@@ -605,6 +605,14 @@ export function improvementScenarios(
       {
         case: "$a",
         seat: "$cos",
+        payload: { _tag: "OpenChallenge", project, repo, prompt: "x".repeat(1201) },
+      },
+      invalid,
+    )
+    .answer(
+      {
+        case: "$a",
+        seat: "$cos",
         payload: { _tag: "OpenChallenge", project, repo, prompt: "Halve the import count" },
       },
       { bind: { $g: bindChildOn("$a", "garden", "gardener") } },

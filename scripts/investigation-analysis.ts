@@ -214,7 +214,12 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   const project = text(task["project"]);
   const target = brief(task["targetOutcome"]);
   const work = brief(task["targetWork"]);
-  const focused = retro && target && task["mode"] === "retro" && brief(task["prompt"]).trim();
+  // Older tasks can exceed the answer schema. Never send a partial objective.
+  const prompt = typeof task["prompt"] === "string" ? task["prompt"] : "";
+  if (prompt.length > 2 * briefLimit || Array.from(prompt).length > briefLimit)
+    throw new EvidenceGap("unavailable", "Shorten the investigation prompt to 1200 characters");
+  const objective = redact(prompt);
+  const focused = retro && target && task["mode"] === "retro" && objective.trim();
   const pin = task["source"] == null ? undefined : sourceRequest(task["source"]);
   if (pin && (retro || task["mode"] !== "challenge" || target || work))
     throw new EvidenceGap("source", "Invalid source scope");
@@ -278,7 +283,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     project,
     repo,
     mode: task["mode"],
-    objective: brief(task["prompt"]),
+    objective,
     ...(cancellation
       ? { cancellation: { fact: cancellation["fact"], reason: brief(cancellation["reason"]) } }
       : {}),
@@ -368,7 +373,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
         ? " Return observation only if this later outcome tests the follow-up criterion. State the comparable measurement and evidence. Otherwise return observation null."
         : "") +
       (pin
-        ? " Cite the pinned commit and lines. Separate supplied measurements from inferences. A proposal is an experiment, never a claim of unmeasured gains."
+        ? " Cite the pinned commit and lines. Verify the conditions for reuse. If a necessary premise is missing, name it and return proposal null. Separate supplied measurements from inferences. A proposal is an experiment, never a claim of unmeasured gains."
         : " Cite the selected outcome.") +
       " Return JSON with summary (state limits), and proposal null if clean or one object of short nonempty strings key,target,title,change,doneWhen,subtraction,risk,baseline,signal,criterion," +
       fields +

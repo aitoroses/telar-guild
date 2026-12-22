@@ -39,10 +39,21 @@ function text(value: unknown, limit = 1200): string {
   return value.trim();
 }
 
+const briefLimit = 1200;
+const redact = (input: string) => input.replace(/\/(?:home|Users)\/[^\s]+/gu, "[private path]");
 function brief(value: unknown): string {
-  return typeof value === "string"
-    ? value.slice(0, 1200).replace(/\/(?:home|Users)\/[^\s]+/gu, "[private path]")
-    : "";
+  return typeof value === "string" ? redact(value.slice(0, briefLimit)) : "";
+}
+
+// Approvals often end with the delivery budget and stop rule. Redact before taking a suffix.
+function approvalBrief(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const terms = redact(value);
+  if (terms.length <= briefLimit) return terms;
+  const gap = " [omitted] ";
+  const head = briefLimit / 2;
+  const tail = briefLimit - head - gap.length;
+  return (terms.slice(0, head) + gap + terms.slice(-tail)).toWellFormed();
 }
 
 function constraints(value: unknown): string[] {
@@ -274,7 +285,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     limits: constraints(data["outOfScope"]),
     ...(retro
       ? {
-          approvalTerms: brief(data["approvalTerms"]),
+          approvalTerms: approvalBrief(data["approvalTerms"]),
           invariants: constraints(data["invariants"]),
           consultations: linkedDecisions(chosen["consults"], project, io),
           escalations: linkedDecisions(chosen["escalations"], project, io),

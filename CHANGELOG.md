@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.29](https://github.com/aitoroses/telar-guild/compare/v0.75.28...v0.75.29) (2026-12-22)
+
+
+### Bug Fixes
+
+* **retro:** reuse a completed interview when revisiting an outcome ([#536](https://github.com/aitoroses/telar-guild/issues/536)) ([b3b668b](https://github.com/aitoroses/telar-guild/commit/b3b668b9e2ff4af0460d68f263956a68a7e21641))
+
 ## [0.75.28](https://github.com/aitoroses/telar-guild/compare/v0.75.27...v0.75.28) (2026-12-22)
 
 

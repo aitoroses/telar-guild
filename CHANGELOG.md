@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.75.4](https://github.com/aitoroses/telar-guild/compare/v0.75.3...v0.75.4) (2026-12-22)
+
+
+### Bug Fixes
+
+* let a focused Retro learn from a withdrawn outcome ([1f824b2](https://github.com/aitoroses/telar-guild/commit/1f824b2c02e33fb3c330a52efbb3e37faeb2b87d))
+* let a focused Retro learn from a withdrawn outcome ([8ce121c](https://github.com/aitoroses/telar-guild/commit/8ce121c021e6257aa8af586e158e00802825d335))
+
 ## [0.75.3](https://github.com/aitoroses/telar-guild/compare/v0.75.2...v0.75.3) (2026-12-22)
 
 

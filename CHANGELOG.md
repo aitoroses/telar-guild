@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.56](https://github.com/aitoroses/telar-guild/compare/v0.75.55...v0.75.56) (2026-12-23)
+
+
+### Bug Fixes
+
+* **investigations:** preserve closing qualifications in decision reasons ([#592](https://github.com/aitoroses/telar-guild/issues/592)) ([ae16180](https://github.com/aitoroses/telar-guild/commit/ae16180be31bc6ae067d46cec800d3467c8f00f5))
+
 ## [0.75.55](https://github.com/aitoroses/telar-guild/compare/v0.75.54...v0.75.55) (2026-12-23)
 
 

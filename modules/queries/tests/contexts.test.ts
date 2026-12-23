@@ -267,12 +267,19 @@ describe("retro-window", () => {
       targetOutcome: "task",
       targetWork: "w",
       summary: "Inspect project setup",
+      conclusion: "The second review already checked setup",
     });
     t.fact("finding", "answer-recorded", "r", { payload: { _tag: "Clean", report } });
     t.close("r");
     expect(t.retro().map((r) => r["case"])).toEqual(["r", "task"]);
     expect(retroWindow.row["~standard"].validate(t.retro("task")[1])).toMatchObject({
-      value: { report, targetOutcome: "task", targetWork: "w", summary: "Inspect project setup" },
+      value: {
+        report,
+        targetOutcome: "task",
+        targetWork: "w",
+        summary: "Inspect project setup",
+        conclusion: "The second review already checked setup",
+      },
     });
   });
   it("uses the last completed project-wide snapshot and keeps closures during that retro", () => {

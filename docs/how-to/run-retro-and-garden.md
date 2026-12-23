@@ -160,7 +160,10 @@ The investigator reads `telar query retro-window alpha OUTCOME --limit 0 --json`
 A full project Retro looks first for work that still needs a review.
 Both a full Retro and a review of one outcome without a new question reuse
 a completed interview for the same project, outcome and builder turn.
-The worker cites the earlier case and uses its summary as `records`.
+The worker cites the earlier case and uses its summary as `records`. When
+the chief supplied a later conclusion, Retro receives it separately so it
+can check corrections against the evidence. Each excerpt keeps up to
+1,200 characters. Open the earlier case to check omitted details.
 A partial interview, an ambiguous outcome or a different turn leaves the
 question open. For a new question about the same turn, request a focused Retro.
 

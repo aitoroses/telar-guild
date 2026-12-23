@@ -784,13 +784,18 @@ describe("investigation evidence", () => {
         },
       );
     for (const targetWork of [null, "f-000032"]) {
-      const result = run({ targetWork });
-      expect(prompts.splice(0)).toMatchObject([
-        {
-          basis: "records",
-          priorRetro: { case: prior.case, summary: "Check [private path]" },
-        },
-      ]);
+      const result = run({
+        targetWork,
+        conclusion: "See /home/.../build for " + "x".repeat(1500) + " First review reopened.",
+      });
+      expect(prompts).toHaveLength(1);
+      const context = record(prompts.shift());
+      expect(context["basis"]).toBe("records");
+      const reused = record(context["priorRetro"]);
+      expect(reused).toMatchObject({ case: prior.case, summary: "Check [private path]" });
+      expect(reused["chiefConclusion"]).toMatch(
+        /^See \[private path\] for x+ \[omitted\] x+ First review reopened\.$/u,
+      );
       expect(result).not.toHaveProperty("interview");
       expect(record(result["report"])["evidence"]).toContainEqual(
         expect.objectContaining({ kind: "case", id: prior.case }),
@@ -872,6 +877,7 @@ describe("investigation evidence", () => {
         priorRetro: { case: prior.case, summary: "Checked [private path]" },
       },
     ]);
+    expect(prompts[0]).not.toHaveProperty("priorRetro.chiefConclusion");
     expect(interviews).toEqual([]);
     expect(result).not.toHaveProperty("interview");
     expect(record(result["report"])["evidence"]).toContainEqual(

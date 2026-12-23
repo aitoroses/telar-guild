@@ -50,6 +50,7 @@ interface RetroRow extends ContextRow {
   readonly targetOutcome: string | null;
   readonly targetWork: string | null;
   readonly summary: string | null;
+  readonly conclusion: string | null;
   readonly report: {
     readonly basis: "interview" | "records" | "partial";
     readonly environment: string;
@@ -122,6 +123,7 @@ const retroRow = Schema.Struct({
   targetOutcome: nullableText,
   targetWork: nullableText,
   summary: nullableText,
+  conclusion: nullableText,
   report: Schema.NullOr(
     Schema.fromJsonString(
       Schema.Struct({
@@ -285,6 +287,7 @@ const retroColumns = `,
   CASE WHEN c.protocol='retro' THEN NULLIF(json_extract(c.data,'$.targetOutcome'),'') END AS targetOutcome,
   CASE WHEN c.protocol='retro' THEN json_extract(c.data,'$.targetWork') END AS targetWork,
   CASE WHEN c.protocol='retro' THEN json_extract(c.data,'$.summary') END AS summary,
+  CASE WHEN c.protocol='retro' AND c.state='closed' THEN json_extract(c.data,'$.conclusion') END AS conclusion,
   CASE WHEN c.protocol='retro' AND c.state='closed' THEN (
     SELECT json_extract(f.payload,'$.payload.report') FROM facts f
     WHERE f.case_id=c.id AND +f.kind='answer-recorded'
@@ -372,6 +375,7 @@ export const retroWindow: View<
     targetOutcome: "case",
     targetWork: "fact",
     summary: "text",
+    conclusion: "text",
     report: "json",
     consults: "json",
     escalations: "json",

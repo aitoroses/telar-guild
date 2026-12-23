@@ -135,14 +135,15 @@ describe("improvement views", () => {
         fact: "reading-" + i,
       };
     });
-    add("check", "area", "retro", "closed", { observations });
+    const conclusion = "The first reading reopened the work. Only the next one was ready.";
+    add("check", "area", "retro", "closed", { observations, conclusion });
     expect(rows(improvements)).toMatchObject([
       {
         action: "wait",
         state: "observing",
         after: [],
         observationReason: "Need more deliveries",
-        observations: [observations[3]],
+        observations: [{ ...observations[3], retro: "check", conclusion }],
       },
     ]);
     expect(rows(improvementHistory)[0]).toMatchObject({ result: "Ineffective" });

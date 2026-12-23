@@ -438,6 +438,11 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   const outcomeElapsedMs =
     typeof elapsed === "number" && Number.isSafeInteger(elapsed) && elapsed >= 0 ? elapsed : null;
   const findings = list(chosen["findings"]).slice(-10);
+  const verdicts = retro ? list(chosen["verdicts"]) : [];
+  const firstReviewer = verdicts.find((v) => v["reader"] === "reviewer");
+  const reviewOrder = verdicts
+    .filter((v, i) => i < 4 || i >= verdicts.length - 4 || v === firstReviewer)
+    .map((v) => take(v, ["case", "reader", "round", "fact", "verdict"]));
   const consultations = retro ? linkedDecisions(chosen["consults"], project, io) : [];
   const escalations = retro ? linkedDecisions(chosen["escalations"], project, io) : [];
   const cited = new Set<string>();
@@ -481,6 +486,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     decisions,
     ...(requestedRoleDecisions.length ? { requestedRoleDecisions } : {}),
     reviewedBuild: brief(data["round"]),
+    ...(verdicts.length ? { verdicts: reviewOrder, verdictCount: verdicts.length } : {}),
     earlierFindings: retro ? reviewedFindings(findings, chosen, data, io) : findings,
     health: list(chosen["health"]).slice(0, 4),
     history: comparisonHistory(history, requested),
@@ -533,7 +539,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       report +
       " Compare earlierFindings to the final build and later decisions. A reopened review is not a remaining defect. Separate recollection from verified facts. Do not extrapolate multiple findings on one outcome into a trend. Cite a current gap or return proposal null. Review prior declines and assessments. For Garden require a measured code or tooling observation at the revision, never just review history." +
       (follow
-        ? " Assess this one sample using follow.signal. The overall criterion may need more samples. Even with no proposal, return observation as a string with the comparable measurement and its evidence, including zero events when supported. If the sample is not comparable or evidence is missing, return observation as {notComparable:string} with the specific reason. Do not decide overall effectiveness."
+        ? " Assess one sample against follow.signal. Use verdicts in recorded order. Findings can be empty. Keep later corrections and CI results separate from what was known at each verdict. Return observation as a string with the comparable measurement and evidence, including supported zeros. If evidence is missing or not comparable, return observation as {notComparable:string} with the reason. Do not decide overall effectiveness."
         : "") +
       (pin
         ? " Cite the pinned commit and lines. Verify the conditions for reuse. Separate measurements from inferences. Time until an event does not measure work inside it. A measured problem on a visible path can justify an experiment before the cause is known. Compare competing explanations with one isolated control. State what to measure before editing and when to stop. Preserve required checks. Propose a minimal change only with evidence of equivalence. A measurement alone qualifies if it can decide the next step. If neither is supported, name the gap and return proposal null. Never assume a gain or permission."
@@ -566,14 +572,21 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   }
   if (follow) {
     const observation = result["observation"];
-    if (typeof observation === "string")
+    if (typeof observation === "string") {
+      const refs = [...evidence, { kind: "case", id: follow.delivered, title: "Delivered change" }];
+      if (firstReviewer)
+        refs.push({
+          kind: "fact",
+          id: text(firstReviewer["fact"]),
+          title: "First reviewer verdict · " + text(firstReviewer["verdict"]),
+        });
       out["observation"] = {
         improvement: follow.improvement,
         sample: id,
         observation: text(observation),
-        evidence: [...evidence, { kind: "case", id: follow.delivered, title: "Delivered change" }],
+        evidence: refs,
       };
-    else {
+    } else {
       // Older adapters allow null. Never count an unexplained omission as a sample.
       const why =
         observation == null ? "No reason supplied." : text(record(observation)["notComparable"]);

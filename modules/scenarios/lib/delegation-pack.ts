@@ -59,7 +59,7 @@ export function buildDelegationScenarios(): readonly NamedScenarioFile[] {
       bind: { $d1: bindChildOn("$c1", "delegation", "chief-of-staff") },
       expect: {
         states: { $c1: "talking", $d1: "tracking" },
-        caseData: { $d1: { targetInstance: "telar", targetCase: "c-000012", title: DEL.title } },
+        data: { $d1: { targetInstance: "telar", targetCase: "c-000012", title: DEL.title } },
         debts: { $d1: {} },
         world: { awaitedChecks: [{ check: "instance.case", args: ARGS }] },
         trail: { scope: "step", absent: [msgRec("$d1", "delegation-completed")] },
@@ -94,10 +94,10 @@ export function buildDelegationScenarios(): readonly NamedScenarioFile[] {
     .answer({ case: "$c1", seat: "$cos", payload: { ...DEL, targetInstance: "Bad_Name" } }, rejected)
     .answer({ case: "$c1", seat: "$cos", payload: { ...DEL, targetCase: "not-a-case" } }, rejected)
     .answer({ case: "$c1", seat: "$cos", payload: DEL }, { bind: { $d1: bindChildOn("$c1", "delegation", "chief-of-staff") }, expect: { states: { $d1: "tracking" }, seatDebts: { $user: [] } } })
-    .answer({ case: "$d1", seat: "$cos", payload: { _tag: "CloseDelegation", resolution: "Superseded" } }, { expect: { states: { $d1: "done" }, caseData: { $d1: { resolution: "Superseded" } }, world: { awaitedChecks: [] } } })
+    .answer({ case: "$d1", seat: "$cos", payload: { _tag: "CloseDelegation", resolution: "Superseded" } }, { expect: { states: { $d1: "done" }, data: { $d1: { resolution: "Superseded" } }, world: { awaitedChecks: [] } } })
     .answer({ case: "$c1", seat: "$cos", payload: DEL }, { bind: { $d2: bindChildOn("$c1", "delegation", "chief-of-staff") }, expect: { states: { $d2: "tracking" } } })
     .worldEvent(checkEv(false), { expect: { states: { $d2: "attention" }, seatDebts: { $user: [] } } })
-    .answer({ case: "$d2", seat: "$cos", payload: { _tag: "CloseDelegation", resolution: "Cancelled" } }, { expect: { states: { $d2: "done" }, caseData: { $d2: { resolution: "Cancelled" } } } })
+    .answer({ case: "$d2", seat: "$cos", payload: { _tag: "CloseDelegation", resolution: "Cancelled" } }, { expect: { states: { $d2: "done" }, data: { $d2: { resolution: "Cancelled" } } } })
     .build();
 
   return [

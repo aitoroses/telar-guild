@@ -60,7 +60,7 @@ export function buildAreaScenarios(
         bind: { $t: bindChildOn("$a", "conversation", "topic") },
         expect: {
           states: { $a: "open" },
-          caseData: {
+          data: {
             $t: {
               kind: "subject",
               area: "alpha",
@@ -78,7 +78,7 @@ export function buildAreaScenarios(
         bind: { $tp: bindChildOn("$a", "conversation", "topic") },
         expect: {
           states: { $a: "open" },
-          caseData: {
+          data: {
             $tp: {
               kind: "person",
               area: "alpha",
@@ -96,7 +96,7 @@ export function buildAreaScenarios(
         bind: { $tr: bindChildOn("$a", "conversation", "topic") },
         expect: {
           states: { $a: "open" },
-          caseData: {
+          data: {
             $tr: {
               kind: "ritual",
               area: "alpha",

@@ -313,7 +313,7 @@ function collectionSteps(
           data: {
             area: data.area,
             kind: "ritual",
-            title: fromAnswer("summary"),
+            title: n === 1 ? numbered(1, "title") : `Review ${n} ${kind} proposals`,
             doneWhen: "Review each proposed improvement with the chief",
             notes: [],
             improvementRun: currentCase.id,

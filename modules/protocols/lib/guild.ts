@@ -371,19 +371,7 @@ function installationMessages(
   return { missedAck, messages: [...mergedMessages.values()] };
 }
 
-function buildGuildInstallation(
-  config: AdmittedGuildConfig,
-  options?: GuildInstallationOptions,
-): TelarSpecV1 {
-  const world = options?.world ?? guildWorld(config);
-  const githubGrant = world.grants["guild"]?.network?.[0];
-  const projection = projectOutcomeConfig(config, world.observers, {
-    ...(githubGrant?.scheme !== undefined ? { scheme: githubGrant.scheme } : {}),
-    ...(githubGrant?.authority !== undefined ? { authority: githubGrant.authority } : {}),
-    ...(options?.installationName !== undefined
-      ? { installationName: options.installationName }
-      : {}),
-  });
+function exchangeLimits(config: AdmittedGuildConfig) {
   const defaultMaxExchanges = config.data.defaults.maxExchangesPerConversation;
   const areaMaxExchanges = Object.fromEntries(
     config.data.areas.map((a) => [
@@ -398,7 +386,23 @@ function buildGuildInstallation(
         .maxExchangesPerConversation.value,
     ]),
   );
+  return { defaultMaxExchanges, areaMaxExchanges, projectMaxExchanges };
+}
 
+function buildGuildInstallation(
+  config: AdmittedGuildConfig,
+  options?: GuildInstallationOptions,
+): TelarSpecV1 {
+  const world = options?.world ?? guildWorld(config);
+  const githubGrant = world.grants["guild"]?.network?.[0];
+  const projection = projectOutcomeConfig(config, world.observers, {
+    ...(githubGrant?.scheme !== undefined ? { scheme: githubGrant.scheme } : {}),
+    ...(githubGrant?.authority !== undefined ? { authority: githubGrant.authority } : {}),
+    ...(options?.installationName !== undefined
+      ? { installationName: options.installationName }
+      : {}),
+  });
+  const { defaultMaxExchanges, areaMaxExchanges, projectMaxExchanges } = exchangeLimits(config);
   const { areaProto, turns, improvementProtocols } = areaProtocols(config);
   const roles = installationRoles(config, improvementProtocols, options);
   const dialogOptions = {
@@ -406,6 +410,7 @@ function buildGuildInstallation(
     areaMaxExchanges,
     projectIds: Object.keys(projection.areaByProject),
     federation: config.data.federation,
+    investigations: improvementProtocols.length > 0,
   };
   const conversation = conversationProtocol(dialogOptions);
   const escalation = escalationProtocol(dialogOptions);

@@ -423,6 +423,7 @@ describe("investigation evidence", () => {
     ];
     const result = analyze(retro, {
       ...io,
+      data: () => ({ ...io.data(sample.case), head: "a".repeat(40) }),
       closedAt: () => 1,
       query: ([view]) =>
         view === "improvement-history"
@@ -438,14 +439,38 @@ describe("investigation evidence", () => {
           : [{ ...sample, at: 100, elapsedMs: 20, verdicts }],
       ask(prompt, context) {
         expect(context).toMatchObject({ verdicts });
-        return { ...io.ask(prompt, context), observation: "No unsupported acceptance" };
+        return {
+          ...io.ask(prompt, context),
+          summary: "Ready on aaaaaaaa. CI was still running.",
+          observation: "No unsupported acceptance",
+        };
       },
     });
+    expect(result["summary"]).toContain(
+      "Reviews · reviewer Reopen (c-000005, f-000015) → reviewer Ready (c-000006, f-000017).",
+    );
+    expect(result["summary"]).toContain("[Revision statement omitted.] CI was still running.");
     expect(record(result["observation"])["evidence"]).toContainEqual({
       kind: "fact",
       id: "f-000015",
       title: "First reviewer verdict · Reopen",
     });
+  });
+
+  it("marks the gap between early and recent verdicts on long outcomes", () => {
+    const { io } = fixture();
+    const verdicts = Array.from({ length: 10 }, (_, i) => ({
+      case: "c-00001" + String(i),
+      reader: i === 4 ? "reviewer" : "architect",
+      round: "f-00002" + String(i),
+      fact: "f-00003" + String(i),
+      verdict: i === 9 ? "Ready" : "Reopen",
+    }));
+    const result = analyze(retro, { ...io, query: () => [{ ...sample, verdicts }] });
+    expect(result["summary"]).toContain("reviewer Reopen (c-000014, f-000034) → … → architect");
+    expect(result["summary"]).not.toContain("f-000035");
+    expect(result["summary"]).toContain("architect Ready (c-000019, f-000039).");
+    expect(analyze(retro, io)["summary"]).not.toContain("Reviews ·");
   });
 
   it("uses the last matching review on closed outcomes for Retro only", () => {

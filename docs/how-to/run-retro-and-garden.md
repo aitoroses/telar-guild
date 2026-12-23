@@ -110,6 +110,12 @@ The worker cites the role and fact for visible decisions on linked consultations
 
 The worker puts the outcome's elapsed time, recorded subtotal and evidence basis at the start of the Retro summary. The basis matches `report.basis`. With `interview`, the worker received a participant's account. With `partial`, it asked but received no usable account. With `records`, it used the records alone.
 
+Read `Reviews` in recorded order. Each verdict links to its case and answer fact.
+The summary keeps the first four and last four verdicts plus the first reviewer
+verdict. An ellipsis marks a gap. Use `retro-window` for the full sequence.
+Check CI separately at the time of each verdict. A later green run cannot
+establish what the reader knew earlier.
+
 The subtotal includes child work. Coordination outside the outcome and the cost of the Retro itself are separate. Check [investigation spend](#check-spend-before-another-turn) before deciding whether another attempt fits.
 
 On a directed Retro of a withdrawn delivery, compare the last review with the correction. A reviewer can keep the original title while acknowledging a partial fix in the detail. The analyst reads one additional case at most. It includes up to three final details only when the project, outcome, round, revision and finding titles match. If only a title is available, leave the remaining defect unconfirmed.

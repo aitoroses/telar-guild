@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.75.51](https://github.com/aitoroses/telar-guild/compare/v0.75.50...v0.75.51) (2026-12-23)
+
+
+### Bug Fixes
+
+* **retro:** select the latest eligible follow-up in trail order ([b4b0780](https://github.com/aitoroses/telar-guild/commit/b4b078023e97de2a02969d83238f801f0dcfe31d))
+* **retro:** select the latest eligible follow-up in trail order ([e296090](https://github.com/aitoroses/telar-guild/commit/e296090b23c9e22725d866f17223ee29445988b1)), closes [#202](https://github.com/aitoroses/telar-guild/issues/202)
+
 ## [0.75.50](https://github.com/aitoroses/telar-guild/compare/v0.75.49...v0.75.50) (2026-12-23)
 
 

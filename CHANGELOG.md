@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.60](https://github.com/aitoroses/telar-guild/compare/v0.75.59...v0.75.60) (2026-12-23)
+
+
+### Bug Fixes
+
+* **garden:** check reuse prerequisites before commissioning an investigation ([#600](https://github.com/aitoroses/telar-guild/issues/600)) ([ec1f799](https://github.com/aitoroses/telar-guild/commit/ec1f7993edcdf88900393a74f3ee943884b1f474)), closes [#206](https://github.com/aitoroses/telar-guild/issues/206)
+
 ## [0.75.59](https://github.com/aitoroses/telar-guild/compare/v0.75.58...v0.75.59) (2026-12-23)
 
 

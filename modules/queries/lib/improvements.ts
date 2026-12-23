@@ -7,6 +7,8 @@ const results = ["Effective", "Ineffective", "Regression", "Inconclusive"] as co
 type Result = (typeof results)[number];
 type Evidence = readonly (typeof DecisionEvidenceRefSchema.Type)[];
 const sample = Schema.Struct({
+  retro: Schema.NonEmptyString,
+  conclusion: Schema.NullOr(Schema.NonEmptyString),
   sample: Schema.NonEmptyString,
   improvement: Schema.NonEmptyString,
   fact: Schema.NonEmptyString,
@@ -44,6 +46,8 @@ interface ImprovementRow {
   readonly reason: string | null;
   readonly observationReason: string | null;
   readonly observations: readonly {
+    readonly retro: string;
+    readonly conclusion: string | null;
     readonly improvement: string;
     readonly sample: string;
     readonly fact: string;
@@ -132,7 +136,8 @@ WITH submitted AS MATERIALIZED (
     AND (r.state LIKE 'triaging-%' OR r.state = 'closed')
 ),
 samples AS (
-  SELECT d.parent AS improvement, n.value, proof.seq,
+  SELECT d.parent AS improvement, proof.seq,
+         json_set(n.value,'$.retro',r.id,'$.conclusion',json_extract(r.data,'$.conclusion')) AS value,
          ROW_NUMBER() OVER (PARTITION BY d.parent,c.id ORDER BY proof.seq DESC) AS latest
   FROM cases r CROSS JOIN json_each(r.data,'$.observations') n
   CROSS JOIN cases c ON c.id=json_extract(n.value,'$.sample') AND c.protocol='outcome' AND c.state='closed'

@@ -183,6 +183,34 @@ const decisions = choices.map((item, index) => ({
   proposal: index === 0 ? "proposal-b" : "proposal-a",
 }));
 describe("retro-window", () => {
+  it("orders verdicts by answer, even without findings or distinct timestamps", () => {
+    const t = trail();
+    t.open("one", "outcome", service);
+    t.open("two", "outcome", service);
+    t.open("interrupted", "reading", { round: "first", reader: "reviewer" }, "one");
+    t.fact("unfinished", "answer-recorded", "interrupted", { payload: { _tag: "Ready" } });
+    for (const [id, parent, round, tag] of [
+      ["z", "one", "first", "Reopen"],
+      ["other", "two", "other", "Ready"],
+      ["a", "one", "next", "Ready"],
+    ] as const) {
+      t.open(id, "reading", { round, reader: "reviewer" }, parent);
+      if (id === "z") t.fact("earlier", "answer-recorded", id, { payload: { _tag: "Reopen" } });
+      t.fact("answer-" + id, "answer-recorded", id, { payload: { _tag: tag } });
+      t.verdict(id, tag.toLowerCase());
+    }
+    t.close("one");
+    const row = retroWindow.row["~standard"].validate(t.retro("one")[0]);
+    expect(row).toMatchObject({
+      value: {
+        verdicts: [
+          { case: "z", reader: "reviewer", round: "first", fact: "answer-z", verdict: "Reopen" },
+          { case: "a", reader: "reviewer", round: "next", fact: "answer-a", verdict: "Ready" },
+        ],
+      },
+    });
+  });
+
   it("only attributes a unique verified integration to the matching submitted head", () => {
     const t = trail();
     const head = "a".repeat(40);

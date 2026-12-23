@@ -29,7 +29,22 @@ interface ContextRow {
   }[];
 }
 
+const verdict = Schema.Struct({
+  case: Schema.NonEmptyString,
+  reader: Schema.NonEmptyString,
+  round: Schema.NonEmptyString,
+  fact: Schema.NonEmptyString,
+  verdict: Schema.Literals(["Ready", "Reopen"]),
+});
+
 interface RetroRow extends ContextRow {
+  readonly verdicts: readonly {
+    readonly case: string;
+    readonly reader: string;
+    readonly round: string;
+    readonly fact: string;
+    readonly verdict: "Ready" | "Reopen";
+  }[];
   readonly merged: { readonly commit: string; readonly fact: string } | null;
   readonly cancellation: { readonly fact: string; readonly reason: string } | null;
   readonly targetOutcome: string | null;
@@ -99,6 +114,7 @@ const context = {
 const gardenRow = Schema.Struct(context);
 const retroRow = Schema.Struct({
   ...context,
+  verdicts: Schema.fromJsonString(Schema.Array(verdict)),
   merged: Schema.NullOr(Schema.fromJsonString(Schema.Struct({ commit: text, fact: text }))),
   cancellation: Schema.NullOr(
     Schema.fromJsonString(Schema.Struct({ fact: text, reason: Schema.String })),
@@ -246,6 +262,14 @@ const work = `${attributedWork}
 
 const retroColumns = `,
   c.withdrawal AS cancellation,
+  (SELECT json_group_array(json_object(
+      'case', r.id, 'reader', json_extract(r.data,'$.reader'), 'round', json_extract(r.data,'$.round'),
+      'fact', f.id, 'verdict', json_extract(f.payload,'$.payload._tag')) ORDER BY f.seq)
+    FROM cases r CROSS JOIN facts f ON f.seq=(
+      SELECT MAX(a.seq) FROM facts a WHERE a.case_id=r.id AND +a.kind='answer-recorded'
+        AND json_extract(a.payload,'$.payload._tag') IN ('Ready','Reopen'))
+    WHERE r.parent=c.id AND r.protocol='reading' AND r.state IN ('ready','reopen')
+      AND lower(json_extract(f.payload,'$.payload._tag'))=r.state) AS verdicts,
   CASE WHEN c.protocol='outcome' THEN (
     SELECT json_object('commit', json_extract(r.value,'$.id'), 'fact', h.id)
     FROM facts h CROSS JOIN json_each(h.payload,'$.evidence.refs') r
@@ -343,6 +367,7 @@ export const retroWindow: View<
   columns: {
     ...columns,
     cancellation: "json",
+    verdicts: "json",
     merged: "json",
     targetOutcome: "case",
     targetWork: "fact",

@@ -1,3 +1,4 @@
+import type { StepExpect } from "telar/scenario";
 import {
   areaId,
   kindId,
@@ -15,6 +16,8 @@ import {
   driveToMerging,
   outcomeFixture,
   prodSizeOk,
+  type OutcomeSeats,
+  type ReadingCases,
 } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
@@ -306,7 +309,7 @@ type Stub = ReturnType<typeof stub>;
 function mergeThroughFakeGithub(
   o: { id: string; title: string; config: AdmittedGuildConfig },
   network: readonly Stub[],
-  expect: Readonly<Record<string, unknown>>,
+  expect: StepExpect<ReadingCases, OutcomeSeats>,
 ) {
   return driveToMerging({
     id: o.id,

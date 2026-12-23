@@ -454,22 +454,15 @@ describe("investigation evidence", () => {
     const title = "Stale example";
     const findings = [{ case: first.case, title }];
     const built = { head: "a".repeat(40), round: last.round, resultKind: "built" };
+    const priorFindings = [{ title }, { title: "Test restart" }];
+    const change = { project: "app", improvement: "c-000001", outcome: "c-000002" };
+    const follow = { ...change, state: "observing", outcomeState: "closed" };
+    const delivery = { ...sample, at: 100, elapsedMs: 20, verdicts, findings };
     const result = analyze(retro, {
       ...io,
-      data: () => ({ ...io.data(sample.case), ...built }),
+      data: () => ({ ...io.data(sample.case), ...built, priorFindings }),
       closedAt: () => 1,
-      query: ([view]) =>
-        view === "improvement-history"
-          ? [
-              {
-                project: "app",
-                improvement: "c-000001",
-                outcome: "c-000002",
-                state: "observing",
-                outcomeState: "closed",
-              },
-            ]
-          : [{ ...sample, at: 100, elapsedMs: 20, verdicts, findings }],
+      query: ([view]) => (view === "improvement-history" ? [follow] : [delivery]),
       ask(prompt, context) {
         expect(context).toMatchObject({
           verdicts,
@@ -478,7 +471,8 @@ describe("investigation evidence", () => {
         });
         return {
           ...io.ask(prompt, context),
-          summary: "Ready on aaaaaaaa. CI was still running.",
+          summary: "Reviewer c-000005 asked for both. Ready on aaaaaaaa. CI was still running.",
+          verification: "f-000015 raised both. c-000005 agrees. See c-000051.",
           observation: "No unsupported acceptance",
         };
       },
@@ -487,6 +481,13 @@ describe("investigation evidence", () => {
       "Reviews · reviewer Reopen (c-000005, f-000015) → reviewer Ready (c-000006, f-000017).",
     );
     expect(result["summary"]).toContain("[Revision statement omitted.] CI was still running.");
+    expect(result["summary"]).toContain(
+      "Findings · c-000005 — Stale example. Lead requests · Stale example | Test restart.",
+    );
+    expect(result["summary"]).not.toContain("asked for both");
+    expect(record(result["interview"])["verification"]).toBe(
+      "[See recorded reviews.] See c-000051.",
+    );
     expect(record(result["observation"])["evidence"]).toContainEqual({
       kind: "fact",
       id: "f-000015",

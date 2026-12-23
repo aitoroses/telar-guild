@@ -347,7 +347,17 @@ function deferClaims(value: string, namesRecord: (sentence: string) => boolean, 
   return value
     .split(/(?<=[.!?])\s+/u)
     .map((sentence) => (namesRecord(sentence) ? marker : sentence))
+    .filter((sentence, i, all) => sentence !== marker || all[i - 1] !== marker)
     .join(" ");
+}
+
+function deferRefs(value: string, refs: ReadonlySet<string>, marker: string) {
+  if (!refs.size) return value;
+  return deferClaims(
+    value,
+    (sentence) => (sentence.match(/\b[cf]-\d+\b/gu) ?? []).some((id) => refs.has(id)),
+    marker,
+  );
 }
 
 function assessment(summary: string, head: string, integrated: string | undefined) {
@@ -363,9 +373,9 @@ function assessment(summary: string, head: string, integrated: string | undefine
   );
 }
 
-// A filtered sentence can contain a valid verdict next to an unverified revision claim.
-// Keep the same ordered evidence in the analyst's input and in the final report.
-function reviewHistory(verdicts: Row[]) {
+// A lead can adopt one finding and add another. Keep the two sources separate
+// even when the analyst credits both to the same reading.
+function reviewHistory(verdicts: Row[], findings: Row[], requests: Row[]) {
   const firstReviewer = verdicts.find((v) => v["reader"] === "reviewer");
   const reviewOrder = [];
   const labels = [];
@@ -378,8 +388,20 @@ function reviewHistory(verdicts: Row[]) {
     reviewOrder.push(row);
     labels.push(`${row["reader"]} ${row["verdict"]} (${row["case"]}, ${row["fact"]})`);
   }
+  const refs = new Set(verdicts.flatMap((v) => [brief(v["case"]), brief(v["fact"])]));
+  const titles = (rows: Row[], label: string, reading: boolean) => {
+    if (!rows.length) return "";
+    const items = rows.slice(-3).map((row) => {
+      const title = excerpt(row["title"], 100).replace(/\s+/gu, " ");
+      return reading ? brief(row["case"]) + " — " + title : title;
+    });
+    if (rows.length > items.length) items.unshift("…");
+    return ` ${label} · ${items.join(" | ")}.`;
+  };
   const reviews = labels.length ? ` Reviews · ${labels.join(" → ")}.` : "";
-  return { firstReviewer, reviewOrder, reviews };
+  const sources = titles(findings, "Findings", true) + titles(requests, "Lead requests", false);
+  const analysis = (value: string) => deferRefs(value, refs, "[See recorded reviews.]");
+  return { firstReviewer, reviewOrder, reviews: reviews + sources, analysis };
 }
 
 export function analyze(task: Row, io: InvestigationIO): Row {
@@ -489,7 +511,12 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       const verdict = verdicts.find((v) => v["case"] === finding["case"]);
       return verdict ? { ...finding, ...take(verdict, ["reader", "round"]) } : finding;
     });
-  const { firstReviewer, reviewOrder, reviews } = reviewHistory(verdicts);
+  const requests = retro ? list(data["priorFindings"]) : [];
+  const { firstReviewer, reviewOrder, reviews, analysis } = reviewHistory(
+    verdicts,
+    findings,
+    requests,
+  );
   const consultations = retro ? linkedDecisions(chosen["consults"], project, io) : [];
   const escalations = retro
     ? linkedDecisions(chosen["escalations"], project, io, list(chosen["escalationClosures"]))
@@ -528,12 +555,10 @@ export function analyze(task: Row, io: InvestigationIO): Row {
           consultations,
           escalations,
           submission: submission(data),
-          leadCorrectionRequests: list(data["priorFindings"])
-            .slice(-6)
-            .map((finding) => ({
-              title: brief(finding["title"]),
-              detail: brief(finding["detail"]),
-            })),
+          leadCorrectionRequests: requests.slice(-6).map((finding) => ({
+            title: brief(finding["title"]),
+            detail: brief(finding["detail"]),
+          })),
           recordedOutcomeUsd,
           outcomeElapsedMs,
         }
@@ -600,7 +625,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     : "";
   const fields = retro ? "category" : "layerShift,empiricalEvidence";
   const report = retro
-    ? "Include environment, assignment and project strings about what helped or hindered the decision. Escalation closure records the final reply even with no decisions. Without either, the reply is unknown. Only a recorded decision can establish approval. Attribute requirements to the earliest supplied text stating them. Keep assignment limits specific to the assignment. Check review titles against details. Summarize the decision and limits. Leave coverage, time and spend to the worker."
+    ? "Include environment, assignment and project strings about what helped or hindered the decision. Escalation closure records the final reply even with no decisions. Without either, the reply is unknown. Only a recorded decision can establish approval. Attribute requirements to the earliest supplied text stating them. Keep assignment limits specific to the assignment. Check review titles against details. Summarize the decision and limits. Leave review attribution, coverage, time and spend to the worker."
     : "";
   const result = io.ask(
     goal +
@@ -642,7 +667,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     const cost =
       recordedOutcomeUsd === null ? "subtotal unknown" : "USD " + recordedOutcomeUsd + " subtotal";
     out["summary"] =
-      `Outcome and children · ${time} · ${cost}. Basis · ${basis}.${integration}${reviews} ${assessment(summary, revision, commit)}`;
+      `Outcome and children · ${time} · ${cost}. Basis · ${basis}.${integration}${reviews} ${analysis(assessment(summary, revision, commit))}`;
   }
   if (follow) {
     const observation = result["observation"];
@@ -674,17 +699,11 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       evidence,
     };
   if (response) {
-    const verification = text(result["verification"]);
+    const verification = analysis(text(result["verification"]));
     out["interview"] = {
       question,
       recollection: text(result["recollection"]),
-      verification: cited.size
-        ? deferClaims(
-            verification,
-            (sentence) => (sentence.match(/\bc-\d+\b/gu) ?? []).some((ref) => cited.has(ref)),
-            "[See linked decisions.]",
-          )
-        : verification,
+      verification: deferRefs(verification, cited, "[See linked decisions.]"),
       evidence,
     };
   }

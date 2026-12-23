@@ -358,6 +358,11 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
       }),
     );
     const escalationProto = spec.protocols["escalation"];
+    const close = escalationProto?.steps.find((s) => s.name === "begin-close");
+    expect(outcome.withdraw?.states).toContain("shaped");
+    expect(close?.guide?.slice(0, 120)).toContain("telar withdraw");
+    expect(close?.guide?.slice(0, 120)).toContain("CloseRequest");
+    expect(spec.roles["chief-of-staff"]?.guide).toContain("CloseRequest leaves the outcome open");
     const escOrderStep = escalationProto?.steps.find((s) => s.name === "order-outcome");
     expect(escOrderStep?.then).toContainEqual(
       expect.objectContaining({

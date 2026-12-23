@@ -234,7 +234,7 @@ Suppose one $4 turn serves the area, Garden, the approval and a delivery. The th
 
 `sharedTurns` counts turns that also served cases outside the run. `unknownTurns` counts turns without a complete price. If the analyst reports $0.25 and the interview has no price, the query includes $0.25 in the subtotal and counts one unknown turn. A full turn price takes precedence over the analyst amount. Both amounts stay null when no price is available.
 
-Report a subtotal while work is running or prices are missing. Include the final coordination turn once it finishes. Check separately for work that touched only the area, such as preparation before a run opened.
+Report a subtotal while work is running or prices are missing. A failed investigation can include charges for rejected calls. Count those charges against the budget before deciding whether to retry. Include the final coordination turn once it finishes. Check separately for work that touched only the area, such as preparation before a run opened.
 
 ## Decide and measure
 

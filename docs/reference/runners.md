@@ -18,6 +18,8 @@ Poll returns JSON with `state`. For `done`, include `startedAt` and `endedAt` in
 
 To collect a follow-up, implement `closedAt(id, project)` using the closed delivery's `stateSince` in milliseconds. Return undefined for a missing or mismatched delivery. Only Retro may return an observation. The analyzer sets the improvement and sample IDs. For a pending follow-up, ask the model for one measurement with evidence or `{ notComparable: string }` explaining the exclusion. The analyzer keeps exclusions in the summary and flags older null responses as unexplained. Only measurements enter the history, where the view checks the order again by trail sequence.
 
+For `failed`, include optional `usage` with `startedAt` and `endedAt` in UTC and `analystUsd` for known charges, including rejected calls. Omit it when the cost is unknown. Guild records the subtotal on the bound turn. The total stays unknown and the answer stays blocked.
+
 The runner assigns the case and answer tags. Telar admits each answer as the reporting seat. An investigator cannot approve its own proposal. [ADR 0145](../adr/0145-automate-investigations-with-a-bounded-runner.md) describes the trust boundary.
 
 <a id="guildrunnerbb1"></a><a id="options"></a><a id="commands"></a>

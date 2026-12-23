@@ -206,6 +206,7 @@ function submission(data: Row) {
   const lines = data["totalChangedLines"];
   const check = data["realStartCheck"];
   return {
+    round: brief(data["round"]),
     kind,
     totalChangedLines: typeof lines === "number" ? lines : null,
     result: check ? excerpt(record(check)["result"]) : "",
@@ -251,7 +252,7 @@ function take(source: Row, names: string[]): Record<string, string> {
 }
 
 const retroGoal =
-  "Retro improves the decisions agents make. Compare the original assignment, later correctionRequests and the proof supplied. A missing proof does not imply missing instructions. The submission describes what was reported. Compare it with the check result and subsequent review. Zero lines alone cannot prove there was no change. Leave integration hashes and citations to the worker. A merge decision alone proves only intent. For disputed decisions prefer the role and fact in consultations over later accounts. Leave attribution open when records are missing. Excerpts are partial. recordedOutcomeUsd covers recorded work on this outcome and its descendants only. Null means unknown. Name one actionable improvement in the project, role, or tooling if supported.";
+  "Retro improves the decisions agents make. Compare the assignment with proof for each round. Only earlierFindings document what readers reported. The lead can add separate requests. A missing proof does not imply missing instructions. The submission describes only its own round. Keep later corrections and CI results separate from what was known at submission and review. Zero lines alone cannot prove there was no change. Leave integration hashes and citations to the worker. A merge decision alone proves only intent. For disputed decisions prefer the role and fact in consultations over later accounts. Leave attribution open when records are missing. Excerpts are partial. recordedOutcomeUsd covers recorded work on this outcome and its descendants only. Null means unknown. Name one actionable improvement in the project, role, or tooling if supported.";
 const gardenGoal =
   "Garden reduces the decisions agents need to make. Find a choice code structure, types or fast deterministic tooling could remove. Cite the revision and a measured observation from the supplied data. Never claim to have run a test. Propose a falsifiable experiment only if supported.";
 
@@ -481,8 +482,13 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     typeof usd === "number" && Number.isFinite(usd) && usd >= 0 ? usd : null;
   const outcomeElapsedMs =
     typeof elapsed === "number" && Number.isSafeInteger(elapsed) && elapsed >= 0 ? elapsed : null;
-  const findings = list(chosen["findings"]).slice(-10);
   const verdicts = retro ? list(chosen["verdicts"]) : [];
+  const findings = list(chosen["findings"])
+    .slice(-10)
+    .map((finding) => {
+      const verdict = verdicts.find((v) => v["case"] === finding["case"]);
+      return verdict ? { ...finding, ...take(verdict, ["reader", "round"]) } : finding;
+    });
   const { firstReviewer, reviewOrder, reviews } = reviewHistory(verdicts);
   const consultations = retro ? linkedDecisions(chosen["consults"], project, io) : [];
   const escalations = retro
@@ -522,7 +528,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
           consultations,
           escalations,
           submission: submission(data),
-          correctionRequests: list(data["priorFindings"])
+          leadCorrectionRequests: list(data["priorFindings"])
             .slice(-6)
             .map((finding) => ({
               title: brief(finding["title"]),
@@ -568,8 +574,9 @@ export function analyze(task: Row, io: InvestigationIO): Row {
         ...context,
         role: turn["role"],
         result: turn["result"],
-        // Keep the outcome visible. Reserve the reviewers' explanations for verification.
+        // Ask before showing how the readers and the lead explained the correction.
         earlierFindings: undefined,
+        leadCorrectionRequests: undefined,
         cancellation: cancellation && { fact: cancellation["fact"] },
         escalations: escalations.map((link) => ({
           id: link.id,
@@ -606,7 +613,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
         : "") +
       " Compare earlierFindings to the final build and later decisions. A reopened review is not a remaining defect. Separate recollection from verified facts. Do not extrapolate multiple findings on one outcome into a trend. Cite a current gap or return proposal null. Review prior declines and assessments. For Garden require a measured code or tooling observation at the revision, never just review history." +
       (follow
-        ? " Assess one sample against follow.signal. Use verdicts in recorded order. Findings can be empty. Keep later corrections and CI results separate from what was known at each verdict. Return observation as a string with the comparable measurement and evidence, including supported zeros. If evidence is missing or not comparable, return observation as {notComparable:string} with the reason. Do not decide overall effectiveness."
+        ? " Assess one sample against follow.signal. Use verdicts in recorded order. Findings can be empty. Return observation as a string with the comparable measurement and evidence, including supported zeros. If evidence is missing or not comparable, return observation as {notComparable:string} with the reason. Do not decide overall effectiveness."
         : "") +
       (pin
         ? " Cite the pinned commit and lines. Verify the conditions for reuse. Separate measurements from inferences. Time until an event does not measure work inside it. A measured problem on a visible path can justify an experiment before the cause is known. Compare competing explanations with one isolated control. State what to measure before editing and when to stop. Preserve required checks. Propose a minimal change only with evidence of equivalence. A measurement alone qualifies if it can decide the next step. If neither is supported, name the gap and return proposal null. Never assume a gain or permission."

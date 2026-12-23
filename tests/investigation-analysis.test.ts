@@ -97,7 +97,7 @@ describe("investigation evidence", () => {
           objective: task.prompt,
           source: "one query per row",
         });
-        expect(context).not.toHaveProperty("correctionRequests");
+        expect(context).not.toHaveProperty("leadCorrectionRequests");
         return {
           summary: "One query per row",
           proposal: {
@@ -445,25 +445,18 @@ describe("investigation evidence", () => {
 
   it("anchors a follow-up to the first review and distinguishes later verdicts", () => {
     const { io } = fixture();
+    const first = { case: "c-000005", reader: "reviewer", round: "f-000013" };
+    const last = { case: "c-000006", reader: "reviewer", round: "f-000016" };
     const verdicts = [
-      {
-        case: "c-000005",
-        reader: "reviewer",
-        round: "f-000013",
-        fact: "f-000015",
-        verdict: "Reopen",
-      },
-      {
-        case: "c-000006",
-        reader: "reviewer",
-        round: "f-000016",
-        fact: "f-000017",
-        verdict: "Ready",
-      },
+      { ...first, fact: "f-000015", verdict: "Reopen" },
+      { ...last, fact: "f-000017", verdict: "Ready" },
     ];
+    const title = "Stale example";
+    const findings = [{ case: first.case, title }];
+    const built = { head: "a".repeat(40), round: last.round, resultKind: "built" };
     const result = analyze(retro, {
       ...io,
-      data: () => ({ ...io.data(sample.case), head: "a".repeat(40) }),
+      data: () => ({ ...io.data(sample.case), ...built }),
       closedAt: () => 1,
       query: ([view]) =>
         view === "improvement-history"
@@ -476,9 +469,13 @@ describe("investigation evidence", () => {
                 outcomeState: "closed",
               },
             ]
-          : [{ ...sample, at: 100, elapsedMs: 20, verdicts }],
+          : [{ ...sample, at: 100, elapsedMs: 20, verdicts, findings }],
       ask(prompt, context) {
-        expect(context).toMatchObject({ verdicts });
+        expect(context).toMatchObject({
+          verdicts,
+          submission: { round: last.round },
+          earlierFindings: "response" in context ? [{ ...first, title }] : undefined,
+        });
         return {
           ...io.ask(prompt, context),
           summary: "Ready on aaaaaaaa. CI was still running.",
@@ -556,6 +553,8 @@ describe("investigation evidence", () => {
       decisions: [{ decision: "Accepted the corrected build", why: "Coverage restored" }],
     };
     const final = { seat: "s-000005", role: "builder", fact: "f-000038", result: "done" };
+    const title = "Check both reads";
+    const detail = "Read at creation and again after restart.";
     const result = analyze(retro, {
       ...io,
       query: ([view]) =>
@@ -578,8 +577,8 @@ describe("investigation evidence", () => {
         outOfScope: ["No schema change", "No migration"],
         priorFindings: [
           {
-            title: "Check both reads",
-            detail: "Read at creation and again after restart. See /home/.../file",
+            title,
+            detail: detail + " See /home/.../file",
             evidence: [{ title: "private-reference" }],
           },
         ],
@@ -590,12 +589,8 @@ describe("investigation evidence", () => {
           invariants: ["Preserve order"],
           recordedOutcomeUsd: 2.5,
           limits: ["No schema change", "No migration"],
-          correctionRequests: [
-            {
-              title: "Check both reads",
-              detail: "Read at creation and again after restart. See [private path]",
-            },
-          ],
+          leadCorrectionRequests:
+            "response" in context ? [{ title, detail: detail + " See [private path]" }] : undefined,
           decisions: [{ fact: decision.fact, choices: decision.decisions }],
           history: [{ key: "already-fixed", reason: "Declined after verification" }],
         });

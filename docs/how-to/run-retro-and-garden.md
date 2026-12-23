@@ -92,7 +92,7 @@ Run `telar query improvements-due --json`. The chief can open a suggestion on a 
 
 The reference analysis samples one outcome in the window and up to ten recent outcomes for context. Give it pinned Git objects and keep repository code out of the analysis process. Use [manual investigation](../../skills/guild/improvement-workspace.md) for experiments requiring a build or a writable copy. An interview can cost extra. If its price is unknown the worker can report just the analyst subtotal in `analyst.usd`.
 
-Retro compares the assignment with the constraints and correction requests available to the builder. Both the interview plan and the report use excerpts of up to six invariants, six exclusions and the last six correction requests (up to 1,200 characters per detail). Before attributing a missing check to unclear instructions, verify the full request in `telar case OUTCOME --data --json`. A reviewer may already have specified exactly what to check.
+Retro compares the assignment with the proof available at each attempt. The interview plan and report use up to six invariants and six exclusions. The report also gets the lead's last six correction requests (up to 1,200 characters per detail). The lead can add checks that the reviewer never requested. Check the original reading before attributing a finding to a reviewer. Match the submission and findings by round before using a test result to explain an earlier decision.
 
 If a particular decision matters to your Retro, name its fact in the prompt. For example, ask “What changed between f-000025 and f-000041?” On long outcomes the worker keeps the first two records and the final one. Up to four more slots go to the most recent decisions you named, then to other recent decisions. Both passes see the same records in time order. Naming a fact never fetches another case.
 
@@ -189,8 +189,8 @@ Describe the choice in terms the participant saw. For example, ask “How did
 you compare the two runs before submitting the change?” Keep case and
 fact IDs in the evidence. If the proposed question still contains a trail ID,
 the worker asks about the evidence and uncertainty at each attempt instead.
-The planner sees the verdicts and requested corrections. The report
-also gets the findings, escalation details and withdrawal reason so
+The planner sees the verdicts. The report also gets the findings,
+the lead's correction requests, escalation details and withdrawal reason so
 it can check the answer. Keep those details out of the question you
 send to the chief if you want to test unaided recall. Check the original
 work records before claiming a tool was unavailable during the task.

@@ -90,7 +90,7 @@ Install the [Telar binary](https://github.com/aitoroses/telar#quickstart). In an
 <!-- x-release-please-start-version -->
 
 ```sh
-telar init github:aitoroses/telar-guild@v0.75.49
+telar init github:aitoroses/telar-guild@v0.75.50
 telar check
 ```
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.65](https://github.com/aitoroses/telar-guild/compare/v0.75.64...v0.75.65) (2026-12-23)
+
+
+### Bug Fixes
+
+* **guild:** keep outstanding reviews visible after the last decline ([#610](https://github.com/aitoroses/telar-guild/issues/610)) ([d61007f](https://github.com/aitoroses/telar-guild/commit/d61007f742ef44eaa57e2c337e0693592fb42242))
+
 ## [0.75.64](https://github.com/aitoroses/telar-guild/compare/v0.75.63...v0.75.64) (2026-12-23)
 
 

@@ -251,7 +251,7 @@ function buildDialogProtocol(
         bound: exchanges,
         ...(opts.notifyLead
           ? {
-              guide: guide`Use Reply only for an interim update while the escalation remains open. An open escalation blocks its parent outcome from closing; submit CloseRequest to deliver the final answer.`,
+              guide: guide`Reply gives an interim update. Use CloseRequest for a final answer that leaves the outcome open. Only the chief can withdraw an outcome.`,
             }
           : {}),
       }),
@@ -392,7 +392,7 @@ function buildDialogProtocol(
         ...(opts.notifyLead
           ? {
               then: answered("reason"),
-              guide: guide`Submit CloseRequest with the final answer or decision in reason to notify the lead and close the escalation in one step so the parent outcome can close.`,
+              guide: guide`Authorized stop before Go? Use telar withdraw on the shaped outcome. CloseRequest only closes the escalation and notifies the lead. Put the final answer in reason.`,
             }
           : {}),
       }),

@@ -96,7 +96,9 @@ describe("guild/runtime/acp/1 resume cwd on the built installation", () => {
                 "--resume",
                 w.sessionId,
                 "--append-system-prompt",
-                expect.stringContaining("When asked for status, report first."),
+                expect.stringMatching(
+                  /telar query objectives and telar status --all in parallel.*Recheck affected cases.*When asked for status, report first\./,
+                ),
               ]
             : ["--resume", w.sessionId],
         cwd: dir(w, seat),

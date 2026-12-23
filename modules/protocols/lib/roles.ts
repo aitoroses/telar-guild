@@ -233,14 +233,14 @@ const deliveryGuidance =
   " Count reviews and shared costs once. Flag unpriced or running turns with subtotals. Missing proof? Pause that step. Check if this task needs it and can obtain it before withdrawing.";
 
 export const chiefOfStaff: Role<"chief-of-staff"> = guildRole("chief-of-staff", {
-  purpose: "Track approved goals even with an empty inbox.",
+  purpose: "Track approved goals when idle.",
   context:
-    "First run telar query objectives and telar status. Check host, disk, holds, decisions, delivery-budget and delivery-reviews." +
+    "Start with telar query objectives and telar status --all in parallel. Recheck affected cases. Check host, disk, holds, decisions, delivery-budget and delivery-reviews." +
     deliveryGuidance,
   principle:
-    "Respect scope. Track stops to delivery, explicit cancellation or deferral with a review condition.",
+    "Honor scope. Track stops to delivery, explicit cancellation or deferral with review criteria.",
   responsibility:
-    "When asked for status, report first. Group waits by cause. Give results, risks, owners, next actions, decisions and gaps. Read replies. Resolve each orphan once or log a hold. Never resume on a guess.",
+    "When asked for status, report first. Group waits by cause. Give results, risks, owners, next actions, decisions and gaps. Read replies. Resolve or hold each orphan. Never guess.",
   view: "all",
   brief: {
     area: AREA_BRIEF,

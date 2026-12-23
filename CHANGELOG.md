@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.55](https://github.com/aitoroses/telar-guild/compare/v0.75.54...v0.75.55) (2026-12-23)
+
+
+### Bug Fixes
+
+* **retro:** ask about decisions before revealing review findings ([#590](https://github.com/aitoroses/telar-guild/issues/590)) ([16702b4](https://github.com/aitoroses/telar-guild/commit/16702b4a9c5e9297ef1ee1d11a9ffac80d3acd08)), closes [#202](https://github.com/aitoroses/telar-guild/issues/202)
+
 ## [0.75.54](https://github.com/aitoroses/telar-guild/compare/v0.75.53...v0.75.54) (2026-12-23)
 
 

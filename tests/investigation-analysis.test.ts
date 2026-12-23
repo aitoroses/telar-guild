@@ -182,17 +182,40 @@ describe("investigation evidence", () => {
     );
     expect(passes).toBe(2);
   });
-  it("keeps the end of long instructions and interview answers within their budgets", () => {
+  it("keeps final limits and corrections within each excerpt budget", () => {
     const { io } = fixture();
     const prefix = "Start here " + "x".repeat(3100) + " /home/.../private-scope/notes ";
+    const approvalTerms =
+      "Only the test. " +
+      "Evidence. ".repeat(120) +
+      "/home/.../" +
+      "private".repeat(145) +
+      " Stop before another build.";
+    const decisions = [{ decision: "Proceed", why: prefix + "Only the base passed." }];
     analyze(retro, {
       ...io,
-      data: (id) => ({ ...io.data(id), doneWhen: prefix + "Record both results" }),
+      data: (id) => ({
+        ...io.data(id),
+        approvalTerms,
+        doneWhen: prefix + "Record both results",
+        decisions: [{ ...batch("lead", "f-000030"), decisions }],
+      }),
       interview: () => prefix + "I corrected the second result",
       ask(prompt, context) {
         const input = record(context);
         expect(input["assignment"]).toMatch(/^Start here .*\[omitted\].*Record both results$/u);
         expect(String(input["assignment"]).length).toBeLessThanOrEqual(1200);
+        const text = input["approvalTerms"];
+        expect(text).toMatch(
+          /^Only the test\..*\[omitted\].*\[private path\] Stop before another build\.$/u,
+        );
+        expect(text).toHaveLength(1200);
+        expect(text).not.toContain("privateprivate");
+        expect(input).toHaveProperty(
+          "decisions.0.choices.0.why",
+          expect.stringMatching(/^Start here .*\[omitted\].*Only the base passed\.$/u),
+        );
+        expect(input).toHaveProperty("decisions.0.choices.0.why.length", 280);
         if ("basis" in context) {
           expect(input["response"]).toMatch(
             /^Start here .*\[omitted\].*I corrected the second result$/u,
@@ -584,28 +607,6 @@ describe("investigation evidence", () => {
     expect(result).toMatchObject({
       report: {
         evidence: [{ id: sample.case }, { id: decision.fact }, { id: "f-000038" }],
-      },
-    });
-  });
-  it("keeps the approved scope and final stop rule within the same evidence budget", () => {
-    const { io } = fixture();
-    const approvalTerms =
-      "Only the test. " +
-      "Evidence. ".repeat(120) +
-      "/home/.../" +
-      "private".repeat(145) +
-      " Stop before another build.";
-    analyze(retro, {
-      ...io,
-      data: (id) => ({ ...io.data(id), approvalTerms }),
-      ask(prompt, context) {
-        const text = record(context)["approvalTerms"];
-        expect(text).toMatch(
-          /^Only the test\..*\[omitted\].*\[private path\] Stop before another build\.$/u,
-        );
-        expect(text).toHaveLength(1200);
-        expect(text).not.toContain("privateprivate");
-        return io.ask(prompt, context);
       },
     });
   });

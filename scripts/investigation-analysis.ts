@@ -121,7 +121,7 @@ function trajectory(data: Row, requested = new Set<string>()) {
       role: brief(batch["role"]),
       choices: choices.map((choice) => ({
         decision: brief(choice["decision"]).slice(0, 500),
-        why: brief(choice["why"]).slice(0, Math.floor(560 / count)),
+        why: excerpt(choice["why"], Math.floor(560 / count)),
       })),
     };
   });

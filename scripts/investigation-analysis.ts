@@ -201,32 +201,34 @@ function submission(data: Row) {
   };
 }
 
+function deliveredBefore(row: Row, chosen: Row, project: string, io: InvestigationIO) {
+  const opened = chosen["openedSeq"];
+  const closed = row["outcomeClosedSeq"];
+  if (opened !== undefined || closed !== undefined)
+    return typeof opened === "number" && typeof closed === "number" && closed < opened;
+  // Only installations with both views on the previous schema need a case lookup.
+  const at = chosen["at"];
+  const elapsed = chosen["elapsedMs"];
+  if (typeof at !== "number" || typeof elapsed !== "number" || elapsed < 0) return false;
+  const end = io.closedAt?.(text(row["outcome"]), project);
+  return end !== undefined && Number.isFinite(end) && end < at - elapsed;
+}
+
 function followUp(history: Row[], chosen: Row, project: string, io: InvestigationIO) {
-  const at = chosen["at"],
-    elapsed = chosen["elapsedMs"];
-  if (
-    !io.closedAt ||
-    chosen["state"] !== "closed" ||
-    typeof at !== "number" ||
-    typeof elapsed !== "number" ||
-    elapsed < 0
-  )
-    return undefined;
+  if (chosen["state"] !== "closed") return undefined;
   const pending = history.find(
     (r) =>
       r["project"] === project &&
       r["state"] === "observing" &&
       r["outcomeState"] === "closed" &&
       r["outcome"] !== chosen["case"] &&
-      !list(r["observations"]).some((s) => s["sample"] === chosen["case"]),
+      !list(r["observations"]).some((s) => s["sample"] === chosen["case"]) &&
+      deliveredBefore(r, chosen, project, io),
   );
   if (!pending) return undefined;
-  const delivered = text(pending["outcome"]);
-  const end = io.closedAt(delivered, project);
-  if (end === undefined || !Number.isFinite(end) || end >= at - elapsed) return undefined;
   return {
     improvement: text(pending["improvement"]),
-    delivered,
+    delivered: text(pending["outcome"]),
     baseline: brief(pending["baseline"]),
     signal: brief(pending["signal"]),
     criterion: brief(pending["criterion"]),

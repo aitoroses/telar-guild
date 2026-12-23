@@ -61,6 +61,8 @@ Describe the symptom, the result you need and the constraints. The chief finds t
 
 For a withdrawal, compare the escalation reply with `cancellation.withdrawal`. The latter identifies the role that withdrew this outcome in the cancellation batch. A child cancelled along with its parent can have no withdrawal of its own. `cancellation.pendingWait` identifies the last visible wait still outstanding at cancellation. When `onParent` is 1, check whether the parent also depended on this outcome. The wait alone cannot establish that or tell you who prompted recovery.
 
+Read `untilCancellationMs` on each final escalation reply and on the pending wait. Both intervals end at cancellation. For example, if the reply preceded cancellation by ten minutes and the wait by four, the wait began six minutes after the reply. Adding the intervals would count those four minutes twice. The worker reports the intervals even when the analyst overlooks the delay. A missing interval gives no timing evidence. Check the reply itself before treating it as a decision to stop.
+
 Before suggesting reuse, check what the caller can access. For example, the batch checker may need an index that only the second caller builds. Cite where the index comes from and say whether the first caller can use it. If the answer is unknown, ask Garden how to measure the cost of building the index. Keep the coverage requirement and leave the choice of implementation open.
 
 Keep the path from the command to the operation visible. If two excerpts overlap, replace one with a contract test or a comparable caller. Tell Garden which guarantees the test covers. A test that checks every value in a report may say nothing about their order.

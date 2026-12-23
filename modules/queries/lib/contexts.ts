@@ -55,6 +55,7 @@ interface RetroRow extends ContextRow {
       readonly fact: string;
       readonly role: string;
       readonly onParent: number;
+      readonly untilCancellationMs: number | null;
     } | null;
   } | null;
   readonly targetOutcome: string | null;
@@ -74,6 +75,7 @@ interface RetroRow extends ContextRow {
     readonly case: string;
     readonly fact: string;
     readonly reason: string;
+    readonly untilCancellationMs: number | null;
   }[];
   readonly usd: number | null;
   readonly turns: readonly {
@@ -139,7 +141,14 @@ const retroRow = Schema.Struct({
         fact: text,
         reason: Schema.String,
         withdrawal: Schema.NullOr(Schema.Struct({ fact: text, role: text })),
-        pendingWait: Schema.NullOr(Schema.Struct({ fact: text, role: text, onParent: Schema.Int })),
+        pendingWait: Schema.NullOr(
+          Schema.Struct({
+            fact: text,
+            role: text,
+            onParent: Schema.Int,
+            untilCancellationMs: nullableNumber,
+          }),
+        ),
       }),
     ),
   ),
@@ -161,7 +170,14 @@ const retroRow = Schema.Struct({
   consults: references,
   escalations: references,
   escalationClosures: Schema.fromJsonString(
-    Schema.Array(Schema.Struct({ case: text, fact: text, reason: Schema.String })),
+    Schema.Array(
+      Schema.Struct({
+        case: text,
+        fact: text,
+        reason: Schema.String,
+        untilCancellationMs: nullableNumber,
+      }),
+    ),
   ),
   usd: nullableNumber,
   turns: Schema.fromJsonString(
@@ -326,7 +342,9 @@ const retroColumns = `,
   (SELECT json_group_array(co.case_id ORDER BY co.case_id) FROM case_outcome co
     JOIN case_own child ON child.case_id = co.case_id WHERE co.outcome_id = c.id AND child.protocol = 'escalation') AS escalations,
   (SELECT json_group_array(json_object(
-      'case', e.id, 'fact', f.id, 'reason', json_extract(f.payload,'$.payload.reason')) ORDER BY f.seq)
+      'case', e.id, 'fact', f.id, 'reason', json_extract(f.payload,'$.payload.reason'),
+      'untilCancellationMs', CASE WHEN c.withdrawal IS NOT NULL AND f.seq < c.closed_seq
+        AND f.at_ms <= c.closed_at THEN c.closed_at - f.at_ms END) ORDER BY f.seq)
     FROM case_outcome co JOIN cases e ON e.id=co.case_id
     CROSS JOIN facts f ON f.seq=(
       SELECT MAX(a.seq) FROM facts a WHERE a.case_id=e.id AND +a.kind='answer-recorded')
@@ -352,6 +370,7 @@ scope AS MATERIALIZED (
           FROM facts w WHERE w.case_id=c.id AND +w.kind='case-withdrawn'
             AND w.batch_id=closed.batch_id AND w.seq<closed.seq)),
         'pendingWait', json((SELECT json_object('fact', w.id, 'role', json_extract(w.payload,'$.by_role'),
+            'untilCancellationMs', CASE WHEN w.at_ms <= closed.at_ms THEN closed.at_ms - w.at_ms END,
             'onParent', EXISTS (SELECT 1 FROM json_each(w.payload,'$.targets') t
               WHERE json_extract(t.value,'$.kind')='case' AND json_extract(t.value,'$.case_id')=c.parent))
           FROM facts w WHERE w.kind='case-wait-recorded' AND w.seq=(

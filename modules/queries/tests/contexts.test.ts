@@ -198,9 +198,15 @@ describe("retro-window", () => {
       else if (id !== "open") t.close(id);
     }
     t.cancel("one");
+    t.setTime("done-stop", 1010);
+    t.setTime("cancel-one", 1030);
     const row = retroWindow.row["~standard"].validate(t.retro("one")[0]);
     expect(row).toMatchObject({
-      value: { escalationClosures: [{ case: "done", fact: "done-stop", reason: "stop" }] },
+      value: {
+        escalationClosures: [
+          { case: "done", fact: "done-stop", reason: "stop", untilCancellationMs: 20 },
+        ],
+      },
     });
   });
   it("orders verdicts by answer, even without findings or distinct timestamps", () => {
@@ -268,6 +274,7 @@ describe("retro-window", () => {
     t.cancel("withdrawn", "Below the agreed threshold");
     for (const id of ["stop", "cancel-withdrawn"]) t.batch(id, "batch");
     t.setTime("cancel-withdrawn", 1050);
+    t.setTime("held", 1037);
     expect(t.retro()).toEqual([]);
     expect(t.retro("withdrawn")).toHaveLength(1);
     const row = retroWindow.row["~standard"].validate(t.retro("withdrawn")[0]);
@@ -279,11 +286,15 @@ describe("retro-window", () => {
           fact: "cancel-withdrawn",
           reason: "Below the agreed threshold",
           withdrawal: { fact: "stop", role: "chief-of-staff" },
-          pendingWait: { fact: "held", role: "lead", onParent: 1 },
+          pendingWait: { fact: "held", role: "lead", onParent: 1, untilCancellationMs: 13 },
         },
       },
     });
     expect(JSON.stringify(row)).not.toContain("private details");
+    t.setTime("held", 1051);
+    expect(retroWindow.row["~standard"].validate(t.retro("withdrawn")[0])).toMatchObject({
+      value: { cancellation: { pendingWait: { untilCancellationMs: null } } },
+    });
     t.open("nested", "outcome", service, "parent");
     t.fact("held-again", "case-wait-recorded", "nested", {
       by_role: "lead",

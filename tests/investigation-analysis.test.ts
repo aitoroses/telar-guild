@@ -335,7 +335,7 @@ describe("investigation evidence", () => {
       fact: "f-000040",
       reason: "Below the agreed threshold",
       withdrawal: { fact: "f-000039", role: "chief-of-staff" },
-      pendingWait: { fact: "f-000038", role: "lead", onParent: 1 },
+      pendingWait: { fact: "f-000038", role: "lead", onParent: 1, untilCancellationMs: 321 },
     };
     const withdrawn = { ...sample, state: "reading", cancellation };
     const task = { ...retro, mode: "retro", targetOutcome: sample.case, prompt: "What changed?" };
@@ -357,6 +357,9 @@ describe("investigation evidence", () => {
     expect(interviews).toHaveLength(0);
     const result = analyze(task, inputs);
     expect(result["summary"]).toContain("elapsed time unknown · subtotal unknown.");
+    expect(result["summary"]).toContain(
+      "lead wait on parent (f-000038) · 321 ms before cancellation",
+    );
     const facts = [sample.case, cancellation.fact, "f-000038", "f-000039", "f-000032"];
     expect(result).toMatchObject({ report: { evidence: facts.map((id) => ({ id })) } });
     expect(interviews).toHaveLength(1);

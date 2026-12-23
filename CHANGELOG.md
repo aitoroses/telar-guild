@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.75.44](https://github.com/aitoroses/telar-guild/compare/v0.75.43...v0.75.44) (2026-12-23)
+
+
+### Bug Fixes
+
+* **retro:** preserve verdict order and link observations to the chief review ([0351b79](https://github.com/aitoroses/telar-guild/commit/0351b798e301764311d123a402eed5630b715fa1))
+* **retro:** preserve verdict order and link observations to the chief review ([7767398](https://github.com/aitoroses/telar-guild/commit/7767398ee4e4db4aff0a807aeea27075133fcf41))
+
 ## [0.75.43](https://github.com/aitoroses/telar-guild/compare/v0.75.42...v0.75.43) (2026-12-23)
 
 

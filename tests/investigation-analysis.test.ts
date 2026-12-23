@@ -830,6 +830,64 @@ describe("investigation evidence", () => {
       "interview",
     );
   });
+  it("uses the cited interview for the same turn in a focused Retro without another planning call", () => {
+    const { io, interviews } = fixture();
+    const report = { basis: "interview", evidence: [{ kind: "fact", id: "f-000032" }] };
+    const prior = {
+      project: retro.project,
+      protocol: "retro",
+      state: "closed",
+      case: "c-000020",
+      targetOutcome: sample.case,
+      summary: "Checked /home/.../source",
+      report,
+    };
+    const task = {
+      ...retro,
+      mode: "retro",
+      targetOutcome: sample.case,
+      prompt: "What changed since c-000020?",
+    };
+    const prompts: object[] = [];
+    const run = (change: object) =>
+      analyze(task, {
+        ...io,
+        query: ([name]) =>
+          name === "retro-window"
+            ? [
+                sample,
+                { ...prior, case: "c-000021", summary: "More recent" },
+                { ...prior, ...change },
+              ]
+            : [],
+        ask(prompt, context) {
+          prompts.push(context);
+          return io.ask(prompt, context);
+        },
+      });
+    const result = run({});
+    expect(prompts).toMatchObject([
+      {
+        basis: "records",
+        priorRetro: { case: prior.case, summary: "Checked [private path]" },
+      },
+    ]);
+    expect(interviews).toEqual([]);
+    expect(result).not.toHaveProperty("interview");
+    expect(record(result["report"])["evidence"]).toContainEqual(
+      expect.objectContaining({ kind: "case", id: prior.case }),
+    );
+    for (const change of [
+      { case: "c-0000200" },
+      { project: "other" },
+      { targetOutcome: "c-000003" },
+      { state: "open" },
+      { report: { ...report, basis: "partial" } },
+      { report: { ...report, evidence: [{ kind: "fact", id: "f-000012" }] } },
+    ])
+      expect(run(change)).toHaveProperty("interview");
+  });
+
   it("prefers new work in a full window even when a covered delivery reopened", () => {
     const { io, interviews } = fixture();
     const fresh = {

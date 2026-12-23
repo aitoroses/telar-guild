@@ -372,8 +372,15 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       ((r["cancellation"] != null ? focused : r["state"] === "closed") ||
         (work && target && task["mode"] === "participation")),
   );
+  const requested = new Set<string>(retro ? objective.match(/\b[cf]-\d+\b/gu) : []);
+  // A new question may need a new interview. Reuse only the cited records for that turn.
   const covered =
-    retro && !objective.trim() && !work ? earlierInterviews(rows, project) : undefined;
+    retro && !work && (focused || !objective.trim())
+      ? earlierInterviews(
+          focused ? rows.filter((row) => requested.has(brief(row["case"]))) : rows,
+          project,
+        )
+      : undefined;
   const priorFor = (row: Row) =>
     covered?.get(brief(row["case"]) + "/" + brief(participant(row, "")?.["fact"]));
   const fresh = covered?.size ? candidates.filter((row) => !priorFor(row)) : candidates;
@@ -409,7 +416,6 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     if (!/^f-\d+$/u.test(fact)) throw new Error("Invalid cancellation reference");
     evidence.push({ kind: "fact", id: fact, title: "Outcome withdrawn" });
   }
-  const requested = new Set<string>(retro ? objective.match(/\b[cf]-\d+\b/gu) : []);
   const decisions = trajectory(data, requested);
   const turn = participant(chosen, work);
   const requestedRoleDecisions = decisions

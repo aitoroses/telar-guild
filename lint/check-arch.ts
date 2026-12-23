@@ -207,7 +207,7 @@ function patternNames(pattern: unknown, out: string[]): void {
 }
 
 function statementNames(statement: unknown, out: string[]): void {
-  if (!isAstNode(statement)) return;
+  if (!isAstNode(statement) || statement["declare"] === true) return;
   switch (statement.type) {
     case "VariableDeclaration":
       for (const d of Array.isArray(statement["declarations"]) ? statement["declarations"] : []) {
@@ -232,9 +232,23 @@ function statementNames(statement: unknown, out: string[]): void {
   }
 }
 
+function hoistedVarNames(node: unknown, out: string[]): void {
+  if (!isAstNode(node) || FUNCTION_NODE_TYPES.has(node.type) || node["declare"] === true) return;
+  if (node.type === "VariableDeclaration" && node["kind"] === "var") statementNames(node, out);
+  for (const [k, child] of Object.entries(node)) {
+    if (k === "start" || k === "end" || k === "type") continue;
+    if (Array.isArray(child)) {
+      for (const item of child) hoistedVarNames(item, out);
+    } else if (isAstNode(child)) {
+      hoistedVarNames(child, out);
+    }
+  }
+}
+
 function scopeNames(node: AstNode): readonly string[] {
   const out: string[] = [];
   if (FUNCTION_NODE_TYPES.has(node.type)) {
+    hoistedVarNames(node["body"], out);
     patternNames(node["id"], out);
     for (const param of Array.isArray(node["params"]) ? node["params"] : []) {
       patternNames(param, out);
@@ -252,6 +266,7 @@ function scopeNames(node: AstNode): readonly string[] {
     node.type === "BlockStatement" ||
     node.type === "StaticBlock"
   ) {
+    if (node.type === "Program") hoistedVarNames(node, out);
     for (const statement of Array.isArray(node["body"]) ? node["body"] : []) {
       statementNames(statement, out);
     }
@@ -261,7 +276,7 @@ function scopeNames(node: AstNode): readonly string[] {
 
 function isGlobalDateReference(node: AstNode, parent: AstNode | null, parentKey: string): boolean {
   if (node.type !== "Identifier" || node["name"] !== "Date" || parent === null) return false;
-  if (parentKey === "key" || parentKey === "label") return false;
+  if (parentKey === "key" || parentKey === "label" || parentKey === "exported") return false;
   if (parent.type === "MemberExpression" && parentKey === "property") {
     return parent["computed"] === true;
   }
@@ -280,7 +295,7 @@ function collectGlobalDateUses(file: string, source: string, program: unknown): 
   const uses: string[] = [];
   const bound: string[] = [];
   function visit(node: unknown, parent: AstNode | null, parentKey: string): void {
-    if (!isAstNode(node)) return;
+    if (!isAstNode(node) || node["declare"] === true) return;
     const names = scopeNames(node);
     bound.push(...names);
     if (

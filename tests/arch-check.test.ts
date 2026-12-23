@@ -191,4 +191,27 @@ describe("lint/check-arch: global Date in production modules", () => {
       "modules/world/observers/mixed.ts:2",
     ]);
   });
+
+  it("treats ambient declarations as unbound, export aliases as names and var as function-scoped", () => {
+    const f = "modules/world/observers/control.ts";
+    expect(
+      report({
+        [f]: [
+          "declare const Date: { parse(value: string): number };",
+          "export function readClock(value: string) { return Date.parse(value); }",
+        ].join("\n"),
+      }),
+    ).toEqual([`${f}:2`]);
+    expect(report({ [f]: 'export type * as Date from "../iso-time.ts";' })).toEqual([]);
+    expect(
+      report({
+        [f]: [
+          "export function local(flag: boolean) {",
+          "  if (flag) { var Date = { now: () => 1 }; }",
+          "  return Date?.now();",
+          "}",
+        ].join("\n"),
+      }),
+    ).toEqual([]);
+  });
 });

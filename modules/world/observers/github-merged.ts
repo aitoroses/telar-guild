@@ -8,6 +8,7 @@ import {
 } from "telar/spec";
 import { githubPullObserver, type GithubPullParams } from "telar/std";
 import { GITHUB_TOKEN_SECRET_REF } from "../grants.ts";
+import { parseIsoMs } from "../iso-time.ts";
 import {
   GITHUB_PAGE_SIZE,
   GithubGateBlockedError,
@@ -17,7 +18,6 @@ import {
   isRec,
   nonEmpty,
   normalizeEvidenceAt,
-  parseIsoMs,
   resolveGithubPullTarget,
   type GhFetch,
   type Rec,

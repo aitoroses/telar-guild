@@ -8,6 +8,7 @@ import {
 } from "telar/spec";
 import type { GithubPullEntry, GithubPullParams } from "telar/std";
 import { GITHUB_TOKEN_SECRET_REF } from "../grants.ts";
+import { parseIsoMs } from "../iso-time.ts";
 
 export const SLUG_RE: RegExp = /^[^\s/?#]+$/;
 export const SHA40_RE: RegExp = /^[0-9a-f]{40}$/i;
@@ -22,38 +23,6 @@ export const isRec = (value: unknown): value is Rec =>
   Predicate.isObject(value) && !Array.isArray(value);
 export const nonEmpty = (value: unknown): string | undefined =>
   typeof value === "string" && value.length > 0 ? value : undefined;
-
-const ISO_TS_RE =
-  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3})\d*)?(Z|[+-]\d{2}:\d{2})$/;
-
-/** QuickJS-pure ISO-8601 timestamp parser (QuickJS sandboxes omit wall-clock `Date`). */
-export function parseIsoMs(iso: string): number | undefined {
-  const m = ISO_TS_RE.exec(iso);
-  if (m === null) return undefined;
-  const year = Number(m[1]);
-  const month = Number(m[2]);
-  const day = Number(m[3]);
-  const hour = Number(m[4]);
-  const minute = Number(m[5]);
-  const second = Number(m[6]);
-  const ms = m[7] === undefined ? 0 : Number(m[7].padEnd(3, "0"));
-  const tz = m[8] ?? "Z";
-  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
-    return undefined;
-  }
-  const y = month <= 2 ? year - 1 : year;
-  const era = Math.floor(y / 400);
-  const yoe = y - era * 400;
-  const doy = Math.floor((153 * (month + (month > 2 ? -3 : 9)) + 2) / 5) + day - 1;
-  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
-  const days = era * 146097 + doe - 719468;
-  let offsetMin = 0;
-  if (tz !== "Z") {
-    const sign = tz[0] === "-" ? -1 : 1;
-    offsetMin = sign * (Number(tz.slice(1, 3)) * 60 + Number(tz.slice(4, 6)));
-  }
-  return (((days * 24 + hour) * 60 + minute - offsetMin) * 60 + second) * 1000 + ms;
-}
 
 function pad2(n: number): string {
   return String(n).padStart(2, "0");

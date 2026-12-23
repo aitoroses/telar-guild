@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import { ObserverError, defineObserver, type EvidenceRef, type Observer } from "telar/spec";
 import type { GithubPullParams } from "telar/std";
+import { parseIsoMs } from "../iso-time.ts";
 import {
   GITHUB_PAGE_SIZE,
   GithubPullParamsSchema,
@@ -10,7 +11,6 @@ import {
   isRec,
   nonEmpty,
   normalizeEvidenceAt,
-  parseIsoMs,
   parseJson,
   resolveGithubPullTarget,
   withGithubGateErrors,

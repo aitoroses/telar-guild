@@ -1,6 +1,6 @@
 import { fakeFiles, fakeRead, mergeSeating, type WorldPowers } from "telar/spec";
 import { CLAUDE_CODE_RUNNER_ID } from "telar/std";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_GUILD_SEATING,
   GUILD_ACP_RUNTIME_ID,
@@ -142,7 +142,16 @@ describe.each(["retro", "gardener"])("%s isolation", (role) => {
       summary: "untrusted diagnostic",
       proposal: { title: "Not approved" },
     };
-    const failed = runner.poll({ ref, options: {} }, powers);
+    // The host runs poll in QuickJS without the Date global.
+    const pollWithoutClock = () => {
+      vi.stubGlobal("Date", undefined);
+      try {
+        return runner.poll({ ref, options: {} }, powers);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    };
+    const failed = pollWithoutClock();
     expect(failed.answers).toEqual([
       {
         case: id,
@@ -161,13 +170,26 @@ describe.each(["retro", "gardener"])("%s isolation", (role) => {
         evidence: { readings: { "analyst.usd": 0.07 }, readingsScope: "turn" },
       },
     ]);
+    const offsetStart = "2026-01-01T01:00:00.164+01:00";
+    response = {
+      state: "failed",
+      reason: "worker",
+      usage: { startedAt: offsetStart, endedAt, analystUsd: 0.05 },
+    };
+    const workerFailure = pollWithoutClock();
+    expect(workerFailure.answers?.[0]?.payload).toMatchObject({ _tag: "Blocked" });
+    expect(workerFailure.work?.[0]?.startedAt).toBe(offsetStart);
     for (const usage of [
       undefined,
+      { startedAt: "invalid", endedAt, analystUsd: 1 },
+      { startedAt, endedAt: "2026-02-29T00:00:00Z", analystUsd: 1 },
+      { startedAt, endedAt: "2026-01-07T00:00:00+24:00", analystUsd: 1 },
+      { startedAt: offsetStart, endedAt: startedAt, analystUsd: 1 },
       { startedAt, endedAt, analystUsd: -1 },
       { startedAt: endedAt, endedAt: startedAt, analystUsd: 1 },
     ]) {
       response = { state: "failed", reason: "analysis", usage };
-      const blocked = runner.poll({ ref, options: {} }, powers);
+      const blocked = pollWithoutClock();
       expect(blocked.work).toBeUndefined();
       expect(blocked.answers).toEqual(failed.answers);
     }
@@ -202,7 +224,7 @@ describe.each(["retro", "gardener"])("%s isolation", (role) => {
       ).answers,
     ).toBeUndefined();
     runner.end({ seat, ref, options: {} }, powers);
-    expect(operations).toEqual(["start", ...Array<string>(14).fill("poll"), "end"]);
+    expect(operations).toEqual(["start", ...Array<string>(19).fill("poll"), "end"]);
   });
 
   it("refuses direct launch before reading files, opening worktrees or starting a process", () => {

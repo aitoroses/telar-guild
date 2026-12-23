@@ -8,6 +8,7 @@ import {
   type RunnerSeatRef,
   type WorldPowers,
 } from "telar/spec";
+import { parseIsoMs } from "./iso-time.ts";
 
 /** Ordinary ACP and shell seats inherit authority an investigator must never get. */
 export const investigationSeats = {
@@ -60,6 +61,12 @@ const isSubtotal = Schema.is(
     analystUsd: cost,
   }),
 );
+function ordered(startedAt: string, endedAt: string) {
+  const start = parseIsoMs(startedAt);
+  const end = parseIsoMs(endedAt);
+  return start !== undefined && end !== undefined && start <= end;
+}
+
 const decode = Schema.decodeUnknownSync(
   Schema.fromJsonString(
     Schema.Union([
@@ -138,7 +145,7 @@ function poll(ref: string, powers: WorldPowers): RunnerReport {
       answers: [{ case: id, payload: { _tag: "Blocked", summary } }],
       ...(isSubtotal(result.usage) &&
       Number.isFinite(result.usage.analystUsd) &&
-      Date.parse(result.usage.startedAt) <= Date.parse(result.usage.endedAt)
+      ordered(result.usage.startedAt, result.usage.endedAt)
         ? { work: work(ref, id, result.usage) }
         : {}),
     };

@@ -7,13 +7,20 @@ import {
   type objectives,
   retroParticipations,
 } from "../../queries/index.ts";
-import { finding, approved, builderTurn, interviewTurn } from "./improvement-fixtures.ts";
+import {
+  finding,
+  approved,
+  builderTurn,
+  interviewTurn,
+  project,
+  objectiveRow,
+  budgetRow,
+} from "./improvement-fixtures.ts";
 import { bindChildOn, driveOutcome } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import { CLARITY_CLEAR_ANSWER, type NamedScenarioFile } from "./tracer-fixtures.ts";
 
-const project = "demo-app";
 const repo = finding.target;
 const reason = approved.decisions[0].why;
 const retroFinding = { ...finding, category: "process" };
@@ -160,7 +167,7 @@ export function improvementScenarios(
       {
         expect: {
           states: { $r: "analyzing" },
-          caseData: { $r: { trials: [{ ...pair, fact: "f-000013" }], observations: [] } },
+          data: { $r: { trials: [{ ...pair, fact: "f-000016" }], observations: [] } },
         },
       },
     )
@@ -243,7 +250,7 @@ export function improvementScenarios(
       {
         expect: {
           states: { $focused: "closed" },
-          caseData: { $focused: resolved },
+          data: { $focused: resolved },
           trail: noChild,
         },
       },
@@ -310,7 +317,13 @@ export function improvementScenarios(
         { case: "$r", seat: "$retro", payload: submitted },
         {
           bind: { $topic: bindChildOn("$a", "conversation", "topic") },
-          expect: { states: { $r: "triaging-2" } },
+          expect: {
+            states: { $r: "triaging-2" },
+            data: {
+              $r: { summary: submitted.summary },
+              $topic: { title: "Review 2 retro proposals", improvementRun: "$r" },
+            },
+          },
         },
       )
       .answer(
@@ -330,7 +343,7 @@ export function improvementScenarios(
           },
           expect: {
             states: { $r: "triaging-1", $i: "delivering" },
-            caseData: {
+            data: {
               $i: { project, title: finding.title, doneWhen: finding.doneWhen },
               $o: { approvalTerms: approved.reason },
             },
@@ -381,7 +394,7 @@ export function improvementScenarios(
         bind: { $next: { kind: "case", protocol: "outcome", forRole: "lead", index: -1 } },
         expect: {
           states: { $i: "redelivering", $next: "designing" },
-          caseData: {
+          data: {
             $next: {
               project,
               title: finding.title,
@@ -587,7 +600,7 @@ export function improvementScenarios(
         },
         expect: {
           states: { $g: "closed", $i: "delivering" },
-          caseData: { $o: { approvalTerms: reason } },
+          data: { $o: { approvalTerms: reason } },
         },
       },
     )
@@ -629,7 +642,15 @@ export function improvementScenarios(
     })
     .answer(
       { case: "$g", seat: "$gardener", payload: submitted },
-      { bind: { $topic: bindChildOn("$a", "conversation", "topic") } },
+      {
+        bind: { $topic: bindChildOn("$a", "conversation", "topic") },
+        expect: {
+          data: {
+            $g: { summary: submitted.summary },
+            $topic: { title: finding.title, improvementRun: "$g" },
+          },
+        },
+      },
     )
     .answer(
       { case: "$g", seat: "$cos", payload: { _tag: "AcceptHygiene", reason } },
@@ -793,42 +814,6 @@ export function improvementScenarios(
       { expect: { states: { $report: "closed", $ritual: "closed" } } },
     )
     .build();
-  const budgetRow = {
-    elapsedMs: 120_000,
-    knownUsd: null,
-    limitReason: "",
-    maxCostUsd: null,
-    maxElapsedMinutes: null,
-    maxReopenRounds: null,
-    mode: "unconfigured",
-    project,
-    reopens: 0,
-    root: "c-000005",
-    state: "designing",
-    turns: 0,
-    unknownTurns: 0,
-  };
-  const objectiveRow = (next: string) => ({
-    acceptance: finding.doneWhen,
-    at: 1_767_225_720_000,
-    attempts: 2,
-    elapsedMs: 120_000,
-    evidence: "f-000072",
-    interrupted: 0,
-    knownUsd: null,
-    maxCostUsd: null,
-    maxElapsedMinutes: null,
-    maxReopenRounds: null,
-    next,
-    objective: finding.title,
-    project,
-    reopens: 0,
-    risk: "stopped attempt",
-    root: "c-000005",
-    spec: null,
-    state: "designing",
-    unknownTurns: 0,
-  });
   const withdrawalProofs = (next: string) =>
     [
       { view: deliveryBudget, args: { case: "all" }, rows: [budgetRow] },

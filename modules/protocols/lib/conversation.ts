@@ -55,6 +55,31 @@ export interface ConversationProtocolOptions {
   readonly areaMaxExchanges: Readonly<Record<string, number>>;
   readonly projectIds: readonly string[];
   readonly federation?: boolean;
+  readonly investigations?: boolean;
+}
+
+function dialogDisplay(
+  data: typeof conversationData | typeof federatedConversationData | typeof escalationData,
+  opts: ConversationProtocolOptions & { readonly notifyLead: boolean },
+) {
+  const esc = escalationData;
+  return opts.notifyLead
+    ? {
+        title: guide`${data.title}`,
+        fields: [esc.project, esc.area, esc.doneWhen, esc.escalationQuestion, esc.notes],
+        sections: [DECISIONS_SECTION],
+      }
+    : {
+        title: guide`${data.title}`,
+        fields: [
+          data.area,
+          data.kind,
+          data.doneWhen,
+          ...(opts.investigations ? [data.improvementRun] : []),
+          data.notes,
+        ],
+        sections: [DECISIONS_SECTION],
+      };
 }
 
 function buildDialogProtocol(
@@ -186,8 +211,6 @@ function buildDialogProtocol(
         }),
       ];
 
-  const esc = escalationData;
-
   return protocol(name, {
     states: allowDelegation
       ? [
@@ -205,17 +228,7 @@ function buildDialogProtocol(
     ...(opts.notifyLead ? {} : { standing: ["talking"] }),
     ...(upcaster === undefined ? {} : { upcaster }),
     data,
-    display: opts.notifyLead
-      ? {
-          title: guide`${data.title}`,
-          fields: [esc.project, esc.area, esc.doneWhen, esc.escalationQuestion, esc.notes],
-          sections: [DECISIONS_SECTION],
-        }
-      : {
-          title: guide`${data.title}`,
-          fields: [data.area, data.kind, data.doneWhen, data.notes],
-          sections: [DECISIONS_SECTION],
-        },
+    display: dialogDisplay(data, opts),
     guide: opts.notifyLead
       ? guide`Escalates a lead's question or bound limit to the chief of staff.`
       : guide`Holds a topic conversation with the User and opens outcomes.`,

@@ -1,3 +1,8 @@
+import type { View } from "telar/spec";
+import type { deliveryBudget, objectives } from "../../queries/index.ts";
+
+type Row<V> = V extends View<infer T, infer _Args> ? T : never;
+
 export const finding = {
   _tag: "Propose",
   key: "duplicate-import",
@@ -56,3 +61,41 @@ export const interviewTurn = {
     ],
   },
 } as const;
+
+export const project = "demo-app";
+export const budgetRow: Row<typeof deliveryBudget> = {
+  elapsedMs: 120_000,
+  knownUsd: null,
+  limitReason: "",
+  maxCostUsd: null,
+  maxElapsedMinutes: null,
+  maxReopenRounds: null,
+  mode: "unconfigured",
+  project,
+  reopens: 0,
+  root: "c-000005",
+  state: "designing",
+  turns: 0,
+  unknownTurns: 0,
+};
+export const objectiveRow = (next: string): Row<ReturnType<typeof objectives>> => ({
+  acceptance: finding.doneWhen,
+  at: 1_767_225_720_000,
+  attempts: 2,
+  elapsedMs: 120_000,
+  evidence: "f-000072",
+  interrupted: 0,
+  knownUsd: null,
+  maxCostUsd: null,
+  maxElapsedMinutes: null,
+  maxReopenRounds: null,
+  next,
+  objective: finding.title,
+  project,
+  reopens: 0,
+  risk: "stopped attempt",
+  root: "c-000005",
+  spec: null,
+  state: "designing",
+  unknownTurns: 0,
+});

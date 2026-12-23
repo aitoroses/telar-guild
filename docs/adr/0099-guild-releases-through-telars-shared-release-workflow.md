@@ -17,6 +17,41 @@ One definition serves both repos, so a fix to the release path lands once and re
 
 Amended
 
+## Checking a Guild release
+
+**Implementation gap observed on 2026-12-23.** The December 13 amendment below
+requires green CI on the release PR head. Guild releases v0.75.42 through
+v0.75.47 merged without that evidence. A successful publication alone
+cannot establish that the PR passed CI.
+
+Check three commits separately. For example, [PR #573](https://github.com/aitoroses/telar-guild/pull/573)
+has the following evidence.
+
+| Commit           | What to check                                                   | Result for v0.75.47                                                                                                            |
+| ---------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Parent on `main` | `ci.yml` succeeded before merge                                 | [Passed](https://github.com/aitoroses/telar-guild/actions/runs/51303021650)                                                    |
+| Release PR head  | A successful `ci.yml` run on this exact revision                | [Failed run with zero jobs](https://github.com/aitoroses/telar-guild/actions/runs/51303326620). No successful run on this head |
+| Merge commit     | The dispatched release built, published and verified the assets | [Passed](https://github.com/aitoroses/telar-guild/actions/runs/51303358773)                                                    |
+
+Use `gh pr view PR --json baseRefOid,headRefOid,mergeCommit` and
+`gh run list --commit SHA --json workflowName,event,conclusion,databaseId`.
+Inspect the jobs with `gh run view RUN --json jobs`. A run with zero jobs
+provides no test result. Open the run summary to find out why. For these six
+PRs, GitHub reported that all 18 runs expired while awaiting approval.
+Check the release run on the merge commit before
+deciding whether publication failed. Keep any missing PR check visible.
+
+The [Guild caller](../../.github/workflows/release.yml) omits `major_compat_sha`.
+The [shared workflow at the observed revision](https://github.com/aitoroses/telar/blob/57bd32acb4c6761640f0fbc24fbc860a791d6cc1/.github/workflows/release-pr.yml)
+defaults it to `unchecked`, which skips the release PR CI gate. The merge
+still checks the title and matches the current PR head. The
+[routing check](../../scripts/check-release-merge.sh) verifies which events
+start jobs. It cannot establish that the shared workflow waits for PR CI.
+In the separately pinned Telar checkout, [test M5](https://github.com/aitoroses/telar/blob/124cbc46014a5b5eee1dbf3d6405f41c1bcb14c6/scripts/release-cut-test.sh#L445-L451)
+explicitly expects a direct merge for the default input. See
+[ADR 0140](0140-report-slow-checks-on-the-command-that-runs-them.md)
+for how Guild runs that suite.
+
 ## Amended
 
 Successor: [ADR 0140](0140-report-slow-checks-on-the-command-that-runs-them.md)

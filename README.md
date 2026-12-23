@@ -159,7 +159,7 @@ Run `just check` before opening a PR. It uses the [pinned Telar release](telar-p
 
 To develop against a local Telar checkout, follow [Telar's build instructions](https://github.com/aitoroses/telar/blob/main/AGENTS.md). Build the CLI and run `pnpm --dir packages/telar build` there. In Guild, run `pnpm add -D telar@link:<checkout>/packages/telar` and set `TELAR_BIN` to the built executable. CI uses the pinned release.
 
-Releases come from [telar's shared release workflow](docs/adr/0099-guild-releases-through-telars-shared-release-workflow.md). release-please keeps a release PR open. The PR merges when `ci.yml` passes on its current head, and a 10-minute tick retries any merge that was missed. The merge commit cuts the release.
+Guild uses Telar's shared release workflow. It checks CI on `main`, merges the release PR at its exact head and dispatches publication on the merge commit. The current workflow can merge without a successful CI run on the release PR itself. [Check each commit separately](docs/adr/0099-guild-releases-through-telars-shared-release-workflow.md#checking-a-guild-release) when investigating a release.
 
 Each release includes `guild.telar.json`, `installation.mjs` and `installation.d.mts`. Verify any downloaded artifact with `gh attestation verify <file> --repo aitoroses/telar-guild`. See [pin updates](docs/adr/0092-guild-opens-a-pin-bump-pr-for-each-telar-release.md).
 

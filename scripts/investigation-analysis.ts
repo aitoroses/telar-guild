@@ -563,22 +563,37 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     const fact = text(turn["fact"]);
     if (!/^s-\d+$/u.test(seat) || !/^f-\d+$/u.test(fact)) throw new Error("Invalid participant");
     const plan = io.ask(
-      "Find the gap in the objective that only the participant can clarify. Return one open question about the evidence they used, or null if the records suffice. Cover the requestedRoleDecisions separately in that question. A later turn lets you ask about earlier attempts. Do not assume who made a decision, suggest an answer or request actions or private data. Return JSON {question:string|null}.",
-      { ...context, role: turn["role"], result: turn["result"] },
+      "Elicit unaided recall. Return one open question or null if records suffice. Use later reviews only to choose the topic. Ask which examples and evidence the participant used at the time. Never name examples from reviews or give hints. Describe requestedRoleDecisions by action and attempt without IDs. Do not assume authorship or request actions or private data. Return JSON {question:string|null}.",
+      {
+        ...context,
+        role: turn["role"],
+        result: turn["result"],
+        // Keep the outcome visible. Reserve the reviewers' explanations for verification.
+        earlierFindings: undefined,
+        cancellation: cancellation && { fact: cancellation["fact"] },
+        escalations: escalations.map((link) => ({
+          id: link.id,
+          state: link.state,
+          closure: link.closure && { fact: link.closure.fact },
+        })),
+      },
     );
     if (plan["question"] !== null) {
-      question = text(plan["question"], 600);
+      const proposed = text(plan["question"], 600);
+      question = /\b[cfs]-\d+\b/u.test(proposed)
+        ? "What evidence informed your decisions at each attempt, and what was still uncertain at the time?"
+        : proposed;
       response = io.interview(seat, fact, question);
       if (response) evidence.push({ kind: "fact", id: fact, title: "Participant work" });
     }
   }
   const basis = response ? "interview" : question ? "partial" : "records";
   const note = response
-    ? "Include recollection and verification strings. Verify the recollection against the records. Flag any requestedRoleDecisions the answer leaves unexplained. Keep each claim with its own attempt. Leave linked decision citations to the worker."
+    ? "Include recollection and verification strings. Check each attempt against records. Flag unexplained requestedRoleDecisions. Interview restrictions and missing memories say nothing about access or actions during the work. Leave linked citations to the worker."
     : "";
   const fields = retro ? "category" : "layerShift,empiricalEvidence";
   const report = retro
-    ? "Include environment, assignment and project strings about what helped or hindered the decision. An escalation closure records the final reply even when decisions are empty. Without either, the reply is unknown. Only a recorded decision can establish approval. Attribute requirements to the earliest supplied text that states them, never to references alone. Check review titles against details. Summarize the decision and its limits. Leave source coverage, elapsed time and spend to the worker."
+    ? "Include environment, assignment and project strings about what helped or hindered the decision. Escalation closure records the final reply even with no decisions. Without either, the reply is unknown. Only a recorded decision can establish approval. Attribute requirements to the earliest supplied text stating them. Keep assignment limits specific to the assignment. Check review titles against details. Summarize the decision and limits. Leave coverage, time and spend to the worker."
     : "";
   const result = io.ask(
     goal +

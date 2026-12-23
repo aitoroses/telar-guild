@@ -257,11 +257,14 @@ describe("investigation evidence", () => {
             requestedRoleDecisions: ["f-000014", "f-000020"],
             decisions: decisions.map(({ fact }) => ({ fact })),
           });
-          return io.ask(instruction, context);
+          return "response" in context
+            ? io.ask(instruction, context)
+            : { question: "Why f-000014 in c-000004?" };
         },
       },
     );
-    expect(interviews).toEqual([["s-000002", "f-000032", "What told you it was ready?"]]);
+    expect(interviews).toEqual([["s-000002", "f-000032", expect.stringContaining("evidence")]]);
+    expect(interviews[0]?.[2]).not.toMatch(/[fc]-\d+/u);
   });
   it("uses the verified integration as a separate source from the build head", () => {
     const { io } = fixture();
@@ -312,7 +315,10 @@ describe("investigation evidence", () => {
       ...io,
       query: () => [withdrawn],
       ask(instruction: string, evidence: object) {
-        expect(evidence).toMatchObject({ cancellation, recordedOutcomeUsd: null });
+        expect(evidence).toMatchObject({ recordedOutcomeUsd: null });
+        expect(record(evidence)["cancellation"]).toEqual(
+          "response" in evidence ? cancellation : { fact: cancellation.fact },
+        );
         expect(evidence).not.toHaveProperty("follow");
         return io.ask(instruction, evidence);
       },
@@ -394,12 +400,15 @@ describe("investigation evidence", () => {
             recordedOutcomeUsd: 1.25,
             outcomeElapsedMs: 12000,
             decisions: [{ choices }],
-            earlierFindings: [
-              row.findings[0],
-              current
-                ? { case: latest, title, detail: "Check now runs. See [private path]" }
-                : row.findings[1],
-            ],
+            earlierFindings:
+              "response" in context
+                ? [
+                    row.findings[0],
+                    current
+                      ? { case: latest, title, detail: "Check now runs. See [private path]" }
+                      : row.findings[1],
+                  ]
+                : undefined,
           });
           return io.ask(prompt, context);
         },
@@ -505,7 +514,8 @@ describe("investigation evidence", () => {
         },
         ask(prompt, context) {
           const findings = record(context)["earlierFindings"];
-          if (task === retro) {
+          if (!("response" in context)) expect(findings).toBeUndefined();
+          else if (task === retro) {
             expect(findings).toEqual([{ ...row, detail, state: "ready", reader: "reviewer" }]);
           } else expect(findings).toEqual([row]);
           return io.ask(prompt, context);
@@ -627,16 +637,21 @@ describe("investigation evidence", () => {
       ask(prompt, context) {
         expect(context).toMatchObject({
           approvalTerms: "Use [private path] before starting",
-          escalations: [
-            {
-              id: "c-000022",
-              state: "closed",
-              question: "Can [private path] count as assigned?",
-              closure: { fact: "f-000041", reason: "Stop. No [private path] available." },
-              decisions: [],
-            },
-          ],
+          escalations:
+            "response" in context
+              ? [
+                  {
+                    id: "c-000022",
+                    state: "closed",
+                    question: "Can [private path] count as assigned?",
+                    closure: { fact: "f-000041", reason: "Stop. No [private path] available." },
+                    decisions: [],
+                  },
+                ]
+              : [{ id: "c-000022", state: "closed", closure: { fact: "f-000041" } }],
         });
+        if (!("response" in context))
+          expect(JSON.stringify(context)).not.toMatch(/assigned|available/u);
         return io.ask(prompt, context);
       },
     });

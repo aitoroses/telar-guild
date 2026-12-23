@@ -38,6 +38,7 @@ const verdict = Schema.Struct({
 });
 
 interface RetroRow extends ContextRow {
+  readonly openedSeq: number;
   readonly verdicts: readonly {
     readonly case: string;
     readonly reader: string;
@@ -115,6 +116,7 @@ const context = {
 const gardenRow = Schema.Struct(context);
 const retroRow = Schema.Struct({
   ...context,
+  openedSeq: Schema.Int,
   verdicts: Schema.fromJsonString(Schema.Array(verdict)),
   merged: Schema.NullOr(Schema.fromJsonString(Schema.Struct({ commit: text, fact: text }))),
   cancellation: Schema.NullOr(
@@ -263,6 +265,7 @@ const work = `${attributedWork}
   ),`;
 
 const retroColumns = `,
+  c.seq AS openedSeq,
   c.withdrawal AS cancellation,
   (SELECT json_group_array(json_object(
       'case', r.id, 'reader', json_extract(r.data,'$.reader'), 'round', json_extract(r.data,'$.round'),
@@ -369,6 +372,7 @@ export const retroWindow: View<
   row: Schema.toStandardSchemaV1(retroRow),
   columns: {
     ...columns,
+    openedSeq: "count",
     cancellation: "json",
     verdicts: "json",
     merged: "json",

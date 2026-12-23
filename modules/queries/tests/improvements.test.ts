@@ -141,6 +141,7 @@ describe("improvement views", () => {
       {
         action: "wait",
         state: "observing",
+        outcomeClosedSeq: 4,
         after: [],
         observationReason: "Need more deliveries",
         observations: [{ ...observations[3], retro: "check", conclusion }],

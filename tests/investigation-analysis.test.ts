@@ -725,6 +725,32 @@ describe("investigation evidence", () => {
       },
     });
   });
+  it("finds the newest eligible delivery by trail order when timestamps tie", () => {
+    const { io } = fixture();
+    const run = (ends: (number | null)[]) =>
+      analyze(retro, {
+        ...io,
+        query: ([view]) =>
+          view === "improvement-history"
+            ? ends.map((outcomeClosedSeq, i) => ({
+                state: "observing",
+                outcomeState: "closed",
+                project: "app",
+                improvement: "c-00001" + i,
+                outcome: "c-00002" + i,
+                outcomeClosedSeq,
+              }))
+            : [{ ...sample, at: 100, elapsedMs: 0, openedSeq: 8 }],
+        closedAt: () => {
+          throw new Error("Unnecessary lookup");
+        },
+        ask: (prompt, context) => ({ ...io.ask(prompt, context), observation: "One round" }),
+      });
+    expect(run([9, null, 8, 7, 6])).toMatchObject({
+      observation: { improvement: "c-000013", sample: sample.case },
+    });
+    expect(run([null, 8, 9])).not.toHaveProperty("observation");
+  });
   it("only observes a comparable later sample once and never lets the analyst choose its IDs", () => {
     const { io } = fixture();
     const pending = {

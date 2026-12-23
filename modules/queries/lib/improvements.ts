@@ -22,6 +22,7 @@ interface ImprovementRow {
   readonly improvement: string | null;
   readonly outcome: string | null;
   readonly outcomeState: string | null;
+  readonly outcomeClosedSeq: number | null;
   readonly project: string;
   readonly repo: string | null;
   readonly mode: string;
@@ -88,6 +89,7 @@ const row: Schema.Decoder<ImprovementRow> = Schema.Struct({
   improvement: optional,
   outcome: optional,
   outcomeState: optional,
+  outcomeClosedSeq: Schema.NullOr(Schema.Int),
   project: text,
   repo: optional,
   mode: text,
@@ -175,6 +177,9 @@ SELECT COALESCE(CASE WHEN action = 'deliver' THEN outcome END, improvement, run)
        run, (SELECT c.id FROM cases c WHERE c.parent = area_id AND c.protocol = 'conversation'
              AND json_extract(c.data, '$.improvementRun') = run LIMIT 1) AS ritual,
        improvement, outcome, outcomeState,
+       CASE WHEN outcomeState='closed' THEN (
+         SELECT f.seq FROM facts f WHERE f.case_id=outcome AND +f.kind='case-closed'
+       ) END AS outcomeClosedSeq,
        :project AS project, json_extract(data, '$.repo') AS repo,
        json_extract(data, '$.mode') AS mode, proposal, at,
        json_extract(finding, '$.key') AS key, json_extract(finding, '$.title') AS title,
@@ -207,6 +212,7 @@ const common = {
     improvement: "case",
     outcome: "case",
     outcomeState: "state",
+    outcomeClosedSeq: "count",
     project: "enum",
     repo: "enum",
     mode: "enum",

@@ -203,6 +203,7 @@ describe("retro-window", () => {
     const row = retroWindow.row["~standard"].validate(t.retro("one")[0]);
     expect(row).toMatchObject({
       value: {
+        openedSeq: 1,
         verdicts: [
           { case: "z", reader: "reviewer", round: "first", fact: "answer-z", verdict: "Reopen" },
           { case: "a", reader: "reviewer", round: "next", fact: "answer-a", verdict: "Ready" },

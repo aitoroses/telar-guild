@@ -84,7 +84,7 @@ function investigationVariants(policies: readonly InvestigationPolicy[]) {
           OpenSourceChallenge: {
             ...target,
             prompt: investigationPrompt(
-              "Objective, measurements and verified constraints. Summarize and cite Markdown rules here. One unsupported file blocks the entire request.",
+              "Objective, measurements and verified constraints. Before proposing reuse, check where the input comes from and cite what the caller can access. Summarize and cite Markdown rules here. One unsupported file blocks the entire request.",
             ),
             source: investigationSource,
           },

@@ -609,6 +609,10 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(open?.guide).toContain("comparable cases");
     expect(spec.schemas["area-answer"]).toHaveProperty(
       "variants.OpenSourceChallenge.fields.prompt.schema.description",
+      expect.stringContaining("where the input comes from"),
+    );
+    expect(spec.schemas["area-answer"]).toHaveProperty(
+      "variants.OpenSourceChallenge.fields.prompt.schema.description",
       expect.stringContaining("Markdown"),
     );
     expect(spec.schemas["area-answer"]).toHaveProperty(

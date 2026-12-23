@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.59](https://github.com/aitoroses/telar-guild/compare/v0.75.58...v0.75.59) (2026-12-23)
+
+
+### Bug Fixes
+
+* **retro:** report findings and lead requests from their own records ([#598](https://github.com/aitoroses/telar-guild/issues/598)) ([86d9490](https://github.com/aitoroses/telar-guild/commit/86d9490f0da255112ca115c789d174380332716c))
+
 ## [0.75.58](https://github.com/aitoroses/telar-guild/compare/v0.75.57...v0.75.58) (2026-12-23)
 
 

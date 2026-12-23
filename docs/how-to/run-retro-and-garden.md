@@ -96,6 +96,10 @@ Retro compares the assignment with the constraints and correction requests avail
 
 If a particular decision matters to your Retro, name its fact in the prompt. For example, ask “What changed between f-000025 and f-000041?” On long outcomes the worker keeps the first two records and the final one. Up to four more slots go to the most recent decisions you named, then to other recent decisions. Both passes see the same records in time order. Naming a fact never fetches another case.
 
+To compare a previous change, include its proposal fact or the ID of its investigation, improvement or delivery in the Retro prompt. The worker selects up to ten entries from the project's visible improvement history. Named matches come first, newest first, with a short excerpt of the proposed change. Recent entries fill any remaining places. Compare the decision and result before recommending the same change.
+
+Long assignments and interview replies show the start and end, with `[omitted]` between them. The limits are 1,200 and 3,000 characters respectively. A missing detail may be in the omitted section. Check the original assignment before calling it a gap.
+
 Check the authorization before attributing a mistake. A lead might accept a plan in the first decision and require a prerequisite in the third. For each sampled record, the analyst keeps up to six decisions in full and shortens the reasons. Read the cited fact for further decisions and the complete reasoning.
 
 When adapting `telar case ID --data --json`, return the case data with `caseState` set from the top-level `state`. A closed escalation can have an empty `decisions` list even when the chief replied. Check `telar case ID --story --json` for the reply before concluding that a request went unanswered. Closure alone cannot establish approval.

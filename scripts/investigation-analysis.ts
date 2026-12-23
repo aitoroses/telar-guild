@@ -63,6 +63,39 @@ function constraints(value: unknown): string[] {
   return (Array.isArray(value) ? value.slice(0, 6) : [value]).map(brief).filter(Boolean);
 }
 
+// A named comparison can predate the ten most recent proposals.
+function comparisonHistory(rows: Row[], requested: ReadonlySet<string>) {
+  const selected: Row[] = [];
+  const recent: Row[] = [];
+  for (const row of rows) {
+    const named = ["proposal", "outcome", "case", "run"].filter((key) => {
+      const id = row[key];
+      return typeof id === "string" && requested.has(id);
+    });
+    if (!named.length && recent.length === 10) continue;
+    const entry = {
+      key: brief(row["key"]),
+      title: brief(row["title"]),
+      disposition: row["disposition"],
+      reason: excerpt(row["reason"], 420),
+      result: row["result"],
+      state: row["state"],
+    };
+    if (named.length) {
+      selected.push({
+        ...entry,
+        ...Object.fromEntries(named.map((key) => [key, row[key]])),
+        change: excerpt(row["change"], 500),
+      });
+      if (selected.length === 10) break;
+    } else {
+      recent.push(entry);
+      if (!requested.size && recent.length === 10) break;
+    }
+  }
+  return [...selected, ...recent].slice(0, 10);
+}
+
 // Keep the original design, authorization and final handoff on long cases.
 function sampleDecisions(all: Row[], requested: ReadonlySet<string>) {
   if (all.length <= 7) return all;
@@ -376,7 +409,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     if (!/^f-\d+$/u.test(fact)) throw new Error("Invalid cancellation reference");
     evidence.push({ kind: "fact", id: fact, title: "Outcome withdrawn" });
   }
-  const requested = new Set<string>(retro ? objective.match(/\bf-\d+\b/gu) : []);
+  const requested = new Set<string>(retro ? objective.match(/\b[cf]-\d+\b/gu) : []);
   const decisions = trajectory(data, requested);
   const turn = participant(chosen, work);
   const requestedRoleDecisions = decisions
@@ -426,7 +459,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     id,
     ...(retro ? { buildHead: revision, merged: chosen["merged"] ?? null } : { revision }),
     source,
-    assignment: brief(data["doneWhen"]),
+    assignment: excerpt(data["doneWhen"]),
     limits: constraints(data["outOfScope"]),
     ...(retro
       ? {
@@ -450,14 +483,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     reviewedBuild: brief(data["round"]),
     earlierFindings: retro ? reviewedFindings(findings, chosen, data, io) : findings,
     health: list(chosen["health"]).slice(0, 4),
-    history: history.slice(0, 10).map((r) => ({
-      key: brief(r["key"]),
-      title: brief(r["title"]),
-      disposition: r["disposition"],
-      reason: brief(r["reason"]).slice(0, 420),
-      result: r["result"],
-      state: r["state"],
-    })),
+    history: comparisonHistory(history, requested),
     recent: candidates.slice(0, 10).map((row) => ({
       id: row["case"],
       title: brief(row["title"]),
@@ -521,9 +547,11 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       ...(retro ? { basis } : {}),
       ...(priorRetro ? { priorRetro } : {}),
       question,
-      response:
-        response?.slice(0, 3000) ??
-        (priorRetro ? "Previous report only. No new interview." : "No interview evidence"),
+      response: response
+        ? excerpt(response, 3000)
+        : priorRetro
+          ? "Previous report only. No new interview."
+          : "No interview evidence",
     },
   );
   const summary = text(result["summary"]);

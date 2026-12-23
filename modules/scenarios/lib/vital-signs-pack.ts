@@ -527,6 +527,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
               targetOutcome: null,
               targetWork: null,
               summary: null,
+              conclusion: null,
               report: null,
               turns: [
                 {
@@ -588,6 +589,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
               targetOutcome: null,
               targetWork: null,
               summary: null,
+              conclusion: null,
               report: null,
               turns: [
                 {

@@ -288,7 +288,7 @@ function participant(outcome: Row, work: string) {
 
 // The query puts the newest reports first. A full Retro names its outcome in evidence.
 function earlierInterviews(rows: Row[], project: string) {
-  const interviews = new Map<string, { case: string; summary: string }>();
+  const interviews = new Map<string, { case: string; summary: string; chiefConclusion?: string }>();
   for (const row of rows) {
     const id = brief(row["case"]);
     if (
@@ -315,7 +315,13 @@ function earlierInterviews(rows: Row[], project: string) {
       )
         continue;
       const key = target + "/" + fact;
-      if (!interviews.has(key)) interviews.set(key, { case: id, summary: excerpt(row["summary"]) });
+      if (interviews.has(key)) continue;
+      const chiefConclusion = excerpt(row["conclusion"]);
+      interviews.set(key, {
+        case: id,
+        summary: excerpt(row["summary"]),
+        ...(chiefConclusion ? { chiefConclusion } : {}),
+      });
     }
   }
   return interviews;
@@ -543,6 +549,9 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       note +
       " " +
       report +
+      (priorRetro?.chiefConclusion
+        ? " Check the prior summary against the chief's later conclusion and the recorded evidence."
+        : "") +
       " Compare earlierFindings to the final build and later decisions. A reopened review is not a remaining defect. Separate recollection from verified facts. Do not extrapolate multiple findings on one outcome into a trend. Cite a current gap or return proposal null. Review prior declines and assessments. For Garden require a measured code or tooling observation at the revision, never just review history." +
       (follow
         ? " Assess one sample against follow.signal. Use verdicts in recorded order. Findings can be empty. Keep later corrections and CI results separate from what was known at each verdict. Return observation as a string with the comparable measurement and evidence, including supported zeros. If evidence is missing or not comparable, return observation as {notComparable:string} with the reason. Do not decide overall effectiveness."

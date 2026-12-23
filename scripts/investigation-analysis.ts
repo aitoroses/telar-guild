@@ -349,6 +349,25 @@ function assessment(summary: string, head: string, integrated: string | undefine
   );
 }
 
+// A filtered sentence can contain a valid verdict next to an unverified revision claim.
+// Keep the same ordered evidence in the analyst's input and in the final report.
+function reviewHistory(verdicts: Row[]) {
+  const firstReviewer = verdicts.find((v) => v["reader"] === "reviewer");
+  const reviewOrder = [];
+  const labels = [];
+  for (const [i, v] of verdicts.entries()) {
+    if (i >= 4 && i < verdicts.length - 4 && v !== firstReviewer) {
+      if (labels.at(-1) !== "…") labels.push("…");
+      continue;
+    }
+    const row = take(v, ["case", "reader", "round", "fact", "verdict"]);
+    reviewOrder.push(row);
+    labels.push(`${row["reader"]} ${row["verdict"]} (${row["case"]}, ${row["fact"]})`);
+  }
+  const reviews = labels.length ? ` Reviews · ${labels.join(" → ")}.` : "";
+  return { firstReviewer, reviewOrder, reviews };
+}
+
 export function analyze(task: Row, io: InvestigationIO): Row {
   const role = text(task["ref"]).split(":")[3];
   const retro = role === "retro";
@@ -451,10 +470,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     typeof elapsed === "number" && Number.isSafeInteger(elapsed) && elapsed >= 0 ? elapsed : null;
   const findings = list(chosen["findings"]).slice(-10);
   const verdicts = retro ? list(chosen["verdicts"]) : [];
-  const firstReviewer = verdicts.find((v) => v["reader"] === "reviewer");
-  const reviewOrder = verdicts
-    .filter((v, i) => i < 4 || i >= verdicts.length - 4 || v === firstReviewer)
-    .map((v) => take(v, ["case", "reader", "round", "fact", "verdict"]));
+  const { firstReviewer, reviewOrder, reviews } = reviewHistory(verdicts);
   const consultations = retro ? linkedDecisions(chosen["consults"], project, io) : [];
   const escalations = retro ? linkedDecisions(chosen["escalations"], project, io) : [];
   const cited = new Set<string>();
@@ -583,7 +599,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     const cost =
       recordedOutcomeUsd === null ? "subtotal unknown" : "USD " + recordedOutcomeUsd + " subtotal";
     out["summary"] =
-      `Outcome and children · ${time} · ${cost}. Basis · ${basis}.${integration} ${assessment(summary, revision, commit)}`;
+      `Outcome and children · ${time} · ${cost}. Basis · ${basis}.${integration}${reviews} ${assessment(summary, revision, commit)}`;
   }
   if (follow) {
     const observation = result["observation"];

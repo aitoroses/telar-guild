@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.43](https://github.com/aitoroses/telar-guild/compare/v0.75.42...v0.75.43) (2026-12-23)
+
+
+### Bug Fixes
+
+* **improvements:** use concise titles for proposal reviews ([323cb18](https://github.com/aitoroses/telar-guild/commit/323cb18f3f248be0b6f78fe1032d88e7c5c8449b))
+
 ## [0.75.42](https://github.com/aitoroses/telar-guild/compare/v0.75.41...v0.75.42) (2026-12-23)
 
 

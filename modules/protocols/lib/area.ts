@@ -84,7 +84,7 @@ function investigationVariants(policies: readonly InvestigationPolicy[]) {
           OpenSourceChallenge: {
             ...target,
             prompt: investigationPrompt(
-              "Objective, measurements and verified constraints. Cite any rule missing from the excerpts.",
+              "Objective, measurements and verified constraints. Summarize and cite Markdown rules here. One unsupported file blocks the entire request.",
             ),
             source: investigationSource,
           },
@@ -152,7 +152,7 @@ function areaModel(policies: readonly InvestigationPolicy[]) {
           optional: true,
           ...(tag === "OpenSourceChallenge"
             ? {
-                guide: guide`Check the measured commit is reachable. Follow file policy. Include a contract test or summarize the rule. Cite its source. Give costs or delays from comparable cases when available.`,
+                guide: guide`Use a reachable measured commit. Check file policy. Pick code or a contract test. For Markdown, summarize the rule. Cite it in the prompt. Include other files only if the worker supports them. Give costs or delays from comparable cases when available.`,
               }
             : tag === "OpenChallenge"
               ? {

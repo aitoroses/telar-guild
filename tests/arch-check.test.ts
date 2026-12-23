@@ -133,3 +133,62 @@ describe("lint/check-arch: function-size and dead-exports shrink-only ratchets",
     ).toBe(true);
   });
 });
+
+describe("lint/check-arch: global Date in production modules", () => {
+  const empty = parseArchBaseline({ maxFunctionLines: 100, functionCeilings: {}, deadExports: [] });
+  const report = (sources: Record<string, string>): readonly string[] =>
+    checkArch({ snapshot: analyzeSources(sources, 100), baseline: empty })
+      .filter((f) => f.kind === "global-date")
+      .map((f) => f.target);
+
+  it("names file and line for every direct runtime use", () => {
+    const src = [
+      "// Date in a comment",
+      'export const a = Date.parse("x");',
+      "export const b = Date();",
+      "export const c = new Date(0);",
+      'export const d = Date["now"]();',
+      "export const e = (globalThis as { x?: number }).x ?? Date?.now();",
+      "export const f = Date;",
+      "export const g = { Date };",
+    ].join("\n");
+    expect(report({ "modules/world/observers/control.ts": src })).toEqual([
+      "modules/world/observers/control.ts:2",
+      "modules/world/observers/control.ts:3",
+      "modules/world/observers/control.ts:4",
+      "modules/world/observers/control.ts:5",
+      "modules/world/observers/control.ts:6",
+      "modules/world/observers/control.ts:7",
+      "modules/world/observers/control.ts:8",
+    ]);
+  });
+
+  it("ignores properties, keys, types, text, bindings, parseIsoMs, tests and scenarios", () => {
+    const clean = [
+      'import { parseIsoMs } from "../iso-time.ts";',
+      "type T = Date;",
+      "export const s: Date | undefined = undefined;",
+      'export const t = "Date.parse(x)";',
+      "export const o = { Date: 1, x: obj.Date.parse };",
+      "export const p = parseIsoMs;",
+      "export function f(Date: { parse(v: string): number }) { return Date.parse(`x`); }",
+    ].join("\n");
+    const shadowed = ['import { Date } from "./d.ts";', "export const n = Date.now();"].join("\n");
+    const mixed = [
+      "export function f(Date: { now(): number }) { return Date.now(); }",
+      "export const g = Date.now();",
+    ].join("\n");
+    const use = "export const a = Date.parse(`x`);";
+    expect(
+      report({
+        "modules/world/observers/clean.ts": clean,
+        "modules/world/observers/shadowed.ts": shadowed,
+        "modules/world/tests/clock.ts": use,
+        "modules/scenarios/x.ts": use,
+      }),
+    ).toEqual([]);
+    expect(report({ "modules/world/observers/mixed.ts": mixed })).toEqual([
+      "modules/world/observers/mixed.ts:2",
+    ]);
+  });
+});

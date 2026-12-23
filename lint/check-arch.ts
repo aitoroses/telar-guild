@@ -11,7 +11,7 @@ export interface ArchBaseline {
 }
 
 export interface ArchFinding {
-  readonly kind: "function-size" | "dead-export" | "baseline";
+  readonly kind: "function-size" | "dead-export" | "baseline" | "global-date";
   readonly target: string;
   readonly message: string;
 }
@@ -20,6 +20,7 @@ export interface ArchSnapshot {
   readonly filesChecked: number;
   readonly functionsOverLimit: Readonly<Record<string, number>>;
   readonly deadExports: readonly string[];
+  readonly globalDateUses: readonly string[];
 }
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -176,6 +177,133 @@ function collectLongFunctions(
   visit(program, null);
 }
 
+function patternNames(pattern: unknown, out: string[]): void {
+  if (!isAstNode(pattern)) return;
+  switch (pattern.type) {
+    case "Identifier":
+      if (typeof pattern["name"] === "string") out.push(pattern["name"]);
+      return;
+    case "AssignmentPattern":
+      patternNames(pattern["left"], out);
+      return;
+    case "RestElement":
+      patternNames(pattern["argument"], out);
+      return;
+    case "TSParameterProperty":
+      patternNames(pattern["parameter"], out);
+      return;
+    case "ObjectPattern":
+      for (const prop of Array.isArray(pattern["properties"]) ? pattern["properties"] : []) {
+        patternNames(isAstNode(prop) && prop.type === "Property" ? prop["value"] : prop, out);
+      }
+      return;
+    case "ArrayPattern":
+      for (const el of Array.isArray(pattern["elements"]) ? pattern["elements"] : []) {
+        patternNames(el, out);
+      }
+      return;
+    default:
+  }
+}
+
+function statementNames(statement: unknown, out: string[]): void {
+  if (!isAstNode(statement)) return;
+  switch (statement.type) {
+    case "VariableDeclaration":
+      for (const d of Array.isArray(statement["declarations"]) ? statement["declarations"] : []) {
+        if (isAstNode(d)) patternNames(d["id"], out);
+      }
+      return;
+    case "FunctionDeclaration":
+    case "ClassDeclaration":
+    case "TSEnumDeclaration":
+      patternNames(statement["id"], out);
+      return;
+    case "ImportDeclaration":
+      for (const spec of Array.isArray(statement["specifiers"]) ? statement["specifiers"] : []) {
+        if (isAstNode(spec)) patternNames(spec["local"], out);
+      }
+      return;
+    case "ExportNamedDeclaration":
+    case "ExportDefaultDeclaration":
+      statementNames(statement["declaration"], out);
+      return;
+    default:
+  }
+}
+
+function scopeNames(node: AstNode): readonly string[] {
+  const out: string[] = [];
+  if (FUNCTION_NODE_TYPES.has(node.type)) {
+    patternNames(node["id"], out);
+    for (const param of Array.isArray(node["params"]) ? node["params"] : []) {
+      patternNames(param, out);
+    }
+  } else if (node.type === "CatchClause") {
+    patternNames(node["param"], out);
+  } else if (node.type === "ForStatement") {
+    statementNames(node["init"], out);
+  } else if (node.type === "ForInStatement" || node.type === "ForOfStatement") {
+    statementNames(node["left"], out);
+  } else if (node.type === "ClassExpression") {
+    patternNames(node["id"], out);
+  } else if (
+    node.type === "Program" ||
+    node.type === "BlockStatement" ||
+    node.type === "StaticBlock"
+  ) {
+    for (const statement of Array.isArray(node["body"]) ? node["body"] : []) {
+      statementNames(statement, out);
+    }
+  }
+  return out;
+}
+
+function isGlobalDateReference(node: AstNode, parent: AstNode | null, parentKey: string): boolean {
+  if (node.type !== "Identifier" || node["name"] !== "Date" || parent === null) return false;
+  if (parentKey === "key" || parentKey === "label") return false;
+  if (parent.type === "MemberExpression" && parentKey === "property") {
+    return parent["computed"] === true;
+  }
+  if (parent.type.startsWith("TS")) return parentKey === "expression";
+  return !(
+    parent.type === "ImportSpecifier" ||
+    parent.type === "ExportSpecifier" ||
+    parent.type === "LabeledStatement" ||
+    parent.type === "BreakStatement" ||
+    parent.type === "ContinueStatement"
+  );
+}
+
+function collectGlobalDateUses(file: string, source: string, program: unknown): readonly string[] {
+  const lineStarts = computeLineStarts(source);
+  const uses: string[] = [];
+  const bound: string[] = [];
+  function visit(node: unknown, parent: AstNode | null, parentKey: string): void {
+    if (!isAstNode(node)) return;
+    const names = scopeNames(node);
+    bound.push(...names);
+    if (
+      typeof node.start === "number" &&
+      isGlobalDateReference(node, parent, parentKey) &&
+      !bound.includes("Date")
+    ) {
+      uses.push(`${file}:${String(offsetToLine(lineStarts, node.start) + 1)}`);
+    }
+    for (const [k, child] of Object.entries(node)) {
+      if (k === "start" || k === "end" || k === "type") continue;
+      if (Array.isArray(child)) {
+        for (const item of child) visit(item, node, k);
+      } else if (isAstNode(child)) {
+        visit(child, node, k);
+      }
+    }
+    bound.length -= names.length;
+  }
+  visit(program, null, "");
+  return uses;
+}
+
 function collectNamespaceUsage(
   program: unknown,
   namespaces: ReadonlyMap<string, string>,
@@ -250,6 +378,7 @@ export function analyzeSources(
   maxFunctionLines: number,
 ): ArchSnapshot {
   const functionsOverLimit: Record<string, number> = {};
+  const globalDateUses: string[] = [];
   const directExports = new Map<string, Set<string>>();
   const starExports = new Map<string, string[]>();
   const importedNames = new Map<string, Set<string>>();
@@ -278,6 +407,7 @@ export function analyzeSources(
         maxFunctionLines,
         functionsOverLimit,
       );
+      globalDateUses.push(...collectGlobalDateUses(file, src, parsed.program));
     }
     const exps = new Set<string>();
     const stars: string[] = [];
@@ -357,6 +487,7 @@ export function analyzeSources(
     filesChecked: fileList.length,
     functionsOverLimit,
     deadExports: [...deadSet].toSorted(),
+    globalDateUses,
   };
 }
 
@@ -433,6 +564,14 @@ export function checkArch(input: {
         message: `${BASELINE_REL}: ${key} shrank from ${String(ceiling)} to ${String(actual)} lines. Lower its ceiling.`,
       });
     }
+  }
+
+  for (const use of input.snapshot.globalDateUses) {
+    findings.push({
+      kind: "global-date",
+      target: use,
+      message: `${use}: the global Date does not exist in QuickJS modules. Use parseIsoMs from modules/world/iso-time.ts.`,
+    });
   }
 
   const allowedDead = new Set(deadExports);

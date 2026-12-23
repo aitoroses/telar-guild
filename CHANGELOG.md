@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.75.48](https://github.com/aitoroses/telar-guild/compare/v0.75.47...v0.75.48) (2026-12-23)
+
+
+### Bug Fixes
+
+* **chief:** use the full status view and group independent reads ([2e7303f](https://github.com/aitoroses/telar-guild/commit/2e7303f33fa397f985ea7cd2b749958fcdea9fae))
+* **chief:** use the full status view and group independent reads ([b8dc44f](https://github.com/aitoroses/telar-guild/commit/b8dc44f9cccf5d7c3ade3cc111c0bb8edecf6e1a))
+
 ## [0.75.47](https://github.com/aitoroses/telar-guild/compare/v0.75.46...v0.75.47) (2026-12-23)
 
 

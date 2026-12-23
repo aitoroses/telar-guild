@@ -403,6 +403,51 @@ describe("investigation evidence", () => {
     }
   });
 
+  it("anchors a follow-up to the first review and distinguishes later verdicts", () => {
+    const { io } = fixture();
+    const verdicts = [
+      {
+        case: "c-000005",
+        reader: "reviewer",
+        round: "f-000013",
+        fact: "f-000015",
+        verdict: "Reopen",
+      },
+      {
+        case: "c-000006",
+        reader: "reviewer",
+        round: "f-000016",
+        fact: "f-000017",
+        verdict: "Ready",
+      },
+    ];
+    const result = analyze(retro, {
+      ...io,
+      closedAt: () => 1,
+      query: ([view]) =>
+        view === "improvement-history"
+          ? [
+              {
+                project: "app",
+                improvement: "c-000001",
+                outcome: "c-000002",
+                state: "observing",
+                outcomeState: "closed",
+              },
+            ]
+          : [{ ...sample, at: 100, elapsedMs: 20, verdicts }],
+      ask(prompt, context) {
+        expect(context).toMatchObject({ verdicts });
+        return { ...io.ask(prompt, context), observation: "No unsupported acceptance" };
+      },
+    });
+    expect(record(result["observation"])["evidence"]).toContainEqual({
+      kind: "fact",
+      id: "f-000015",
+      title: "First reviewer verdict · Reopen",
+    });
+  });
+
   it("uses the last matching review on closed outcomes for Retro only", () => {
     const { io } = fixture();
     const row = { case: "c-000008", title: "Check completed" };

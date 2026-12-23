@@ -925,7 +925,14 @@ export function improvementScenarios(
               result: "Effective",
               observationReason: "Need more changes with imports",
               observations: [
-                { ...reading, improvement: "c-000004", sample: "c-000007", fact: "f-000278" },
+                {
+                  ...reading,
+                  improvement: "c-000004",
+                  sample: "c-000007",
+                  fact: "f-000278",
+                  retro: "c-000009",
+                  conclusion: null,
+                },
               ],
               after: ["c-000003"],
               assessments: [

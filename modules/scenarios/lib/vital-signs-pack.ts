@@ -510,6 +510,15 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
               consults: [],
               escalations: [],
               findings: [],
+              verdicts: [
+                {
+                  case: "c-000002",
+                  fact: "f-000062",
+                  reader: "reviewer",
+                  round: "f-000029",
+                  verdict: "Ready",
+                },
+              ],
               health: [],
               decisions: [],
               usd: 0.5,
@@ -555,6 +564,22 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
               consults: [],
               escalations: [],
               findings: [{ case: "c-000004", title: FINDING.title }],
+              verdicts: [
+                {
+                  case: "c-000004",
+                  fact: "f-000162",
+                  reader: "reviewer",
+                  round: "f-000129",
+                  verdict: "Reopen",
+                },
+                {
+                  case: "c-000005",
+                  fact: "f-000210",
+                  reader: "reviewer",
+                  round: "f-000178",
+                  verdict: "Ready",
+                },
+              ],
               health: [],
               decisions: [],
               usd: 0.25,

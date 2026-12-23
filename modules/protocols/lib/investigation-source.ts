@@ -18,7 +18,8 @@ export const investigationSource: TypeDef<InvestigationSource> = t.struct({
       path: t.string({
         nonEmpty: true,
         audience: "agent",
-        description: "Repository-relative source file",
+        description:
+          "Repository-relative code or test path. Check worker support before including other files.",
       }),
       line: t.int({ min: 1, audience: "agent", description: "First line of the relevant excerpt" }),
     }),

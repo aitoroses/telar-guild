@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.75.49](https://github.com/aitoroses/telar-guild/compare/v0.75.48...v0.75.49) (2026-12-23)
+
+
+### Bug Fixes
+
+* **retro:** carry the chief's conclusion with a reused interview ([c0c9354](https://github.com/aitoroses/telar-guild/commit/c0c9354e9aeb1513742e8ea3a118e0aa80453284))
+* **retro:** carry the chief's conclusion with a reused interview ([23dea52](https://github.com/aitoroses/telar-guild/commit/23dea5257563372167e9ff74f86a4d451f26623e))
+
 ## [0.75.48](https://github.com/aitoroses/telar-guild/compare/v0.75.47...v0.75.48) (2026-12-23)
 
 

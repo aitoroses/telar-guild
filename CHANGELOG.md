@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.62](https://github.com/aitoroses/telar-guild/compare/v0.75.61...v0.75.62) (2026-12-23)
+
+
+### Bug Fixes
+
+* **garden:** keep responsibility for stopping a delivery with the chief ([#604](https://github.com/aitoroses/telar-guild/issues/604)) ([0506955](https://github.com/aitoroses/telar-guild/commit/0506955d01e80126db08fd5400c2c5dbe26343dc))
+
 ## [0.75.61](https://github.com/aitoroses/telar-guild/compare/v0.75.60...v0.75.61) (2026-12-23)
 
 

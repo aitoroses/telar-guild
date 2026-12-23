@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.42](https://github.com/aitoroses/telar-guild/compare/v0.75.41...v0.75.42) (2026-12-23)
+
+
+### Bug Fixes
+
+* **garden:** guide the chief toward supported sources before opening a run ([e96a602](https://github.com/aitoroses/telar-guild/commit/e96a6020ade3b23603e0aec18e6224e1eeb52ad9))
+
 ## [0.75.41](https://github.com/aitoroses/telar-guild/compare/v0.75.40...v0.75.41) (2026-12-23)
 
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.75.50](https://github.com/aitoroses/telar-guild/compare/v0.75.49...v0.75.50) (2026-12-23)
+
+
+### Bug Fixes
+
+* **retro:** preserve recorded verdicts when filtering revision claims ([b7c580a](https://github.com/aitoroses/telar-guild/commit/b7c580a9e6110e5d62356f3f6fe4e4da99d10e04))
+* **retro:** preserve recorded verdicts when filtering revision claims ([76b6755](https://github.com/aitoroses/telar-guild/commit/76b67557ca0b09b31d5201293f9d6b4530e16b21))
+
 ## [0.75.49](https://github.com/aitoroses/telar-guild/compare/v0.75.48...v0.75.49) (2026-12-23)
 
 

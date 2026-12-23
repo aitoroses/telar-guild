@@ -174,6 +174,62 @@ describe("investigation evidence", () => {
     );
     expect(passes).toBe(2);
   });
+  it("keeps the end of long instructions and interview answers within their budgets", () => {
+    const { io } = fixture();
+    const prefix = "Start here " + "x".repeat(3100) + " /home/.../private-scope/notes ";
+    analyze(retro, {
+      ...io,
+      data: (id) => ({ ...io.data(id), doneWhen: prefix + "Record both results" }),
+      interview: () => prefix + "I corrected the second result",
+      ask(prompt, context) {
+        const input = record(context);
+        expect(input["assignment"]).toMatch(/^Start here .*\[omitted\].*Record both results$/u);
+        expect(String(input["assignment"]).length).toBeLessThanOrEqual(1200);
+        if ("basis" in context) {
+          expect(input["response"]).toMatch(
+            /^Start here .*\[omitted\].*I corrected the second result$/u,
+          );
+          expect(String(input["response"]).length).toBeLessThanOrEqual(3000);
+        }
+        return io.ask(prompt, context);
+      },
+    });
+  });
+  it("compares named proposals and delivered changes within the same project history", () => {
+    const { io } = fixture();
+    const recent = Array.from({ length: 10 }, (_, i) => ({ project: "app", key: "recent-" + i }));
+    analyze(
+      { ...retro, prompt: "Compare f-000001 and c-000002 with c-000003." },
+      {
+        ...io,
+        query: ([view]) =>
+          view === "improvement-history"
+            ? [
+                ...recent,
+                { project: "other", outcome: "c-000003", change: "private-scope" },
+                { project: "app", proposal: "f-000001", change: "Record the check" },
+                {
+                  project: "app",
+                  outcome: "c-000002",
+                  change: "Check /Users/.../private-scope/log",
+                },
+              ]
+            : [sample],
+        ask(prompt, context) {
+          const history = record(context)["history"];
+          expect(history).toHaveLength(10);
+          expect(history).toContainEqual(
+            expect.objectContaining({ proposal: "f-000001", change: "Record the check" }),
+          );
+          expect(history).toContainEqual(
+            expect.objectContaining({ outcome: "c-000002", change: "Check [private path]" }),
+          );
+          expect(history).toContainEqual(expect.objectContaining({ key: "recent-0" }));
+          return io.ask(prompt, context);
+        },
+      },
+    );
+  });
   it("keeps the requested attempts in view when the interview uses a later turn", () => {
     const { io, interviews } = fixture();
     const decisions = [

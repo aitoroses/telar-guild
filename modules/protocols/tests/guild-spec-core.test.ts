@@ -645,6 +645,8 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       ["chief-of-staff", "telar case"],
       ["chief-of-staff", "contract limits and gains before design"],
       ["chief-of-staff", "OpenSourceChallenge"],
+      ["chief-of-staff", "telar query objectives and telar status --all in parallel"],
+      ["chief-of-staff", "Recheck affected cases"],
       ["lead", "Before Go"],
       ["builder", "required inputs"],
       ["verifier", "required output"],
@@ -679,7 +681,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("4713b3fcfedbf22bf113df68011c17e306aa940f28e14cf742ea58fc073808d6");
+    expect(casesHash).toBe("3a5b5fd0aef0adbc15b28a50fbbe1a4d34e1c2c4ad34a757437d24ce9aa035fa");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["release.published"]?.observe).toBeUndefined();

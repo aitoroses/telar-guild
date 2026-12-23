@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.75.46](https://github.com/aitoroses/telar-guild/compare/v0.75.45...v0.75.46) (2026-12-23)
+
+
+### Bug Fixes
+
+* **retro:** reuse a cited interview for the same participant turn ([1972579](https://github.com/aitoroses/telar-guild/commit/197257931d7d2745b887421e92ca2e6e3a3c50ad))
+* **retro:** reuse a cited interview for the same participant turn ([192755a](https://github.com/aitoroses/telar-guild/commit/192755a518713a11efb01e23de1ae9041b785512))
+
 ## [0.75.45](https://github.com/aitoroses/telar-guild/compare/v0.75.44...v0.75.45) (2026-12-23)
 
 

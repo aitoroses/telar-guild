@@ -164,6 +164,12 @@ The worker cites the earlier case and uses its summary as `records`.
 A partial interview, an ambiguous outcome or a different turn leaves the
 question open. For a new question about the same turn, request a focused Retro.
 
+When a later result changes the assessment, cite the earlier Retro case in
+the focused question to reuse its interview. The worker checks visible,
+closed reports for the same project, outcome and participant turn. A match
+supplies the earlier summary as records and skips both question planning
+and the interview. Without a match, the usual interview policy applies.
+
 Retro includes interviews by default. When the record leaves a decision
 unclear, the investigator proposes one question. Before asking it,
 the operator checks that the seat is closed and the entire native session

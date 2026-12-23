@@ -136,6 +136,42 @@ describe.each(["retro", "gardener"])("%s isolation", (role) => {
       },
     ]);
     response = {
+      state: "failed",
+      reason: "analysis",
+      usage: { startedAt, endedAt, analystUsd: 0.07, usd: 1, cases: ["c-999999"] },
+      summary: "untrusted diagnostic",
+      proposal: { title: "Not approved" },
+    };
+    const failed = runner.poll({ ref, options: {} }, powers);
+    expect(failed.answers).toEqual([
+      {
+        case: id,
+        payload: {
+          _tag: "Blocked",
+          summary: "Analyst did not return a valid report. Check the scope and worker diagnostics.",
+        },
+      },
+    ]);
+    expect(failed.work).toEqual([
+      {
+        id: ref,
+        cases: [id],
+        startedAt,
+        endedAt,
+        evidence: { readings: { "analyst.usd": 0.07 }, readingsScope: "turn" },
+      },
+    ]);
+    for (const usage of [
+      undefined,
+      { startedAt, endedAt, analystUsd: -1 },
+      { startedAt: endedAt, endedAt: startedAt, analystUsd: 1 },
+    ]) {
+      response = { state: "failed", reason: "analysis", usage };
+      const blocked = runner.poll({ ref, options: {} }, powers);
+      expect(blocked.work).toBeUndefined();
+      expect(blocked.answers).toEqual(failed.answers);
+    }
+    response = {
       state: "done",
       summary: "One fix",
       startedAt,
@@ -166,7 +202,7 @@ describe.each(["retro", "gardener"])("%s isolation", (role) => {
       ).answers,
     ).toBeUndefined();
     runner.end({ seat, ref, options: {} }, powers);
-    expect(operations).toEqual(["start", ...Array<string>(10).fill("poll"), "end"]);
+    expect(operations).toEqual(["start", ...Array<string>(14).fill("poll"), "end"]);
   });
 
   it("refuses direct launch before reading files, opening worktrees or starting a process", () => {

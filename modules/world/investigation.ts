@@ -52,6 +52,14 @@ function call(powers: WorldPowers, op: string, input: object) {
 }
 
 const fields = Schema.Record(Schema.String, Schema.Unknown);
+const cost = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0));
+const isSubtotal = Schema.is(
+  Schema.Struct({
+    startedAt: Schema.NonEmptyString,
+    endedAt: Schema.NonEmptyString,
+    analystUsd: cost,
+  }),
+);
 const decode = Schema.decodeUnknownSync(
   Schema.fromJsonString(
     Schema.Union([
@@ -60,13 +68,14 @@ const decode = Schema.decodeUnknownSync(
         state: Schema.Literal("failed"),
         reason: Schema.optional(Schema.String),
         location: Schema.optional(Schema.Unknown),
+        usage: Schema.optional(Schema.Unknown),
       }),
       Schema.Struct({
         state: Schema.Literal("done"),
         startedAt: Schema.NonEmptyString,
         endedAt: Schema.NonEmptyString,
-        usd: Schema.optional(Schema.Number.check(Schema.isGreaterThanOrEqualTo(0))),
-        analystUsd: Schema.optional(Schema.Number.check(Schema.isGreaterThanOrEqualTo(0))),
+        usd: Schema.optional(cost),
+        analystUsd: Schema.optional(cost),
         summary: Schema.NonEmptyString,
         proposal: Schema.optional(fields),
         interview: Schema.optional(fields),
@@ -127,9 +136,14 @@ function poll(ref: string, powers: WorldPowers): RunnerReport {
       ref,
       state: "idle",
       answers: [{ case: id, payload: { _tag: "Blocked", summary } }],
+      ...(isSubtotal(result.usage) &&
+      Number.isFinite(result.usage.analystUsd) &&
+      Date.parse(result.usage.startedAt) <= Date.parse(result.usage.endedAt)
+        ? { work: work(ref, id, result.usage) }
+        : {}),
     };
   }
-  const { startedAt, endedAt, usd, summary, interview, proposal, report } = result;
+  const { summary, interview, proposal, report } = result;
   const answers = [];
   if (current.state !== "collecting-1") {
     if (result.observation) {
@@ -155,23 +169,36 @@ function poll(ref: string, powers: WorldPowers): RunnerReport {
     ref,
     state: "idle",
     answers,
-    work: [
-      {
-        id: ref,
-        startedAt,
-        endedAt,
-        cases: [id],
-        ...(usd === undefined && result.analystUsd === undefined
-          ? {}
-          : {
-              evidence: {
-                readings: usd === undefined ? { "analyst.usd": result.analystUsd } : { usd },
-                readingsScope: "turn",
-              },
-            }),
-      },
-    ],
+    work: work(ref, id, result, result.usd),
   };
+}
+
+function work(
+  ref: string,
+  id: string,
+  {
+    startedAt,
+    endedAt,
+    analystUsd,
+  }: { startedAt: string; endedAt: string; analystUsd?: number | undefined },
+  usd?: number,
+): NonNullable<RunnerReport["work"]> {
+  return [
+    {
+      id: ref,
+      startedAt,
+      endedAt,
+      cases: [id],
+      ...(usd === undefined && analystUsd === undefined
+        ? {}
+        : {
+            evidence: {
+              readings: usd === undefined ? { "analyst.usd": analystUsd } : { usd },
+              readingsScope: "turn",
+            },
+          }),
+    },
+  ];
 }
 
 export const investigationRunner: Runner<

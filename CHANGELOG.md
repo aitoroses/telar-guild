@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.75.41](https://github.com/aitoroses/telar-guild/compare/v0.75.40...v0.75.41) (2026-12-23)
+
+
+### Bug Fixes
+
+* **retro:** keep named comparisons and the ends of long replies in view ([73d1f2c](https://github.com/aitoroses/telar-guild/commit/73d1f2c4e04cdd5315c7b495368cbacb58b0fffb))
+* **retro:** keep named comparisons and the ends of long replies in view ([7ba98c6](https://github.com/aitoroses/telar-guild/commit/7ba98c68603006dda8c71ee0a6fcddfd1070f61c))
+
 ## [0.75.40](https://github.com/aitoroses/telar-guild/compare/v0.75.39...v0.75.40) (2026-12-22)
 
 

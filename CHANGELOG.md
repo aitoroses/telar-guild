@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.75.47](https://github.com/aitoroses/telar-guild/compare/v0.75.46...v0.75.47) (2026-12-23)
+
+
+### Bug Fixes
+
+* **investigations:** preserve known analysis costs on failed attempts ([faae44f](https://github.com/aitoroses/telar-guild/commit/faae44fae495a77af40089b4b93b5c7a9241b1fc))
+* **investigations:** preserve known analysis costs on failed attempts ([db2e378](https://github.com/aitoroses/telar-guild/commit/db2e378fc97f31198ec19c902d7bcfca02df7ba0))
+
 ## [0.75.46](https://github.com/aitoroses/telar-guild/compare/v0.75.45...v0.75.46) (2026-12-23)
 
 

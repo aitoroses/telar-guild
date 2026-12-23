@@ -185,6 +185,16 @@ the operator checks that the seat is closed and the entire native session
 can be used. The work fact identifies that session. Later turns can influence
 the answer, including work on other outcomes.
 
+Describe the choice in terms the participant saw. For example, ask “How did
+you compare the two runs before submitting the change?” Keep case and
+fact IDs in the evidence. If the proposed question still contains a trail ID,
+the worker asks about the evidence and uncertainty at each attempt instead.
+The planner sees the verdicts and requested corrections. The report
+also gets the findings, escalation details and withdrawal reason so
+it can check the answer. Keep those details out of the question you
+send to the chief if you want to test unaided recall. Check the original
+work records before claiming a tool was unavailable during the task.
+
 Run from the operator shell on the installation host. Substitute the seat and
 work fact from the same row of the investigation window.
 

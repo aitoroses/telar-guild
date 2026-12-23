@@ -170,7 +170,7 @@ function reviewedFindings(rows: Row[], chosen: Row, data: Row, io: Investigation
   }
 }
 
-function linkedDecisions(ids: unknown, project: string, io: InvestigationIO) {
+function linkedDecisions(ids: unknown, project: string, io: InvestigationIO, closures: Row[] = []) {
   if (!Array.isArray(ids)) return [];
   return ids.slice(-2).flatMap((id: unknown) => {
     if (typeof id !== "string" || !/^c-\d+$/u.test(id)) return [];
@@ -180,11 +180,22 @@ function linkedDecisions(ids: unknown, project: string, io: InvestigationIO) {
       const question = brief(data["escalationQuestion"]);
       const value = data["caseState"];
       const state = value === "closed" || value === "answered" ? value : "unknown";
+      const last = state === "closed" ? closures.find((row) => row["case"] === id) : undefined;
+      const fact = last?.["fact"];
+      const reason = excerpt(last?.["reason"]);
+      const closure =
+        typeof fact === "string" && /^f-\d+$/u.test(fact) && reason ? { fact, reason } : undefined;
       return [
-        { id, state, ...(question ? { question } : {}), decisions: trajectory(data).slice(-2) },
+        {
+          id,
+          state,
+          ...(question ? { question } : {}),
+          closure,
+          decisions: trajectory(data).slice(-2),
+        },
       ];
     } catch {
-      return [{ id, state: "unknown", decisions: [] }];
+      return [{ id, state: "unknown", closure: undefined, decisions: [] }];
     }
   });
 }
@@ -474,9 +485,17 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   const verdicts = retro ? list(chosen["verdicts"]) : [];
   const { firstReviewer, reviewOrder, reviews } = reviewHistory(verdicts);
   const consultations = retro ? linkedDecisions(chosen["consults"], project, io) : [];
-  const escalations = retro ? linkedDecisions(chosen["escalations"], project, io) : [];
+  const escalations = retro
+    ? linkedDecisions(chosen["escalations"], project, io, list(chosen["escalationClosures"]))
+    : [];
   const cited = new Set<string>();
   for (const link of [...consultations, ...escalations]) {
+    if (link.closure)
+      evidence.push({
+        kind: "fact",
+        id: link.closure.fact,
+        title: link.id + " · final escalation reply",
+      });
     for (const { role: author, fact, choices } of link.decisions) {
       if (!choices.length || !/^f-\d+$/u.test(fact) || !/^[a-z-]+$/u.test(author)) continue;
       cited.add(link.id);
@@ -559,7 +578,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     : "";
   const fields = retro ? "category" : "layerShift,empiricalEvidence";
   const report = retro
-    ? "Include environment, assignment and project strings about what helped or hindered the decision. A linked case can close with a reply outside decisions. Empty decisions leave the answer unknown. Only a recorded decision can establish approval. Attribute requirements to the earliest supplied text that states them, never to references alone. Check review titles against details. Summarize the decision and its limits. Leave source coverage, elapsed time and spend to the worker."
+    ? "Include environment, assignment and project strings about what helped or hindered the decision. An escalation closure records the final reply even when decisions are empty. Without either, the reply is unknown. Only a recorded decision can establish approval. Attribute requirements to the earliest supplied text that states them, never to references alone. Check review titles against details. Summarize the decision and its limits. Leave source coverage, elapsed time and spend to the worker."
     : "";
   const result = io.ask(
     goal +

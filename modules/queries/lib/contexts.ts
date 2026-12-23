@@ -61,6 +61,11 @@ interface RetroRow extends ContextRow {
   } | null;
   readonly consults: readonly string[];
   readonly escalations: readonly string[];
+  readonly escalationClosures: readonly {
+    readonly case: string;
+    readonly fact: string;
+    readonly reason: string;
+  }[];
   readonly usd: number | null;
   readonly turns: readonly {
     readonly fact: string;
@@ -139,6 +144,9 @@ const retroRow = Schema.Struct({
   ),
   consults: references,
   escalations: references,
+  escalationClosures: Schema.fromJsonString(
+    Schema.Array(Schema.Struct({ case: text, fact: text, reason: Schema.String })),
+  ),
   usd: nullableNumber,
   turns: Schema.fromJsonString(
     Schema.Array(
@@ -301,6 +309,15 @@ const retroColumns = `,
     JOIN case_own child ON child.case_id = co.case_id WHERE co.outcome_id = c.id AND child.protocol = 'consult') AS consults,
   (SELECT json_group_array(co.case_id ORDER BY co.case_id) FROM case_outcome co
     JOIN case_own child ON child.case_id = co.case_id WHERE co.outcome_id = c.id AND child.protocol = 'escalation') AS escalations,
+  (SELECT json_group_array(json_object(
+      'case', e.id, 'fact', f.id, 'reason', json_extract(f.payload,'$.payload.reason')) ORDER BY f.seq)
+    FROM case_outcome co JOIN cases e ON e.id=co.case_id
+    CROSS JOIN facts f ON f.seq=(
+      SELECT MAX(a.seq) FROM facts a WHERE a.case_id=e.id AND +a.kind='answer-recorded')
+    WHERE co.outcome_id=c.id AND e.protocol='escalation' AND e.phase='closed' AND e.state='closed'
+      AND json_extract(e.data,'$.project')=c.project
+      AND json_extract(f.payload,'$.payload._tag')='CloseRequest'
+      AND json_type(f.payload,'$.payload.reason')='text') AS escalationClosures,
   spend.usd, COALESCE(spend.turns, '[]') AS turns`;
 
 // A withdrawal keeps its last workflow state. Join its terminal fact only for
@@ -383,6 +400,7 @@ export const retroWindow: View<
     report: "json",
     consults: "json",
     escalations: "json",
+    escalationClosures: "json",
     usd: "money",
     turns: "json",
   },

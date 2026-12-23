@@ -510,6 +510,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
               reopens: 0,
               consults: [],
               escalations: [],
+              escalationClosures: [],
               findings: [],
               verdicts: [
                 {
@@ -566,6 +567,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
               reopens: 1,
               consults: [],
               escalations: [],
+              escalationClosures: [],
               findings: [{ case: "c-000004", title: FINDING.title }],
               verdicts: [
                 {

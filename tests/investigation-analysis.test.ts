@@ -31,6 +31,14 @@ const batch = (role: string, fact: string) => ({
     },
   ],
 });
+const priorInterview = {
+  project: retro.project,
+  protocol: "retro",
+  state: "closed",
+  case: "c-000005",
+  targetOutcome: sample.case,
+  report: { basis: "interview", evidence: [{ kind: "fact", id: "f-000032" }] },
+};
 function fixture() {
   const interviews: string[][] = [];
   const io: InvestigationIO = {
@@ -591,13 +599,18 @@ describe("investigation evidence", () => {
       },
     });
   });
-  it("retains a closed escalation even when the answer is absent from decisions", () => {
+  it("cites an escalation closure separately from decisions in both analysis steps", () => {
     const { io } = fixture();
     const requests: string[] = [];
     const escalations = ["c-000020", "c-000021", "c-000022"];
-    analyze(retro, {
+    const escalationClosures = [
+      { case: "c-000021", fact: "f-000040", reason: "private-message" },
+      { case: "c-000022", fact: "f-000041", reason: "Stop. No /home/.../plan available." },
+    ];
+    const result = analyze(retro, {
       ...io,
-      query: ([view]) => (view === "retro-window" ? [{ ...sample, escalations }] : []),
+      query: ([view]) =>
+        view === "retro-window" ? [{ ...sample, escalations, escalationClosures }] : [],
       data(id) {
         requests.push(id);
         if (id === sample.case)
@@ -619,6 +632,7 @@ describe("investigation evidence", () => {
               id: "c-000022",
               state: "closed",
               question: "Can [private path] count as assigned?",
+              closure: { fact: "f-000041", reason: "Stop. No [private path] available." },
               decisions: [],
             },
           ],
@@ -627,6 +641,9 @@ describe("investigation evidence", () => {
       },
     });
     expect(requests).toEqual([sample.case, "c-000021", "c-000022"]);
+    expect(record(result["report"])["evidence"]).toContainEqual(
+      expect.objectContaining({ kind: "fact", id: "f-000041" }),
+    );
   });
   it("keeps a stop decision when an interview denies it and a reviewed submission changed no lines", () => {
     const { io } = fixture();
@@ -811,16 +828,7 @@ describe("investigation evidence", () => {
   });
   it("cites an earlier interview as records instead of asking the same builder again", () => {
     const { io, interviews } = fixture();
-    const prior = {
-      project: retro.project,
-      protocol: "retro",
-      state: "closed",
-      case: "c-000005",
-      targetOutcome: sample.case,
-      targetWork: null,
-      summary: "Check /home/.../build",
-      report: { basis: "interview", evidence: [{ kind: "fact", id: "f-000032" }] },
-    };
+    const prior = { ...priorInterview, targetWork: null, summary: "Check /home/.../build" };
     const prompts: object[] = [];
     const run = (change: object, task: object = {}) =>
       analyze(
@@ -888,16 +896,8 @@ describe("investigation evidence", () => {
   });
   it("uses the cited interview for the same turn in a focused Retro without another planning call", () => {
     const { io, interviews } = fixture();
-    const report = { basis: "interview", evidence: [{ kind: "fact", id: "f-000032" }] };
-    const prior = {
-      project: retro.project,
-      protocol: "retro",
-      state: "closed",
-      case: "c-000020",
-      targetOutcome: sample.case,
-      summary: "Checked /home/.../source",
-      report,
-    };
+    const { report } = priorInterview;
+    const prior = { ...priorInterview, case: "c-000020", summary: "Checked /home/.../source" };
     const task = {
       ...retro,
       mode: "retro",
@@ -952,18 +952,7 @@ describe("investigation evidence", () => {
       case: "c-000006",
       turns: [{ ...sample.turns[0], fact: "f-000055" }],
     };
-    const rows = [
-      { ...sample, reopens: 1 },
-      fresh,
-      {
-        protocol: "retro",
-        state: "closed",
-        case: "c-000005",
-        project: "app",
-        targetOutcome: sample.case,
-        report: { basis: "interview", evidence: [{ kind: "fact", id: "f-000032" }] },
-      },
-    ];
+    const rows = [{ ...sample, reopens: 1 }, fresh, priorInterview];
     analyze(retro, { ...io, query: ([name]) => (name === "retro-window" ? rows : []) });
     expect(interviews[0]?.[1]).toBe("f-000055");
   });

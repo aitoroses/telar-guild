@@ -183,6 +183,26 @@ const decisions = choices.map((item, index) => ({
   proposal: index === 0 ? "proposal-b" : "proposal-a",
 }));
 describe("retro-window", () => {
+  it("keeps only the final close request from a closed escalation in this outcome and project", () => {
+    const t = trail();
+    t.open("one", "outcome", service);
+    t.open("two", "outcome", service);
+    for (const id of ["done", "other", "foreign", "open", "cancelled"]) {
+      const project = id === "foreign" ? "beta" : "alpha";
+      t.open(id, "escalation", { project }, id === "other" ? "two" : "one");
+      for (const reason of ["superseded", "stop"])
+        t.fact(id + "-" + reason, "answer-recorded", id, {
+          payload: { _tag: "CloseRequest", reason },
+        });
+      if (id === "cancelled") t.cancel(id);
+      else if (id !== "open") t.close(id);
+    }
+    t.cancel("one");
+    const row = retroWindow.row["~standard"].validate(t.retro("one")[0]);
+    expect(row).toMatchObject({
+      value: { escalationClosures: [{ case: "done", fact: "done-stop", reason: "stop" }] },
+    });
+  });
   it("orders verdicts by answer, even without findings or distinct timestamps", () => {
     const t = trail();
     t.open("one", "outcome", service);

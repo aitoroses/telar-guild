@@ -170,6 +170,10 @@ function reviewedFindings(rows: Row[], chosen: Row, data: Row, io: Investigation
   }
 }
 
+function duration(ms: unknown) {
+  return typeof ms === "number" && Number.isSafeInteger(ms) && ms >= 0 ? ms : null;
+}
+
 function linkedDecisions(ids: unknown, project: string, io: InvestigationIO, closures: Row[] = []) {
   if (!Array.isArray(ids)) return [];
   return ids.slice(-2).flatMap((id: unknown) => {
@@ -184,7 +188,9 @@ function linkedDecisions(ids: unknown, project: string, io: InvestigationIO, clo
       const fact = last?.["fact"];
       const reason = excerpt(last?.["reason"]);
       const closure =
-        typeof fact === "string" && /^f-\d+$/u.test(fact) && reason ? { fact, reason } : undefined;
+        typeof fact === "string" && /^f-\d+$/u.test(fact) && reason
+          ? { fact, reason, untilCancellationMs: duration(last?.["untilCancellationMs"]) }
+          : undefined;
       return [
         {
           id,
@@ -473,6 +479,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   const cancellation = chosen["cancellation"] == null ? undefined : record(chosen["cancellation"]);
   const follow = retro && !cancellation ? followUp(history, chosen, project, io) : undefined;
   const closure: Row = {};
+  const timing: string[] = [];
   if (cancellation) {
     const fact = text(cancellation["fact"]);
     if (!/^f-\d+$/u.test(fact)) throw new Error("Invalid cancellation reference");
@@ -484,10 +491,15 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       const actor = text(action["role"]);
       if (!/^f-\d+$/u.test(ref) || !/^[a-z-]+$/u.test(actor))
         throw new Error("Invalid closure reference");
-      closure[key] =
-        key === "pendingWait"
-          ? { fact: ref, role: actor, onParent: action["onParent"] === 1 ? 1 : 0 }
-          : { fact: ref, role: actor };
+      if (key === "pendingWait") {
+        const onParent = action["onParent"] === 1 ? 1 : 0;
+        const untilCancellationMs = duration(action["untilCancellationMs"]);
+        closure[key] = { fact: ref, role: actor, onParent, untilCancellationMs };
+        if (untilCancellationMs !== null)
+          timing.push(
+            `${actor} wait${onParent ? " on parent" : ""} (${ref}) · ${untilCancellationMs} ms before cancellation.`,
+          );
+      } else closure[key] = { fact: ref, role: actor };
       const label = key === "pendingWait" ? "pending wait" : "withdrawal";
       evidence.push({ kind: "fact", id: ref, title: actor + " · " + label });
     }
@@ -514,11 +526,9 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     integration = ` Integrated · ${commit.slice(0, 8)} (${fact}).`;
   }
   const usd = chosen["usd"];
-  const elapsed = chosen["elapsedMs"];
   const recordedOutcomeUsd =
     typeof usd === "number" && Number.isFinite(usd) && usd >= 0 ? usd : null;
-  const outcomeElapsedMs =
-    typeof elapsed === "number" && Number.isSafeInteger(elapsed) && elapsed >= 0 ? elapsed : null;
+  const outcomeElapsedMs = duration(chosen["elapsedMs"]);
   const verdicts = retro ? list(chosen["verdicts"]) : [];
   const findings = list(chosen["findings"])
     .slice(-10)
@@ -538,12 +548,17 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     : [];
   const cited = new Set<string>();
   for (const link of [...consultations, ...escalations]) {
-    if (link.closure)
+    if (link.closure) {
+      if (cancellation && link.closure.untilCancellationMs !== null)
+        timing.push(
+          `Escalation reply (${link.closure.fact}) · ${link.closure.untilCancellationMs} ms before cancellation.`,
+        );
       evidence.push({
         kind: "fact",
         id: link.closure.fact,
         title: link.id + " · final escalation reply",
       });
+    }
     for (const { role: author, fact, choices } of link.decisions) {
       if (!choices.length || !/^f-\d+$/u.test(fact) || !/^[a-z-]+$/u.test(author)) continue;
       cited.add(link.id);
@@ -655,7 +670,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       " " +
       report +
       (cancellation
-        ? " Distinguish the decision to stop from its execution. Check pendingWait (onParent=1 includes the parent) and withdrawal in order. A wait alone does not establish a cycle or who prompted recovery. A quoted subtotal is historical."
+        ? " Distinguish the reply, pendingWait (onParent=1 includes the parent) and withdrawal. Explain any gap using untilCancellationMs. Only withdrawal identifies who withdrew the outcome. A wait alone cannot prove a cycle or who prompted recovery. A quoted subtotal is historical."
         : "") +
       (priorRetro?.chiefConclusion
         ? " Check the prior summary against the chief's later conclusion and the recorded evidence."
@@ -690,8 +705,11 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       outcomeElapsedMs === null ? "elapsed time unknown" : outcomeElapsedMs + " ms elapsed";
     const cost =
       recordedOutcomeUsd === null ? "subtotal unknown" : "USD " + recordedOutcomeUsd + " subtotal";
-    out["summary"] =
-      `Outcome and children · ${time} · ${cost}. Basis · ${basis}.${integration}${reviews} ${analysis(assessment(summary, revision, commit))}`;
+    out["summary"] = [
+      `Outcome and children · ${time} · ${cost}. Basis · ${basis}.${integration}${reviews}`,
+      ...timing,
+      analysis(assessment(summary, revision, commit)),
+    ].join(" ");
   }
   if (follow) {
     const observation = result["observation"];

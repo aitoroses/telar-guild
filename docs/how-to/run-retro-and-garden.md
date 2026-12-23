@@ -113,6 +113,12 @@ The worker puts the outcome's elapsed time, recorded subtotal and evidence basis
 Read `Reviews` in recorded order. Each verdict links to its case and answer fact.
 The summary keeps the first four and last four verdicts plus the first reviewer
 verdict. An ellipsis marks a gap. Use `retro-window` for the full sequence.
+The worker lists up to three recent finding titles with their reading cases
+and up to three requests from the lead separately. It shortens titles over
+100 characters. In the summary and interview verification, it replaces
+analyst sentences citing a review case or verdict fact with a pointer to the
+recorded reviews. This can hide a correct sentence. Claims without those
+references still need checking against the original reading.
 Check CI separately at the time of each verdict. A later green run cannot
 establish what the reader knew earlier.
 

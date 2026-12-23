@@ -472,10 +472,25 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     .filter((r) => r["project"] === project);
   const cancellation = chosen["cancellation"] == null ? undefined : record(chosen["cancellation"]);
   const follow = retro && !cancellation ? followUp(history, chosen, project, io) : undefined;
+  const closure: Row = {};
   if (cancellation) {
     const fact = text(cancellation["fact"]);
     if (!/^f-\d+$/u.test(fact)) throw new Error("Invalid cancellation reference");
     evidence.push({ kind: "fact", id: fact, title: "Outcome withdrawn" });
+    for (const key of ["pendingWait", "withdrawal"] as const) {
+      if (cancellation[key] == null) continue;
+      const action = record(cancellation[key]);
+      const ref = text(action["fact"]);
+      const actor = text(action["role"]);
+      if (!/^f-\d+$/u.test(ref) || !/^[a-z-]+$/u.test(actor))
+        throw new Error("Invalid closure reference");
+      closure[key] =
+        key === "pendingWait"
+          ? { fact: ref, role: actor, onParent: action["onParent"] === 1 ? 1 : 0 }
+          : { fact: ref, role: actor };
+      const label = key === "pendingWait" ? "pending wait" : "withdrawal";
+      evidence.push({ kind: "fact", id: ref, title: actor + " · " + label });
+    }
   }
   const decisions = trajectory(data, requested);
   const turn = participant(chosen, work);
@@ -541,7 +556,13 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     mode: task["mode"],
     objective,
     ...(cancellation
-      ? { cancellation: { fact: cancellation["fact"], reason: brief(cancellation["reason"]) } }
+      ? {
+          cancellation: {
+            fact: cancellation["fact"],
+            reason: brief(cancellation["reason"]),
+            ...closure,
+          },
+        }
       : {}),
     id,
     ...(retro ? { buildHead: revision, merged: chosen["merged"] ?? null } : { revision }),
@@ -633,6 +654,9 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       note +
       " " +
       report +
+      (cancellation
+        ? " Distinguish the decision to stop from its execution. Check pendingWait (onParent=1 includes the parent) and withdrawal in order. A wait alone does not establish a cycle or who prompted recovery. A quoted subtotal is historical."
+        : "") +
       (priorRetro?.chiefConclusion
         ? " Check the prior summary against the chief's later conclusion and the recorded evidence."
         : "") +

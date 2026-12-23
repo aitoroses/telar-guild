@@ -331,7 +331,12 @@ describe("investigation evidence", () => {
   });
   it("learns from an explicitly focused withdrawal without treating it as delivery", () => {
     const { io, interviews } = fixture();
-    const cancellation = { fact: "f-000040", reason: "Below the agreed threshold" };
+    const cancellation = {
+      fact: "f-000040",
+      reason: "Below the agreed threshold",
+      withdrawal: { fact: "f-000039", role: "chief-of-staff" },
+      pendingWait: { fact: "f-000038", role: "lead", onParent: 1 },
+    };
     const withdrawn = { ...sample, state: "reading", cancellation };
     const task = { ...retro, mode: "retro", targetOutcome: sample.case, prompt: "What changed?" };
     const inputs = {
@@ -346,21 +351,14 @@ describe("investigation evidence", () => {
         return io.ask(instruction, evidence);
       },
     };
-    for (const other of [
-      retro,
-      garden,
-      { ...task, prompt: "" },
-      { ...task, targetOutcome: "other" },
-    ])
+    const wrongTarget = { ...task, targetOutcome: "other" };
+    for (const other of [retro, garden, { ...task, prompt: "" }, wrongTarget])
       expect(() => analyze(other, inputs)).toThrow("eligible");
     expect(interviews).toHaveLength(0);
     const result = analyze(task, inputs);
     expect(result["summary"]).toContain("elapsed time unknown · subtotal unknown.");
-    expect(result).toMatchObject({
-      report: {
-        evidence: [{ id: sample.case }, { id: cancellation.fact }, { id: "f-000032" }],
-      },
-    });
+    const facts = [sample.case, cancellation.fact, "f-000038", "f-000039", "f-000032"];
+    expect(result).toMatchObject({ report: { evidence: facts.map((id) => ({ id })) } });
     expect(interviews).toHaveLength(1);
     expect(result).not.toHaveProperty("observation");
   });

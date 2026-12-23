@@ -257,8 +257,16 @@ describe("retro-window", () => {
   });
   it("explains a targeted withdrawal without counting it in the full window", () => {
     const t = trail();
-    t.open("withdrawn", "outcome", service);
+    t.open("parent", "improvement", service);
+    t.open("withdrawn", "outcome", service, "parent");
+    t.fact("held", "case-wait-recorded", "withdrawn", {
+      by_role: "lead",
+      targets: [{ kind: "case", case_id: "parent" }],
+      reason: "private details",
+    });
+    t.fact("stop", "case-withdrawn", "withdrawn", { by_role: "chief-of-staff" });
     t.cancel("withdrawn", "Below the agreed threshold");
+    for (const id of ["stop", "cancel-withdrawn"]) t.batch(id, "batch");
     t.setTime("cancel-withdrawn", 1050);
     expect(t.retro()).toEqual([]);
     expect(t.retro("withdrawn")).toHaveLength(1);
@@ -267,8 +275,25 @@ describe("retro-window", () => {
       value: {
         state: "active",
         elapsedMs: 50,
-        cancellation: { fact: "cancel-withdrawn", reason: "Below the agreed threshold" },
+        cancellation: {
+          fact: "cancel-withdrawn",
+          reason: "Below the agreed threshold",
+          withdrawal: { fact: "stop", role: "chief-of-staff" },
+          pendingWait: { fact: "held", role: "lead", onParent: 1 },
+        },
       },
+    });
+    expect(JSON.stringify(row)).not.toContain("private details");
+    t.open("nested", "outcome", service, "parent");
+    t.fact("held-again", "case-wait-recorded", "nested", {
+      by_role: "lead",
+      targets: [{ kind: "case", case_id: "parent" }],
+    });
+    t.fact("clear", "case-wait-cleared", "nested", {});
+    t.cancel("nested");
+    t.batch("cancel-nested", "batch");
+    expect(retroWindow.row["~standard"].validate(t.retro("nested")[0])).toMatchObject({
+      value: { cancellation: { withdrawal: null, pendingWait: null } },
     });
   });
 

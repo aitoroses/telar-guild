@@ -47,7 +47,16 @@ interface RetroRow extends ContextRow {
     readonly verdict: "Ready" | "Reopen";
   }[];
   readonly merged: { readonly commit: string; readonly fact: string } | null;
-  readonly cancellation: { readonly fact: string; readonly reason: string } | null;
+  readonly cancellation: {
+    readonly fact: string;
+    readonly reason: string;
+    readonly withdrawal: { readonly fact: string; readonly role: string } | null;
+    readonly pendingWait: {
+      readonly fact: string;
+      readonly role: string;
+      readonly onParent: number;
+    } | null;
+  } | null;
   readonly targetOutcome: string | null;
   readonly targetWork: string | null;
   readonly summary: string | null;
@@ -125,7 +134,14 @@ const retroRow = Schema.Struct({
   verdicts: Schema.fromJsonString(Schema.Array(verdict)),
   merged: Schema.NullOr(Schema.fromJsonString(Schema.Struct({ commit: text, fact: text }))),
   cancellation: Schema.NullOr(
-    Schema.fromJsonString(Schema.Struct({ fact: text, reason: Schema.String })),
+    Schema.fromJsonString(
+      Schema.Struct({
+        fact: text,
+        reason: Schema.String,
+        withdrawal: Schema.NullOr(Schema.Struct({ fact: text, role: text })),
+        pendingWait: Schema.NullOr(Schema.Struct({ fact: text, role: text, onParent: Schema.Int })),
+      }),
+    ),
   ),
   targetOutcome: nullableText,
   targetWork: nullableText,
@@ -331,7 +347,17 @@ scope AS MATERIALIZED (
     ${
       protocol === "retro"
         ? `, CASE WHEN closed.kind='case-cancelled' THEN
-      json_object('fact', closed.id, 'reason', json_extract(closed.payload, '$.reason')) END AS withdrawal`
+      json_object('fact', closed.id, 'reason', json_extract(closed.payload, '$.reason'),
+        'withdrawal', json((SELECT json_object('fact', w.id, 'role', json_extract(w.payload,'$.by_role'))
+          FROM facts w WHERE w.case_id=c.id AND +w.kind='case-withdrawn'
+            AND w.batch_id=closed.batch_id AND w.seq<closed.seq)),
+        'pendingWait', json((SELECT json_object('fact', w.id, 'role', json_extract(w.payload,'$.by_role'),
+            'onParent', EXISTS (SELECT 1 FROM json_each(w.payload,'$.targets') t
+              WHERE json_extract(t.value,'$.kind')='case' AND json_extract(t.value,'$.case_id')=c.parent))
+          FROM facts w WHERE w.kind='case-wait-recorded' AND w.seq=(
+            SELECT MAX(a.seq) FROM facts a WHERE a.case_id=c.id AND a.seq<closed.seq
+              AND +a.kind IN ('case-wait-recorded','case-wait-cleared')))))
+        END AS withdrawal`
         : ""
     }
   FROM cases c JOIN case_dims cd ON cd.case_id = c.id

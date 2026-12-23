@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.64](https://github.com/aitoroses/telar-guild/compare/v0.75.63...v0.75.64) (2026-12-23)
+
+
+### Bug Fixes
+
+* **retro:** measure time from replies and outstanding waits to cancellation ([#608](https://github.com/aitoroses/telar-guild/issues/608)) ([4d3b6b6](https://github.com/aitoroses/telar-guild/commit/4d3b6b66508a9725dd1394e9ebd3601977170f83))
+
 ## [0.75.63](https://github.com/aitoroses/telar-guild/compare/v0.75.62...v0.75.63) (2026-12-23)
 
 

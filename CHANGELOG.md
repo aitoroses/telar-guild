@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.53](https://github.com/aitoroses/telar-guild/compare/v0.75.52...v0.75.53) (2026-12-23)
+
+
+### Bug Fixes
+
+* **investigations:** report failed analysis without a wall clock ([#585](https://github.com/aitoroses/telar-guild/issues/585)) ([63b76ce](https://github.com/aitoroses/telar-guild/commit/63b76ce2a588f147fc353ec662fd3ca996ed56a2))
+
 ## [0.75.52](https://github.com/aitoroses/telar-guild/compare/v0.75.51...v0.75.52) (2026-12-23)
 
 

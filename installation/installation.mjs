@@ -680,7 +680,7 @@ SELECT ts, "case", role, id, decision, why, evidence, supersedes FROM (
   WHERE json_extract(r.value, '$.rationale') IS NOT NULL
 )
 ORDER BY seq DESC, idx DESC
-`),F9=_e({name:`decisions`,summary:`Decisions recorded on a case, newest first`,args:{case:{schema:Op(A9),completes:`case`,description:`the case whose decisions to list`}},sql:P9,row:Op(N9),columns:{ts:`time`,role:`role`,id:`fact`,decision:`title`,case:`case`,why:`text`,evidence:`refs`,supersedes:{fact:`replaces`}},show:[`ts`,`role`,`id`,`decision`],match:[`decision`,`why`],limit:50,empty:`no decisions on <case> yet`,next:[`telar case <case>`],examples:[`telar query decisions c-000001`,`telar query decisions c-000001 --limit 0 --json`]}),I9=A({case:N,reader:N,round:N,fact:N,verdict:Yp([`Ready`,`Reopen`])}),L9=N,R9=Xp(L9),z9=Xp(Hp),B9=ym(j(L9)),V9={case:L9,project:L9,repo:R9,title:L9,protocol:L9,state:L9,at:M,elapsedMs:z9,reopens:M,reviewRounds:M,findings:ym(j(A({case:L9,title:L9}))),health:ym(j(A({fact:L9,ok:M,readings:Gp(k,Hp)}))),decisions:ym(j(A({key:L9,title:L9,disposition:Yp([`Accept`,`Decline`,`Defer`]),reason:L9})))},H9=A(V9),U9=A({...V9,openedSeq:M,verdicts:ym(j(I9)),merged:Xp(ym(A({commit:L9,fact:L9}))),cancellation:Xp(ym(A({fact:L9,reason:k}))),targetOutcome:R9,targetWork:R9,summary:R9,conclusion:R9,report:Xp(ym(A({basis:Yp([`interview`,`records`,`partial`]),environment:L9,assignment:L9,project:L9,evidence:j(j9)}))),consults:B9,escalations:B9,escalationClosures:ym(j(A({case:L9,fact:L9,reason:k}))),usd:z9,turns:ym(j(A({fact:L9,seat:L9,role:R9,profile:R9,session:R9,result:R9,usd:z9,input:z9,output:z9,cacheRead:z9,cacheWrite:z9})))}),W9={schema:Op(L9),description:`project id`},G9={case:`case`,project:`enum`,repo:`enum`,title:`title`,protocol:`enum`,state:`state`,at:`time`,elapsedMs:`duration`,reopens:`count`,reviewRounds:`count`,findings:`json`,health:`json`,decisions:`json`},K9=e=>`
+`),F9=_e({name:`decisions`,summary:`Decisions recorded on a case, newest first`,args:{case:{schema:Op(A9),completes:`case`,description:`the case whose decisions to list`}},sql:P9,row:Op(N9),columns:{ts:`time`,role:`role`,id:`fact`,decision:`title`,case:`case`,why:`text`,evidence:`refs`,supersedes:{fact:`replaces`}},show:[`ts`,`role`,`id`,`decision`],match:[`decision`,`why`],limit:50,empty:`no decisions on <case> yet`,next:[`telar case <case>`],examples:[`telar query decisions c-000001`,`telar query decisions c-000001 --limit 0 --json`]}),I9=A({case:N,reader:N,round:N,fact:N,verdict:Yp([`Ready`,`Reopen`])}),L9=N,R9=Xp(L9),z9=Xp(Hp),B9=ym(j(L9)),V9={case:L9,project:L9,repo:R9,title:L9,protocol:L9,state:L9,at:M,elapsedMs:z9,reopens:M,reviewRounds:M,findings:ym(j(A({case:L9,title:L9}))),health:ym(j(A({fact:L9,ok:M,readings:Gp(k,Hp)}))),decisions:ym(j(A({key:L9,title:L9,disposition:Yp([`Accept`,`Decline`,`Defer`]),reason:L9})))},H9=A(V9),U9=A({...V9,openedSeq:M,verdicts:ym(j(I9)),merged:Xp(ym(A({commit:L9,fact:L9}))),cancellation:Xp(ym(A({fact:L9,reason:k,withdrawal:Xp(A({fact:L9,role:L9})),pendingWait:Xp(A({fact:L9,role:L9,onParent:M}))}))),targetOutcome:R9,targetWork:R9,summary:R9,conclusion:R9,report:Xp(ym(A({basis:Yp([`interview`,`records`,`partial`]),environment:L9,assignment:L9,project:L9,evidence:j(j9)}))),consults:B9,escalations:B9,escalationClosures:ym(j(A({case:L9,fact:L9,reason:k}))),usd:z9,turns:ym(j(A({fact:L9,seat:L9,role:R9,profile:R9,session:R9,result:R9,usd:z9,input:z9,output:z9,cacheRead:z9,cacheWrite:z9})))}),W9={schema:Op(L9),description:`project id`},G9={case:`case`,project:`enum`,repo:`enum`,title:`title`,protocol:`enum`,state:`state`,at:`time`,elapsedMs:`duration`,reopens:`count`,reviewRounds:`count`,findings:`json`,health:`json`,decisions:`json`},K9=e=>`
   reports AS MATERIALIZED (
     SELECT w.seq, w.id, json_extract(w.payload, '$.work_id') AS work_id, json_extract(w.payload, '$.seat_id') AS seat, s.role,
            json_extract(w.payload, '$.profile') AS profile,
@@ -747,7 +747,17 @@ ${e===`retro`?J9:``}
 scope AS MATERIALIZED (
   SELECT c.*, cd.project, cd.repo, opened.seq, opened.at_ms, closed.at_ms AS closed_at, closed.seq AS closed_seq
     ${e===`retro`?`, CASE WHEN closed.kind='case-cancelled' THEN
-      json_object('fact', closed.id, 'reason', json_extract(closed.payload, '$.reason')) END AS withdrawal`:``}
+      json_object('fact', closed.id, 'reason', json_extract(closed.payload, '$.reason'),
+        'withdrawal', json((SELECT json_object('fact', w.id, 'role', json_extract(w.payload,'$.by_role'))
+          FROM facts w WHERE w.case_id=c.id AND +w.kind='case-withdrawn'
+            AND w.batch_id=closed.batch_id AND w.seq<closed.seq)),
+        'pendingWait', json((SELECT json_object('fact', w.id, 'role', json_extract(w.payload,'$.by_role'),
+            'onParent', EXISTS (SELECT 1 FROM json_each(w.payload,'$.targets') t
+              WHERE json_extract(t.value,'$.kind')='case' AND json_extract(t.value,'$.case_id')=c.parent))
+          FROM facts w WHERE w.kind='case-wait-recorded' AND w.seq=(
+            SELECT MAX(a.seq) FROM facts a WHERE a.case_id=c.id AND a.seq<closed.seq
+              AND +a.kind IN ('case-wait-recorded','case-wait-cleared')))))
+        END AS withdrawal`:``}
   FROM cases c JOIN case_dims cd ON cd.case_id = c.id
   CROSS JOIN facts opened ON opened.case_id = c.id AND +opened.kind = 'case-opened'
   LEFT JOIN facts closed ON closed.case_id = c.id AND +closed.kind = ${e===`retro`?`CASE WHEN c.id = :outcome AND c.phase = 'cancelled' THEN 'case-cancelled' ELSE 'case-closed' END`:`'case-closed'`}

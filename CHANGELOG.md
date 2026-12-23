@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.63](https://github.com/aitoroses/telar-guild/compare/v0.75.62...v0.75.63) (2026-12-23)
+
+
+### Bug Fixes
+
+* **retro:** distinguish the decision to stop from the withdrawal ([#606](https://github.com/aitoroses/telar-guild/issues/606)) ([fe9e8b6](https://github.com/aitoroses/telar-guild/commit/fe9e8b62f37f337cc90123d7be69a43dcec8cf42))
+
 ## [0.75.62](https://github.com/aitoroses/telar-guild/compare/v0.75.61...v0.75.62) (2026-12-23)
 
 

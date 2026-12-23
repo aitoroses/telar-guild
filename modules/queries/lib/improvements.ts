@@ -56,7 +56,7 @@ interface ImprovementRow {
     readonly evidence: Evidence;
   }[];
   readonly state: string;
-  readonly action: "triage" | "revisit" | "evaluate" | "deliver" | "wait" | null;
+  readonly action: "triage" | "revisit" | "evaluate" | "deliver" | "review" | "wait" | null;
   readonly after: readonly string[];
   readonly result: Result | null;
   readonly assessments: readonly {
@@ -115,17 +115,26 @@ const row: Schema.Decoder<ImprovementRow> = Schema.Struct({
   observationReason: optional,
   observations: Schema.fromJsonString(Schema.Array(sample)),
   state: text,
-  action: Schema.NullOr(Schema.Literals(["triage", "revisit", "evaluate", "deliver", "wait"])),
+  action: Schema.NullOr(
+    Schema.Literals(["triage", "revisit", "evaluate", "deliver", "review", "wait"]),
+  ),
   after: Schema.fromJsonString(Schema.Array(text)),
   result: Schema.NullOr(result),
   assessments: Schema.fromJsonString(Schema.Array(assessment)),
 });
 
+// Triage ends with position zero. Surface one conversation for the whole run.
+// History must keep the original disposition and no outstanding proposal action.
+const review = `WHEN s.stage='closed' AND s.position=0 AND i.id IS NULL
+  AND topic.phase='open' AND topic.state='talking'
+  AND NOT EXISTS (SELECT 1 FROM submitted p WHERE p.run=s.run
+    AND json_extract(p.triage,'$.disposition') IS NOT 'Decline') THEN 'review'`;
+
 // A problem key can recur, including after a regression. The proposal's answer
 // fact identifies exactly one attempt across its decision, delivery and tests.
 // Start with the small set of investigations. A facts-first plan repeatedly
 // expands every case's JSON for unrelated events, even with no observations.
-const proposals = `
+const proposals = (queue: boolean) => `
 WITH submitted AS MATERIALIZED (
   SELECT r.id AS run, r.parent AS area_id, r.state AS stage, r.data, p.key AS position, p.value AS finding,
          f.id AS proposal, f.seq, f.at_ms AS at, d.value AS triage
@@ -156,7 +165,7 @@ observed AS (
   FROM samples WHERE latest=1 GROUP BY improvement
 ),
 lifecycle AS (
-  SELECT s.*, i.id AS improvement, i.data AS follow, o.id AS outcome, o.state AS outcomeState,
+  SELECT s.*, topic.id AS ritual, i.id AS improvement, i.data AS follow, o.id AS outcome, o.state AS outcomeState,
          COALESCE(seen.observations,'[]') AS observations,
          COALESCE(i.state, s.stage) AS state,
          CASE WHEN i.state = 'due' THEN 'revisit'
@@ -164,8 +173,12 @@ lifecycle AS (
               WHEN i.state IN ('delivering','redelivering') THEN CASE WHEN o.id IS NULL THEN 'revisit' ELSE 'deliver' END
               WHEN i.state IN ('deferred','sampling','pending','observing') THEN 'wait'
               WHEN s.triage IS NULL AND s.stage = 'triaging-' || (s.position + 1) THEN 'triage'
+              ${queue ? review : ""}
          END AS action
   FROM submitted s
+  LEFT JOIN cases topic ON topic.id=(SELECT c.id FROM cases c
+    WHERE c.parent=s.area_id AND c.protocol='conversation'
+      AND json_extract(c.data, '$.improvementRun')=s.run LIMIT 1)
   LEFT JOIN cases i ON i.parent = s.area_id AND i.protocol = 'improvement'
     AND json_extract(i.data, '$.run') = s.run
     AND json_extract(i.data, '$.proposal') = s.proposal AND json_extract(i.data, '$.project') = :project
@@ -173,9 +186,8 @@ lifecycle AS (
     AND o.phase != 'cancelled'
   LEFT JOIN observed seen ON seen.improvement=i.id
 )
-SELECT COALESCE(CASE WHEN action = 'deliver' THEN outcome END, improvement, run) AS "case",
-       run, (SELECT c.id FROM cases c WHERE c.parent = area_id AND c.protocol = 'conversation'
-             AND json_extract(c.data, '$.improvementRun') = run LIMIT 1) AS ritual,
+SELECT COALESCE(CASE action WHEN 'deliver' THEN outcome WHEN 'review' THEN ritual END, improvement, run) AS "case",
+       run, ritual,
        improvement, outcome, outcomeState,
        CASE WHEN outcomeState='closed' THEN (
          SELECT f.seq FROM facts f WHERE f.case_id=outcome AND +f.kind='case-closed'
@@ -195,7 +207,8 @@ SELECT COALESCE(CASE WHEN action = 'deliver' THEN outcome END, improvement, run)
                   WHEN 'Decline' THEN 'declined' WHEN 'Defer' THEN 'deferred' END) AS disposition,
        COALESCE(json_extract(follow, '$.reason'),json_extract(triage, '$.reason')) AS reason,
        json_extract(follow,'$.observationReason') AS observationReason, observations,
-       state, action, COALESCE(json_extract(follow, '$.after'), '[]') AS "after",
+       CASE WHEN action='review' THEN 'talking' ELSE state END AS state,
+       action, COALESCE(json_extract(follow, '$.after'), '[]') AS "after",
        json_extract(follow, '$.assessments[#-1].result') AS result,
        COALESCE(json_extract(follow, '$.assessments'), '[]') AS assessments
 FROM lifecycle
@@ -251,7 +264,7 @@ export const improvements: ImprovementView = defineView({
   args,
   name: "improvements",
   summary: "Next decisions and measurements, then improvements in delivery or waiting",
-  sql: compactSql(`${proposals} WHERE action IS NOT NULL
+  sql: compactSql(`${proposals(true)} WHERE action IS NOT NULL
  ORDER BY CASE action WHEN 'revisit' THEN 1 WHEN 'evaluate' THEN 2 WHEN 'triage' THEN 3
    WHEN 'deliver' THEN 4 ELSE 5 END, seq DESC`),
   show: ["case", "action", "title", "risk"],
@@ -264,7 +277,7 @@ export const improvementHistory: ImprovementView = defineView({
   args,
   name: "improvement-history",
   summary: "Submitted proposals, decisions, deliveries and assessments, newest proposal first",
-  sql: compactSql(`${proposals} ORDER BY seq DESC`),
+  sql: compactSql(`${proposals(false)} ORDER BY seq DESC`),
   show: ["key", "title", "disposition", "result"],
   empty: "no visible submitted proposals",
   examples: ["telar query improvement-history alpha --json"],

@@ -803,7 +803,7 @@ export function improvementScenarios(
         seat: "$cos",
         payload: { _tag: "Decline", reason: "Report delivered. No further work requested." },
       },
-      { expect: { states: { $report: "closed" } } },
+      { expect: { states: { $report: "closed", $ritual: "talking" } } },
     )
     .answer(
       {

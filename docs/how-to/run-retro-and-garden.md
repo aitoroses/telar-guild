@@ -271,6 +271,8 @@ Report a subtotal while work is running or prices are missing. A failed investig
 
 You can ask for a report without starting a delivery. For a report-only request, the chief records why it is declining additional work and closes the review conversation. The proposals stay in `improvement-history`. Say explicitly if you want to keep a decision open.
 
+After declining every proposal, run `telar query improvements PROJECT`. A `review` row points to the conversation that is still open. Check that conversation for unresolved questions or a request to keep it open. If everything is settled, answer `CloseRequest` on that conversation in the same turn. The row disappears when the conversation closes. The original decision stays on the investigation. A review never grants approval or starts a delivery.
+
 Check feasibility before requesting approval. For example, a view may already calculate six fields. Telar 6.60.0 accepts at most four default columns in `show`. You can still inspect all six for one investigation with this command.
 
 ```sh

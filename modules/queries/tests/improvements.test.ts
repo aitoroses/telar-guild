@@ -87,6 +87,53 @@ function trail() {
 }
 
 describe("improvement views", () => {
+  it("keeps one review visible after every proposal was declined without reviving the proposals", () => {
+    const { add, run, rows } = trail();
+    for (const kind of ["garden", "retro"] as const) {
+      const ids = [kind + "-1", kind + "-2"];
+      run(
+        kind,
+        "closed",
+        ids,
+        ids.map((id) => decision(id, "Decline")),
+        "alpha",
+        kind,
+      );
+      add(kind + "-review", "area", "conversation", "talking", { improvementRun: kind });
+    }
+    expect(rows(improvements)).toMatchObject([
+      {
+        case: "retro-review",
+        ritual: "retro-review",
+        run: "retro",
+        state: "talking",
+        action: "review",
+        disposition: "declined",
+      },
+      { case: "garden-review", run: "garden", action: "review" },
+    ]);
+    const history = rows(improvementHistory);
+    expect(history).toHaveLength(4);
+    expect(history.every((row) => row.action === null && row.case === row.run)).toBe(true);
+  });
+  it("never routes a closed, cancelled, unrelated or undecided review to cleanup", () => {
+    const { add, run, rows } = trail();
+    for (const id of ["closed", "cancelled", "other", "asking", "partial", "mixed", "missing"]) {
+      const answers = [decision(id, "Decline")];
+      if (id === "mixed") answers.push(decision("mixed2", "Defer"));
+      run(id, "closed", ["partial", "mixed"].includes(id) ? [id, id + "2"] : [id], answers);
+      if (id === "missing") continue;
+      add(
+        id + "-review",
+        id === "other" ? "unrelated" : "area",
+        "conversation",
+        id === "asking" ? "waiting-on-you" : "talking",
+        { improvementRun: id },
+        ["closed", "cancelled"].includes(id) ? id : "open",
+      );
+    }
+    expect(rows(improvements)).toEqual([]);
+  });
   it("routes a withdrawal to the chief and shows only the replacement once ordered", () => {
     const { add, run, rows } = trail();
     run("r", "closed", ["p"], [decision("p", "Accept")]);

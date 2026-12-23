@@ -112,7 +112,14 @@ const decision = contract(
   t.union({
     Accept: approve,
     AcceptHygiene: { reason },
-    Decline: { reason },
+    Decline: {
+      reason: t.string({
+        nonEmpty: true,
+        audience: "agent",
+        description:
+          "Why. After the last decline, check improvements for review. Close the resolved ritual with CloseRequest in this turn. Preserve open user decisions.",
+      }),
+    },
     Defer: revisit,
   }),
 );

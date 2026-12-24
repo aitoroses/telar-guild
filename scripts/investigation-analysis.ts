@@ -630,7 +630,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
           invariants: constraints(data["invariants"]),
           consultations,
           escalations,
-          submission: submission(data),
+          submission: revision ? submission(data) : undefined,
           leadCorrectionRequests: requests.slice(-6).map((finding) => ({
             title: brief(finding["title"]),
             detail: brief(finding["detail"]),
@@ -641,7 +641,8 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       : {}),
     decisions,
     ...(requestedRoleDecisions.length ? { requestedRoleDecisions } : {}),
-    reviewedBuild: brief(data["round"]),
+    // Design already sets round and resultKind defaults to built. Only a submission sets head.
+    reviewedBuild: revision && !pin ? brief(data["round"]) : undefined,
     ...(verdicts.length ? { verdicts: reviewOrder, verdictCount: verdicts.length } : {}),
     earlierFindings: retro ? reviewedFindings(findings, chosen, data, io) : findings,
     health: list(chosen["health"]).slice(0, 4),

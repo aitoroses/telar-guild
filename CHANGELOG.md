@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.77.8](https://github.com/aitoroses/telar-guild/compare/v0.77.7...v0.77.8) (2026-12-24)
+
+
+### Bug Fixes
+
+* **guild:** verify each required negative control before handoff ([#645](https://github.com/aitoroses/telar-guild/issues/645)) ([2e0d26d](https://github.com/aitoroses/telar-guild/commit/2e0d26d965c918055605e674de0891bf6f5d8497)), closes [#202](https://github.com/aitoroses/telar-guild/issues/202)
+
 ## [0.77.7](https://github.com/aitoroses/telar-guild/compare/v0.77.6...v0.77.7) (2026-12-24)
 
 

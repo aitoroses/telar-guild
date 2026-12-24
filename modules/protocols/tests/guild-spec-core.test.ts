@@ -622,7 +622,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
   });
 
   it("puts the feasibility check on the steps that can authorize an improvement", () => {
-    const { protocols } = guildInstallation(
+    const { protocols, schemas } = guildInstallation(
       testConfig({ retro: true, garden: true, improvements: { approval: "tiered" } }),
     );
     for (const kind of ["garden", "retro", "improvement"]) {
@@ -632,7 +632,20 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         const cue = steps.find((s) => s.name === name)?.guide?.slice(0, 120);
         expect(cue, kind + "/" + name).toContain("contract");
         expect(cue).toContain("Decline");
+        expect(cue).toContain("necessary");
+        expect(cue).toContain("feasible");
       }
+    }
+    for (const [schema, tag] of [
+      ["improvement-triage", "Accept"],
+      ["improvement-triage", "AcceptHygiene"],
+      ["improvement-revisit", "Accept"],
+      ["improvement-recovery", "RetryDelivery"],
+    ] as const) {
+      expect(schemas[schema]).toHaveProperty(
+        `variants.${tag}.fields.reason.schema.description`,
+        expect.stringContaining("how to obtain"),
+      );
     }
   });
 

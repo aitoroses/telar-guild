@@ -34,12 +34,11 @@ function trail() {
     db
       .prepare(view.sql)
       .all()
-      .map((r) => ({
-        root: String(r["root"]),
-        stopCase: r["stopCase"] === null ? null : String(r["stopCase"]),
-        next: String(r["next"]),
-        evidence: String(r["evidence"]),
-      }));
+      .map((row) => {
+        const checked = view.row["~standard"].validate(row);
+        if (!("value" in checked)) throw new Error(JSON.stringify(checked));
+        return checked.value;
+      });
   return { fact, open, set, rows, row: (root: string) => rows().find((r) => r.root === root) };
 }
 
@@ -52,11 +51,13 @@ describe("objectives stopCase", () => {
     t.fact("cx", "case-cancelled", "a");
     t.fact("act", "action-completed", "a");
     t.set("M", "undelivered");
-    expect(t.row("a")).toMatchObject({
+    const row = t.row("a");
+    expect(row).toMatchObject({
       stopCase: "M",
       next: "final stop (undelivered)",
       evidence: "act",
     });
+    expect(view.row["~standard"].validate({ ...row, stopCase: 7 })).toHaveProperty("issues");
   });
 
   it("B: an escalation-closed attempt with a later seat closure names the parent", () => {
@@ -129,7 +130,7 @@ describe("objectives stopCase", () => {
     expect(t.row("a")).toMatchObject({ stopCase: "M", next: "final stop (undelivered)" });
   });
 
-  it("G: the default columns stay and stopCase is a nullable id", () => {
+  it("G: the default columns stay and stopCase has the id column type", () => {
     expect(view.show).toEqual(["root", "objective", "next", "risk"]);
     expect(view.columns["stopCase"]).toBe("id");
   });

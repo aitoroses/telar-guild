@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.76.0](https://github.com/aitoroses/telar-guild/compare/v0.75.65...v0.76.0) (2026-12-24)
+
+
+### Features
+
+* **garden:** let Garden choose excerpts on the measured commit ([#612](https://github.com/aitoroses/telar-guild/issues/612)) ([61ca448](https://github.com/aitoroses/telar-guild/commit/61ca448fe3c5a2186137e2af78a777a5a21d315d))
+
 ## [0.75.65](https://github.com/aitoroses/telar-guild/compare/v0.75.64...v0.75.65) (2026-12-23)
 
 

@@ -283,8 +283,16 @@ describe("investigation evidence", () => {
                 },
               ]
             : [{ ...sample, state, openedSeq: 3 }],
-        data: () => ({ project: "app", repo: "api", abandonedReason: reason }),
+        data: () => ({
+          project: "app",
+          repo: "api",
+          abandonedReason: reason,
+          round: "f-000014",
+          resultKind: "built",
+        }),
         ask(instruction: string, evidence: object) {
+          expect(record(evidence)["submission"]).toBeUndefined();
+          expect(record(evidence)["reviewedBuild"]).toBeUndefined();
           expect(record(evidence)["cancellation"]).toBeUndefined();
           expect(evidence).not.toHaveProperty("follow");
           if ("response" in evidence) expect(evidence).toMatchObject({ stop: { state, reason } });
@@ -659,6 +667,7 @@ describe("investigation evidence", () => {
       ask(prompt, context) {
         expect(context).toMatchObject({
           consultations: [{ state: "answered" }],
+          reviewedBuild: "f-000046",
           submission: {
             kind: "built",
             totalChangedLines: 0,

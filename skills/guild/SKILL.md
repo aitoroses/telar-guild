@@ -27,6 +27,11 @@ Builders, verifiers, reviewers and architects follow the [repository rule](https
 
 ### lead
 
+Refresh `telar query delivery-budget <case> --json` before Go and each round.
+If the view shows zero turns, use the [visible case costs](../../README.md#how-much-should-a-delivery-cost)
+as a subtotal. Count each review and shared charge once. Flag running and
+unpriced turns. Pause steps you cannot justify within the remaining allowance.
+
 Before `Go`, verify the feasibility of any special input the proof needs. Cite a working example or run the smallest permitted control through the required interface. If the route is missing, raise it while the design is still open. Reuse evidence that already proves the setup.
 
 - `Go` / `ReopenDesign`: you have read the architect's design; answer `Go` once a case is shaped and you accept the design because telar's `build` slot holds it in `going` until a slot frees (with reopened work prioritized over new outcomes), and never count slots or hold `Go` back with `telar wait` for the build limit. Otherwise return findings with `ReopenDesign`. When the design reopen bound is reached, always use `LoopEscalation` (not `LeadEscalation`) so the chief of staff receives executable `GrantExtraDesignReopen` or `EndEscalation` options directly on the outcome.
@@ -65,6 +70,11 @@ Write the design so the builder executes without designing. The interface is the
 You owe a `consult` when a builder asks. Answer it by the default answer rule with `Answer` and its `decisions`. `Forward` it to the lead only when the best answer changes `doneWhen` or scope. When the builder withdrew a consult you owe, answer `Close` with the `reason`. For a `gate-promotion` debt, answer `Promote` with a decision citing at least one `case`-kind evidence ref to real passing work only after the advisory check has proved itself on real cases, or `KeepAdvisory` with the reason it stays advisory. When your design, reading, consult, or gate-promotion must wait for another open case to end or an observed check to pass, declare the wait with `telar wait`.
 
 ### builder
+
+Keep required checks enabled. When a finding asks for individual results,
+record each one in the answer before removing temporary evidence. Preserve
+the requested distinctions with safe labels. If you cannot report the
+evidence within the order, raise the gap before `Built`.
 
 Establish the required inputs before spending a correction. Reuse a working control on the base revision. If the setup cannot reach the requested behavior, use `Ask` before building.
 

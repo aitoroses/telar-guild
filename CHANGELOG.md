@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.76.1](https://github.com/aitoroses/telar-guild/compare/v0.76.0...v0.76.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **improvements:** check how to obtain evidence before approval ([#614](https://github.com/aitoroses/telar-guild/issues/614)) ([577f6b1](https://github.com/aitoroses/telar-guild/commit/577f6b1dbc3af5d4c1184f8d82bb3fee7fe8f5b2))
+
 ## [0.76.0](https://github.com/aitoroses/telar-guild/compare/v0.75.65...v0.76.0) (2026-12-24)
 
 

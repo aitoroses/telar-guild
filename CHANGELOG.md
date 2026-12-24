@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.77.6](https://github.com/aitoroses/telar-guild/compare/v0.77.5...v0.77.6) (2026-12-24)
+
+
+### Bug Fixes
+
+* **retro:** require a submitted head before reporting a build ([#641](https://github.com/aitoroses/telar-guild/issues/641)) ([e46e828](https://github.com/aitoroses/telar-guild/commit/e46e828369b8af78975090ec7b4e4f4706d0607f))
+
 ## [0.77.5](https://github.com/aitoroses/telar-guild/compare/v0.77.4...v0.77.5) (2026-12-24)
 
 

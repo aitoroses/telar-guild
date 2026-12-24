@@ -12,6 +12,7 @@ interface Objective {
   readonly state: string;
   readonly next: string;
   readonly evidence: string;
+  readonly stopCase: string | null;
   readonly at: number;
   readonly elapsedMs: number;
   readonly knownUsd: number | null;
@@ -33,6 +34,7 @@ const row: Schema.Decoder<Objective> = Schema.Struct({
   state: Schema.String,
   next: Schema.String,
   evidence: Schema.String,
+  stopCase: Schema.NullOr(Schema.String),
   at: Schema.Int,
   elapsedMs: Schema.Int,
   knownUsd: Schema.NullOr(Schema.Number),
@@ -108,10 +110,10 @@ export function objectives(turns: Turns): View<Objective, NoViewArgs> {
       COALESCE(json_extract(o.payload,'$.data.doneWhen'),'unknown') acceptance,
       NULLIF(json_extract(o.payload,'$.data.specRef'),'') spec,u.state,
       CASE WHEN u.state='closed' THEN 'delivered'
-        WHEN stopped.state='undelivered' THEN 'final stop (undelivered)'
+        WHEN stopped.id IS NOT NULL THEN 'final stop (undelivered)'
         WHEN c.phase!='open' THEN 'chief-of-staff: reconcile disposition'
         ELSE COALESCE(a.todo,'unknown') END AS next,
-      f.id evidence,f.at_ms at,u.elapsedMs,u.knownUsd,u.unknownTurns,u.reopens,
+      f.id evidence,stopped.id stopCase,f.at_ms at,u.elapsedMs,u.knownUsd,u.unknownTurns,u.reopens,
       u.maxCostUsd,u.maxElapsedMinutes,u.maxReopenRounds,h.attempts,h.interrupted,
       CASE WHEN u.state='closed' THEN ''
         WHEN c.phase!='open' OR u.state IN ('abandoned','escalation-closed') THEN 'stopped attempt'
@@ -122,7 +124,7 @@ export function objectives(turns: Turns): View<Objective, NoViewArgs> {
         ELSE '' END risk
     FROM usage u LEFT JOIN improvement_retries r ON r.original=u.root
     JOIN cases c ON c.id=COALESCE(r.successor,u.root) JOIN history h USING(root)
-    LEFT JOIN cases stopped ON stopped.id=c.parent AND stopped.protocol='improvement' AND c.phase!='open'
+    LEFT JOIN cases stopped ON stopped.id=c.parent AND stopped.protocol='improvement' AND stopped.state='undelivered' AND u.state!='closed' AND c.phase!='open'
     JOIN recent z USING(root) JOIN facts f ON f.seq=z.seq
     JOIN facts o ON o.case_id=u.root AND o.kind='case-opened' LEFT JOIN actions a USING(root)
     ORDER BY (c.phase='open') DESC, (risk!='') DESC, z.seq DESC, u.root
@@ -142,6 +144,7 @@ export function objectives(turns: Turns): View<Objective, NoViewArgs> {
       state: "enum",
       next: "text",
       evidence: "id",
+      stopCase: "id",
       at: "time",
       elapsedMs: "duration",
       knownUsd: "money",

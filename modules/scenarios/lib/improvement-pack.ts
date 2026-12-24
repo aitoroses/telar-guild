@@ -814,7 +814,7 @@ export function improvementScenarios(
       { expect: { states: { $report: "closed", $ritual: "closed" } } },
     )
     .build();
-  const withdrawalProofs = (next: string) =>
+  const withdrawalProofs = (next: string, stopCase: string | null = null) =>
     [
       { view: deliveryBudget, args: { case: "all" }, rows: [budgetRow] },
       {
@@ -831,7 +831,7 @@ export function improvementScenarios(
           },
         ],
       },
-      { view: guildObjectives, args: {}, rows: [objectiveRow(next)] },
+      { view: guildObjectives, args: {}, rows: [objectiveRow(next, stopCase)] },
     ] as const;
   const pending = withdrawalProofs("chief-of-staff: reconcile disposition");
   return [
@@ -901,7 +901,7 @@ export function improvementScenarios(
       fileName: "improvement-stop.scenario.json",
       queryProofs: [
         { view: improvements, args: { project }, rows: [] },
-        ...withdrawalProofs("final stop (undelivered)"),
+        ...withdrawalProofs("final stop (undelivered)", "c-000004"),
       ],
     },
     {

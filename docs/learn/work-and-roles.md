@@ -190,9 +190,18 @@ When the lead abandons work, the chief receives a notice on that transition.
 A stopped order stays in the history even after an explicit cancellation.
 When the parent improvement records `undelivered`, the stopped order shows
 `final stop (undelivered)` whether it was withdrawn, abandoned or ended by
-escalation. Its `stopCase` column, shown with `--fields root,next,stopCase`,
-names that improvement; the default columns do not change. Read the case's
-history before acting, because the id does not explain the decision. A row
+escalation. Its `stopCase` column names that improvement. The default columns
+do not change, and `stopCase` is null outside a final stop. The `evidence`
+column can name later activity, such as a closed seat, so it does not identify
+the stop. Show both, then open the improvement's history:
+
+```sh
+telar query objectives --fields root,next,evidence,stopCase
+telar query --json --fields root,next,evidence,stopCase objectives
+telar case <stopCase> --story
+```
+
+The id does not explain the decision, so read the story before acting. A row
 marked `reconcile disposition` needs a check of the
 decision record before you count it as pending work.
 Compare the last decision and any hold before acting. Record the owner, a

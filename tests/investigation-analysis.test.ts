@@ -263,6 +263,49 @@ describe("investigation evidence", () => {
     expect(answer("Merged at bbbbbbb (f-000076).")).not.toContain("f-000076");
     expect(answer("Checked 12345678 files.")).toContain("12345678 files");
   });
+  it.each(["abandoned", "escalation-closed"])(
+    "learns why a named attempt ended in %s without counting it as delivery",
+    (state) => {
+      const { io, interviews } = fixture();
+      const task = { ...retro, mode: "retro", targetOutcome: sample.case, prompt: "What helped?" };
+      const reason = "The change increased CPU time";
+      const inputs = {
+        ...io,
+        query: ([view]: string[]) =>
+          view === "improvement-history"
+            ? [
+                {
+                  project: "app",
+                  state: "observing",
+                  outcomeState: "closed",
+                  outcome: "c-000001",
+                  outcomeClosedSeq: 2,
+                },
+              ]
+            : [{ ...sample, state, openedSeq: 3 }],
+        data: () => ({ project: "app", repo: "api", abandonedReason: reason }),
+        ask(instruction: string, evidence: object) {
+          expect(record(evidence)["cancellation"]).toBeUndefined();
+          expect(evidence).not.toHaveProperty("follow");
+          if ("response" in evidence) expect(evidence).toMatchObject({ stop: { state, reason } });
+          else expect(JSON.stringify(evidence)).not.toContain(reason);
+          return io.ask(instruction, evidence);
+        },
+      };
+      for (const other of [
+        retro,
+        garden,
+        { ...task, prompt: "" },
+        { ...task, targetOutcome: "other" },
+      ])
+        expect(() => analyze(other, inputs)).toThrow("eligible");
+      expect(interviews).toHaveLength(0);
+      const result = analyze(task, inputs);
+      expect(interviews).toHaveLength(1);
+      expect(result["summary"]).toContain("Stopped · " + state);
+      expect(result).not.toHaveProperty("observation");
+    },
+  );
   it("learns from an explicitly focused withdrawal without treating it as delivery", () => {
     const { io, interviews } = fixture();
     const cancellation = {

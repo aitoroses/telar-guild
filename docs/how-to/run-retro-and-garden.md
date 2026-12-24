@@ -54,6 +54,7 @@ The operator handling each manual seat follows [the investigation instructions](
 
 Describe the symptom, the result you need and the constraints. The chief finds the evidence. You can ask for either role independently.
 
+- Ask “Which checks helped us decide to stop?” Name the attempt in `OpenFocusedRetro`. If it ended in `abandoned` or `escalation-closed`, the reference worker gives the analyst the recorded reason after planning the interview. The report labels the stop. This leaves the project window and any pending effectiveness measurement untouched.
 - Ask “Why did we accept the handoff before the import check ran?” The chief uses `OpenFocusedRetro` with a completed outcome and an open question. Retro compares the decision with the final review and asks the participant if the record leaves a gap. A case visible to the chief may predate the investigator's access.
 - Ask “What informed the last correction before we stopped the experiment?” Name the withdrawn outcome. Its last state may still be `reading`. A targeted `retro-window` shows the cancellation fact and reason alongside that state. The chief can use `OpenFocusedRetro` to investigate without reopening the work. The attempt stays out of delivery counts and follow-up samples.
 - Ask “Could the last delivery have avoided the new duplication?” Check `telar query garden-context PROJECT REPO --json` first. The reference worker uses the latest visible closed outcome for `OpenChallenge`. Confirm that its diff covers the question. Naming a different case or path in the prompt cannot change the sample.

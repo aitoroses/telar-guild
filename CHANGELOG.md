@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.77.1](https://github.com/aitoroses/telar-guild/compare/v0.77.0...v0.77.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **queries:** show lead limits when no project budget is configured ([#630](https://github.com/aitoroses/telar-guild/issues/630)) ([0534846](https://github.com/aitoroses/telar-guild/commit/053484680a1e0a27be28705429f74bc2d43afdc8))
+
 ## [0.77.0](https://github.com/aitoroses/telar-guild/compare/v0.76.7...v0.77.0) (2026-12-24)
 
 

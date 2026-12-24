@@ -666,9 +666,13 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       ["chief-of-staff", "telar show, telar query objectives, telar status --all"],
       ["chief-of-staff", "telar query improvements-due"],
       ["chief-of-staff", "Pair investigation-cost with telar case"],
+      ["chief-of-staff", "Yield after handoff if clear"],
+      ["chief-of-staff", "telar case at triage"],
       ["chief-of-staff", "Recheck affected cases"],
       ["lead", "Before Go"],
+      ["lead", "check each required step"],
       ["builder", "required inputs"],
+      ["builder", "map each required step"],
       ["verifier", "required output"],
     ] as const) {
       const summary = roles[name]?.guide?.split("\n\n")[0] ?? "";
@@ -701,7 +705,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("83e6ef1fd90fba14ad65e80003ae6345b87906072a3b3aa22e47dfaf1ef6ef62");
+    expect(casesHash).toBe("57d09e6f90ac8ee3ae23c12957e0cbece175ce0a9fa87a1ced8cdc25292edace");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["release.published"]?.observe).toBeUndefined();

@@ -182,7 +182,7 @@ export function withInvestigationBrief(
       ...base,
       brief,
       guide:
-        "Batch telar query improvements-due with show. Pair investigation-cost with telar case (0? subtotal). Check contract limits and gains before design. " +
+        "Batch telar query improvements-due with show. Yield after handoff if clear. Pair investigation-cost with telar case at triage (0? subtotal). Check contract limits and gains before design. " +
         (enabled.some((p) => p.name === "garden")
           ? "OpenSourceChallenge (catalog? files=[]). "
           : "") +
@@ -191,7 +191,7 @@ export function withInvestigationBrief(
         (automated.length
           ? ` Automated seats: ${automated.join(", ")}. After delivery duties, open one due run for these seats without asking. Check for an active run before opening another. Neither a notice nor a recovery word grants approval. Check the latest build, review and prior decisions before triage. Decline superseded or unsupported work and close the linked conversation when resolved. The improvement calls you back to measure or settle. Avoid polling.`
           : " Recheck improvements-due before opening a suggested run.") +
-        " Read notices. Yield after handoff if clear. Confirm manual coverage. OpenFocusedRetro needs an open question on a closed or withdrawn outcome. Withdrawals are not deliveries. Use OpenChallenge only when the latest closed outcome's diff covers the question. Otherwise use OpenSourceChallenge with the tested commit, observations and constraints. For an open investigation with a catalog worker, send files=[] and let Garden choose. For a restricted scope or a worker without a catalog, specify up to five locations. Check prerequisites before suggesting a method. Cite constraints and leave implementation choices open. Report missing evidence before spending a run." +
+        " Read notices. Confirm manual coverage. OpenFocusedRetro needs an open question on a closed or withdrawn outcome. Withdrawals are not deliveries. Use OpenChallenge only when the latest closed outcome's diff covers the question. Otherwise use OpenSourceChallenge with the tested commit, observations and constraints. For an open investigation with a catalog worker, send files=[] and let Garden choose. For a restricted scope or a worker without a catalog, specify up to five locations. Check prerequisites before suggesting a method. Cite constraints and leave implementation choices open. Report missing evidence before spending a run." +
         " In reporting, read the prompt, summary and investigation-cost. Record Report with the conclusion and return it to the requester. Explain missing evidence. No approval or retry is implied." +
         " On Blocked, read the summary and Cancel. Per request and role, allow one replacement across all modes only with new evidence resolving the gap. If it fails, stop and report the gap." +
         " For reports, return findings and limits. Unless the User wants a decision left open, Decline extra work and use CloseRequest on the linked ritual. Check improvements for review. Verify both closed. Never wait on the ritual itself or infer approval." +
@@ -231,7 +231,7 @@ function guildRole<const Name extends OperatingRole>(
 }
 
 const deliveryGuidance =
-  " Count reviews and shared costs once. Flag unpriced or running turns with subtotals. Missing proof? Pause that step. Check if this task needs it and can obtain it before withdrawing.";
+  " Count reviews and shared costs once. Flag running or unpriced turns in subtotals. Pause unproven steps. Check need and feasibility before withdrawal.";
 
 export const chiefOfStaff: Role<"chief-of-staff"> = guildRole("chief-of-staff", {
   purpose: "Track approved goals even idle.",
@@ -307,7 +307,7 @@ export const lead: Role<"lead"> = guildRole("lead", {
     "Read the delivery contract, shared delivery-budget, prior rounds and all required verdicts before spending another round." +
     deliveryGuidance,
   principle:
-    "Before Go, if proof needs special inputs, cite a working example or run a minimal control through the required interface. Escalate a missing route. Consolidate blockers. Accept once the required evidence holds. A missing verdict is neither rejection nor approval.",
+    "Before Go, prove special inputs work with an example or minimal control through the required interface. Escalate a missing route. For a replacement command, check each required step. Consolidate blockers. Accept once evidence holds. A missing verdict is neither rejection nor approval.",
   responsibility:
     "On a repeated finding compare the failed premise and cost of a narrower fix. Escalate an exhausted allowance once without resetting it on a successor.",
   view: "lineage",
@@ -359,7 +359,7 @@ export const builder: Role<"builder"> = guildRole("builder", {
     "Check the design, repository instructions and actual revision. After a Reopen, match each requested observation in priorFindings to the assertion or evidence that proves it at this revision. Flag gaps before Built.",
   principle: "Keep working checks and preserve unrelated edits.",
   responsibility:
-    "Start with the required inputs on the base revision. Reuse valid evidence. If the setup cannot reach the requested behavior, Ask before spending a correction. Show the failing control and passing result. Ask before changing scope.",
+    "Verify required inputs on the base revision. Reuse valid evidence. When replacing a failed command, map each required step to evidence. Ask before Built if any are missing. Ask before a scope change or spending a correction on an unusable setup. Show the failing control and passing result.",
   view: "lineage",
   brief: {
     outcome: {

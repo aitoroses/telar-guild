@@ -118,6 +118,22 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
     expect(spec.roles["builder"]?.guide).toContain("priorFindings");
     expect(spec.roles["lead"]?.guide).toContain("LeadEscalation, never a provider dialog");
     expect(spec.roles["topic"]?.guide).toContain("the conversation's Ask");
+    const reply = {
+      protocol: "consult",
+      state: "answered",
+      parentField: "consultAsk",
+      childField: "ask",
+      recipientField: "askerSeat",
+      field: "answers",
+    };
+    for (const role of ["verifier", "reviewer"]) {
+      expect(spec.roles[role]?.view).toBe("blind");
+      expect(spec.roles[role]?.brief).toHaveProperty("reading.childReply", reply);
+      expect(spec.roles[role]?.guide).toContain("childReply in telar show --full --json");
+    }
+    expect(spec.roles["verifier"]?.brief).toHaveProperty("outcome.childReply", reply);
+    expect(spec.roles["reviewer"]?.brief).not.toHaveProperty("outcome.childReply");
+    expect(spec.roles["builder"]?.brief).not.toHaveProperty("outcome.childReply");
     const skill = readFileSync(
       path.resolve(import.meta.dirname, "../../../skills/guild/SKILL.md"),
       "utf8",

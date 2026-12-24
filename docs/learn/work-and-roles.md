@@ -85,6 +85,8 @@ A `builder`, `verifier` or `reviewer` asks by answering `Ask` on its case with `
 
 The owner answers `Answer` with an answer for each question it answers, and its decisions. The case returns once the consult its latest `Ask` opened ends. An asker that settles its question first answers `Withdraw`, which returns its case at once. The consult stays owed, and its owner answers `Close` with the reason ([ADR 0090](../adr/0090-a-case-bound-seats-dialog-becomes-a-consult.md)).
 
+When a verifier or reviewer resumes after asking the lead, run `telar show --full --json` from the seat that asked. In `childReply`, match each `questionId` to the question you asked. The seat sees only the answers to its latest answered request while it owes the next step. A withdrawn request has no reply. If an answer is missing, report the gap before relying on it. The consult and the other readers’ work stay private.
+
 The other roles ask elsewhere. The `lead` answers `LeadEscalation`. The `architect` asks no one: it decides by the default answer rule and forwards a builder's consult to the lead. The chief of staff, an area and a topic ask the User with the conversation's `Ask`, such as `AskNonReserved`.
 
 The runner answers any question a provider dialog still raises, once, on its free-text field, with a fixed text that points the seat at its own `Ask`. It never answers any other dialog: it shows it as `pendingInteraction` in `telar status` ([ADR 0096](../adr/0096-every-question-is-an-ask-and-the-runner-redirects-every-dialog.md)).

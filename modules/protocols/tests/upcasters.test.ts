@@ -397,6 +397,8 @@ describe("guild/upcaster/consult/1", () => {
     const legacy = { ...baseData, awaits: ["c-000099"], awaitReason: "Waiting" };
     expect(consultUpcaster.upcast(input("consult", legacy, [])).data).toEqual(baseData);
     expect(consultUpcaster.upcast(input("consult", baseData, [])).data).toEqual(baseData);
+    const addressed = { ...baseData, askerSeat: "s-000042" };
+    expect(consultUpcaster.upcast(input("consult", addressed, [])).data).toEqual(addressed);
   });
 });
 

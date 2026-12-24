@@ -133,11 +133,16 @@ function trajectory(data: Row, requested = new Set<string>()) {
   });
 }
 
+function stopState(row: Row) {
+  const state = row["state"];
+  return state === "abandoned" || state === "escalation-closed" ? state : undefined;
+}
+
 // The title alone can miss a corrected finding or a limit on the review evidence.
 function reviewedFindings(rows: Row[], chosen: Row, data: Row, io: InvestigationIO) {
   const id = rows.at(-1)?.["case"];
   if (
-    (!chosen["cancellation"] && chosen["state"] !== "closed") ||
+    (!chosen["cancellation"] && !stopState(chosen) && chosen["state"] !== "closed") ||
     typeof id !== "string" ||
     !/^c-\d+$/u.test(id) ||
     !data["round"] ||
@@ -468,7 +473,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     (r) =>
       r["protocol"] === "outcome" &&
       (!target || r["case"] === target) &&
-      ((r["cancellation"] != null ? focused : r["state"] === "closed") ||
+      ((r["cancellation"] != null || stopState(r) ? focused : r["state"] === "closed") ||
         (work && target && task["mode"] === "participation")),
   );
   const requested = new Set<string>(retro ? objective.match(/\b[cf]-\d+\b/gu) : []);
@@ -511,6 +516,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     .query(["improvement-history", project])
     .filter((r) => r["project"] === project);
   const cancellation = chosen["cancellation"] == null ? undefined : record(chosen["cancellation"]);
+  const stopped = retro && !cancellation && stopState(chosen);
   const follow = retro && !cancellation ? followUp(history, chosen, project, io) : undefined;
   const closure: Row = {};
   const timing: string[] = [];
@@ -721,6 +727,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       ". Set risk to hygiene, structural or protected. No commands or raw logs. Omit private names. Use only evidence supplied. Avoid repeating a proposal already decided.",
     {
       ...context,
+      ...(stopped ? { stop: { state: stopped, reason: excerpt(data["abandonedReason"]) } } : {}),
       ...(follow ? { follow } : {}),
       ...(retro ? { basis } : {}),
       ...(priorRetro ? { priorRetro } : {}),
@@ -745,6 +752,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       recordedOutcomeUsd === null ? "subtotal unknown" : "USD " + recordedOutcomeUsd + " subtotal";
     out["summary"] = [
       `Outcome and children · ${time} · ${cost}. Basis · ${basis}.${integration}${reviews}`,
+      ...(stopped ? [`Stopped · ${stopped}.`] : []),
       ...timing,
       analysis(assessment(summary, revision, commit)),
     ].join(" ");

@@ -191,7 +191,7 @@ function verifierAsksInProving(): NamedScenarioFile {
           states: { $o1: "consulting", $c1: "asked" },
           data: {
             $o1: { consultFrom: "proving" },
-            $c1: { project, asker: "verifier", owner: "lead" },
+            $c1: { project, asker: "verifier", askerSeat: "$ver", owner: "lead" },
           },
           seatDebts: { $ver: [] },
         },
@@ -202,7 +202,12 @@ function verifierAsksInProving(): NamedScenarioFile {
     .answer({ case: "$c1", seat: "$architect", payload: FORWARD }, { expect: { ...REFUSED } })
     .answer(
       { case: "$c1", seat: "$lead", payload: ANSWER },
-      { expect: { states: { $c1: "answered", $o1: "proving" } } },
+      {
+        expect: {
+          states: { $c1: "answered", $o1: "proving" },
+          data: { $c1: { askerSeat: "$ver", answers: ANSWER.answers } },
+        },
+      },
     )
     .answer(
       { case: "$o1", seat: "$ver", payload: PROOF_ANSWER },
@@ -232,7 +237,7 @@ function reviewerAsksInReading(): NamedScenarioFile {
         bind: { $c1: bindChildOn("$r_rev", "consult") },
         expect: {
           states: { $o1: "reading", $r_rev: "consulting-reviewer", $c1: "asked" },
-          data: { $c1: { project, asker: "reviewer", owner: "lead" } },
+          data: { $c1: { project, asker: "reviewer", askerSeat: "$rev", owner: "lead" } },
           seatDebts: { $rev: [] },
         },
       },
@@ -240,7 +245,12 @@ function reviewerAsksInReading(): NamedScenarioFile {
     .answer({ case: "$c1", seat: "$architect", payload: ANSWER }, { expect: { ...REFUSED } })
     .answer(
       { case: "$c1", seat: "$lead", payload: ANSWER },
-      { expect: { states: { $c1: "answered", $r_rev: "reading-reviewer" } } },
+      {
+        expect: {
+          states: { $c1: "answered", $r_rev: "reading-reviewer" },
+          data: { $c1: { askerSeat: "$rev", answers: ANSWER.answers } },
+        },
+      },
     )
     .answer(
       { case: "$r_rev", seat: "$rev", payload: READY_BREAK },
@@ -273,6 +283,7 @@ function leadClosesReviewerConsult(): NamedScenarioFile {
       {
         expect: {
           states: { $r_rev: "reading-reviewer", $c1: "asked" },
+          data: { $r_rev: { consultAsk: "none" }, $c1: { askerSeat: "$rev", answers: [] } },
           debts: { $c1: { lead: { shape: "consult-answer" } } },
         },
       },

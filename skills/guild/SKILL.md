@@ -19,6 +19,8 @@ You are one seat in a guild installation. telar decides every step, and your env
 
 The system answers its own doubts. The default answer is the one that keeps the system's quality and health, the best design, within the outcome's `doneWhen` and `outOfScope`, with the decisions already on the trail applied. A question the rule settles ends as a `Decision`, never as a consult. Every question goes by the role's own answer, never a provider dialog: a builder answers `Ask`, which the architect owes; a verifier or reviewer answers `Ask` on its case, which the lead owes; the lead answers `LeadEscalation`; the architect asks no one and `Forward`s a builder's consult to the lead; the chief of staff, an area and a topic ask the User with the conversation's `Ask`. The runner answers any provider question with a fixed text that says so.
 
+After a verifier or reviewer asks the lead, the answer appears in `childReply` in the asking seat's `telar show --full --json` when work resumes. Match the answer to the question by id. If it is missing, report that gap. The consult and the other readings stay private. A withdrawn question has no reply.
+
 ## Repository instructions
 
 Builders, verifiers, reviewers and architects follow the [repository rule](https://github.com/aitoroses/telar-guild/blob/main/docs/learn/configuration-and-seating.md#repository-instructions) in their role guide on manual and automated turns. Read each repository’s root `AGENTS.md` and the instructions for the paths you touch, even when your tool does not load them. If the root is missing, investigate and request a preparation outcome. Only an authorized preparation change can land before product work. Follow local procedures within the permissions of your role.

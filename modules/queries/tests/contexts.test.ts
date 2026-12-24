@@ -733,6 +733,22 @@ describe("delivery budget", () => {
       { next: "final stop (undelivered)", elapsedMs: 1600, risk: "stopped attempt" },
     ]);
   });
+  it.each(["abandoned", "escalation-closed"])(
+    "uses the improvement's final decision for a delivery ending in %s",
+    (state) => {
+      const { open, close, verdict, objectives } = trail();
+      open("proposal", "improvement", service);
+      open("first", "outcome", service, "proposal");
+      close("first");
+      verdict("first", state);
+      expect(objectives()).toMatchObject([{ next: "chief-of-staff: reconcile disposition" }]);
+      close("proposal");
+      verdict("proposal", "undelivered");
+      expect(objectives()).toMatchObject([
+        { state, next: "final stop (undelivered)", risk: "stopped attempt" },
+      ]);
+    },
+  );
   it("keeps an active attempt on the live clock", () => {
     const { open, budget, objectives, now } = trail();
     open("order", "outcome", { ...service, deliveryBudgets: [rule] });

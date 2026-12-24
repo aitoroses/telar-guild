@@ -188,6 +188,10 @@ spending more. A missing limit stays unknown.
 
 When the lead abandons work, the chief receives a notice on that transition.
 A stopped order stays in the history even after an explicit cancellation.
+When the parent improvement records `undelivered`, the stopped order shows
+`final stop (undelivered)` whether it was withdrawn, abandoned or ended by
+escalation. A row marked `reconcile disposition` needs a check of the
+decision record before you count it as pending work.
 Compare the last decision and any hold before acting. Record the owner, a
 cancellation or a deferral with a review condition. Never infer permission
 to resume from an old row, matching title or an empty inbox. Work that was

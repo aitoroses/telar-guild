@@ -1334,7 +1334,7 @@ FROM candidates WHERE position=1 ORDER BY project
         ELSE '' END risk
     FROM usage u LEFT JOIN improvement_retries r ON r.original=u.root
     JOIN cases c ON c.id=COALESCE(r.successor,u.root) JOIN history h USING(root)
-    LEFT JOIN cases stopped ON stopped.id=c.parent AND stopped.protocol='improvement' AND c.phase='cancelled'
+    LEFT JOIN cases stopped ON stopped.id=c.parent AND stopped.protocol='improvement' AND c.phase!='open'
     JOIN recent z USING(root) JOIN facts f ON f.seq=z.seq
     JOIN facts o ON o.case_id=u.root AND o.kind='case-opened' LEFT JOIN actions a USING(root)
     ORDER BY (c.phase='open') DESC, (risk!='') DESC, z.seq DESC, u.root

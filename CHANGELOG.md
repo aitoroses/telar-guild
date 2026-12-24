@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.76.5](https://github.com/aitoroses/telar-guild/compare/v0.76.4...v0.76.5) (2026-12-24)
+
+
+### Bug Fixes
+
+* **guild:** refresh the delivery budget before Go ([#622](https://github.com/aitoroses/telar-guild/issues/622)) ([ad45571](https://github.com/aitoroses/telar-guild/commit/ad45571391ebe0a4700c478778d722180da5a74d)), closes [#449](https://github.com/aitoroses/telar-guild/issues/449)
+
 ## [0.76.4](https://github.com/aitoroses/telar-guild/compare/v0.76.3...v0.76.4) (2026-12-24)
 
 

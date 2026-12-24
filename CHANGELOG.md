@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.77.2](https://github.com/aitoroses/telar-guild/compare/v0.77.1...v0.77.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **retro:** carry interview checks into the chief's summary ([#633](https://github.com/aitoroses/telar-guild/issues/633)) ([c7e86e5](https://github.com/aitoroses/telar-guild/commit/c7e86e5e8c3f6e5dafbb67b31665adb35614eeb9))
+
 ## [0.77.1](https://github.com/aitoroses/telar-guild/compare/v0.77.0...v0.77.1) (2026-12-24)
 
 

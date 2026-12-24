@@ -108,6 +108,8 @@ waiting AS (
 )`;
 
 // Admission holds keep a withdrawn attempt on the live clock; the reports stop it at its own terminal fact.
+// SQLite's two-argument MIN returns NULL when either limit is missing.
+// Keep the other limit for reporting. Only a project rule can enable holds.
 export const accounting = (consumer: "budget" | "objectives" | "holds"): string => `
 WITH RECURSIVE ${TRAIL_DIMENSION_CTES},${attributedWork}
 ${ownership(consumer !== "budget")},${clocks(consumer === "holds")},
@@ -131,9 +133,9 @@ usage AS MATERIALIZED (
  SELECT root,project,state,COALESCE(json_extract(budget,'$.mode'),'unconfigured') mode,
  COALESCE(MAX(0,ended-started-COALESCE(duration,0)),0) elapsedMs,
  known knownUsd, COALESCE(missing,0) unknownTurns, COALESCE(turns,0) turns,
- MIN(json_extract(budget,'$.maxElapsedMinutes'),COALESCE(cap.minutes,json_extract(budget,'$.maxElapsedMinutes'))) + COALESCE((SELECT SUM(json_extract(value,'$.minutes')) FROM json_each(extensions)),0) maxElapsedMinutes,
- MIN(json_extract(budget,'$.maxCostUsd'),COALESCE(cap.usd,json_extract(budget,'$.maxCostUsd'))) + COALESCE((SELECT SUM(json_extract(value,'$.usd')) FROM json_each(extensions)),0) maxCostUsd,
- MIN(json_extract(budget,'$.maxReopenRounds'),COALESCE(cap.rounds,json_extract(budget,'$.maxReopenRounds'))) + COALESCE((SELECT SUM(json_extract(value,'$.rounds')) FROM json_each(extensions)),0) maxReopenRounds,
+ COALESCE(MIN(json_extract(budget,'$.maxElapsedMinutes'),cap.minutes),cap.minutes,json_extract(budget,'$.maxElapsedMinutes')) + COALESCE((SELECT SUM(json_extract(value,'$.minutes')) FROM json_each(extensions)),0) maxElapsedMinutes,
+ COALESCE(MIN(json_extract(budget,'$.maxCostUsd'),cap.usd),cap.usd,json_extract(budget,'$.maxCostUsd')) + COALESCE((SELECT SUM(json_extract(value,'$.usd')) FROM json_each(extensions)),0) maxCostUsd,
+ COALESCE(MIN(json_extract(budget,'$.maxReopenRounds'),cap.rounds),cap.rounds,json_extract(budget,'$.maxReopenRounds')) + COALESCE((SELECT SUM(json_extract(value,'$.rounds')) FROM json_each(extensions)),0) maxReopenRounds,
  COALESCE((SELECT MAX(n) FROM rework r WHERE r.root=delivery_clock.root),0) reopens
  FROM delivery_clock LEFT JOIN lead_limits cap ON cap.case_id=delivery_clock.root LEFT JOIN totals USING(root) LEFT JOIN waiting USING(root)
 )

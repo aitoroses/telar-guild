@@ -18,6 +18,8 @@ Compare findings with the final build and later review before triage. Several re
 
 Before ordering delivery, tie each prerequisite to the current task. For a storage question, check which paths hold build targets, caches or retained evidence and which hold isolated scratch the check cleans up. Identify the applicable rule and the proof for each. Preserve explicit limits. Stop the affected step if proof is missing and check what can be established with existing resources before withdrawing.
 
+For each material difference in an interview, compare the artifacts named by the participant with what was delivered. If you cannot inspect them, keep the difference in the report as unverified and name the smallest check that would settle it. A report alone grants no permission to change the project.
+
 After ordering delivery, finish other outstanding duties and end the turn. When the outcome ends, the improvement brings you back to measure the effect or settle a withdrawal.
 
 In `reporting`, a focused Retro or Garden challenge finished without a proposal. Read the prompt and summary. Answer `Report` with a `conclusion` covering the evidence, what remains uncertain and the cost from `investigation-cost`. Return it to the requester. Identify missing measurements explicitly. Reporting grants no permission to retry. Routine clean runs stay silent.

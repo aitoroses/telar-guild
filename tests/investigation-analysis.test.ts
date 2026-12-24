@@ -625,15 +625,20 @@ describe("investigation evidence", () => {
         return {
           ...io.ask(prompt, context),
           verification:
-            "Control missed. c-000020 and c-000021 have no decisions. No original samples.",
+            "Control missed. c-000020 and c-000021 have no decisions. No original samples. Unverified: a check in /home/.../original-proof was dropped.",
         };
       },
     });
     expect(result).toMatchObject({
       interview: {
-        verification: "Control missed. [See linked decisions.] No original samples.",
+        verification:
+          "Control missed. [See linked decisions.] No original samples. Unverified: a check in [private path] was dropped.",
       },
     });
+    expect(result["summary"]).toContain(
+      "Interview check · Control missed. [See linked decisions.] No original samples. Unverified: a check in [private path] was dropped.",
+    );
+    expect(JSON.stringify(result)).not.toContain("original-proof");
     expect(record(result["interview"])["evidence"]).toContainEqual({
       kind: "fact",
       id: "f-000040",
@@ -767,6 +772,8 @@ describe("investigation evidence", () => {
     });
     expect(interviews).toEqual([["s-000002", "f-000032", "What told you it was ready?"]]);
     expect(result["summary"]).toContain("Basis · interview.");
+    expect(result["summary"]).toContain("Interview check · Evidence agrees");
+    expect(result["summary"]).not.toContain("Ran check");
     expect(result).toMatchObject({
       report: { basis: "interview" },
       interview: { verification: "Evidence agrees" },
@@ -908,10 +915,12 @@ describe("investigation evidence", () => {
     const records = analyze({ ...retro, interviews: false }, io);
     expect(records).toHaveProperty("report.basis", "records");
     expect(records["summary"]).toContain("Basis · records.");
+    expect(records["summary"]).not.toContain("Interview check");
     expect(interviews).toEqual([]);
     const partial = analyze(retro, { ...io, interview: () => undefined });
     expect(partial).toHaveProperty("report.basis", "partial");
     expect(partial["summary"]).toContain("Basis · partial.");
+    expect(partial["summary"]).not.toContain("Interview check");
     expect(() => analyze({ ...retro, targetWork: "f-000097" }, io)).toThrow("Wrong work");
   });
   it("checks repo and revision before Garden, without interviewing anyone", () => {

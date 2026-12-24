@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.76.2](https://github.com/aitoroses/telar-guild/compare/v0.76.1...v0.76.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **garden:** show when to let the catalog choose excerpts ([#616](https://github.com/aitoroses/telar-guild/issues/616)) ([82eb793](https://github.com/aitoroses/telar-guild/commit/82eb793f0898c3402a3d361067bbad6546b6630f))
+
 ## [0.76.1](https://github.com/aitoroses/telar-guild/compare/v0.76.0...v0.76.1) (2026-12-24)
 
 

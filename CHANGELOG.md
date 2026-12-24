@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.76.7](https://github.com/aitoroses/telar-guild/compare/v0.76.6...v0.76.7) (2026-12-24)
+
+
+### Bug Fixes
+
+* **queries:** honor final improvement decisions for stopped deliveries ([#626](https://github.com/aitoroses/telar-guild/issues/626)) ([42275f5](https://github.com/aitoroses/telar-guild/commit/42275f5cce9f191175ef21fa1001c53416db8f4f))
+
 ## [0.76.6](https://github.com/aitoroses/telar-guild/compare/v0.76.5...v0.76.6) (2026-12-24)
 
 

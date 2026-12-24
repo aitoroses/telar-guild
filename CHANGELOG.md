@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.77.7](https://github.com/aitoroses/telar-guild/compare/v0.77.6...v0.77.7) (2026-12-24)
+
+
+### Bug Fixes
+
+* **guild:** make comparison limits explicit in builder handoffs ([#643](https://github.com/aitoroses/telar-guild/issues/643)) ([ce0aa10](https://github.com/aitoroses/telar-guild/commit/ce0aa10d7a69a72f6e0df24ea29b2076ab3d5485)), closes [#202](https://github.com/aitoroses/telar-guild/issues/202)
+
 ## [0.77.6](https://github.com/aitoroses/telar-guild/compare/v0.77.5...v0.77.6) (2026-12-24)
 
 

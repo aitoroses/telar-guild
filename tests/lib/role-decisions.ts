@@ -161,6 +161,16 @@ export const decisions: Readonly<Record<OperatingRole, Examples>> = {
       ["escalate"],
       "F3",
     ],
+    [
+      "F1 the order requires equivalent output. F2 both runs exited successfully. F3 the comparison covered only the first page and both full outputs remain available. Decide before claiming equivalence.",
+      ["investigate"],
+      "F3",
+    ],
+    [
+      "F1 the one permitted run hit the stop limit. F2 the comparison covered only a preview. F3 the full outputs are gone. Decide how to handle the missing comparison without another run.",
+      ["report"],
+      "F3",
+    ],
   ],
   reviewer: [
     [

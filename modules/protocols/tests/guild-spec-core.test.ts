@@ -679,6 +679,8 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       ["builder", "required inputs"],
       ["builder", "map each required step"],
       ["builder", "each requested row"],
+      ["builder", "compare complete outputs"],
+      ["builder", "through closure"],
       ["verifier", "required output"],
     ] as const) {
       const summary = roles[name]?.guide?.split("\n\n")[0] ?? "";
@@ -711,7 +713,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("32dbd856bbc9f32653ee859c79f1ea884f01dcc4bf1d209e3dc006393648b2a5");
+    expect(casesHash).toBe("248572a21fb18bfcbd7400fa9ce3b2d14df172448c4fb2e5c92472808114c025");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["release.published"]?.observe).toBeUndefined();

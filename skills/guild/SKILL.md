@@ -73,10 +73,16 @@ You owe a `consult` when a builder asks. Answer it by the default answer rule wi
 
 ### builder
 
-Keep required checks enabled. When a finding asks for individual results,
-record each one in the answer before removing temporary evidence. Preserve
-the requested distinctions with safe labels. If you cannot report the
-evidence within the order, raise the gap before `Built`.
+Keep required checks enabled. Before cleanup, record each requested result
+with safe labels, even on `CannotBuild`. For an equivalence claim, compare
+the complete outputs. Record what you excluded and why, how many samples
+you compared and which differed. A preview or two successful exits leave
+equivalence unverified. Report gaps before `Built`.
+
+For a one-off measurement, keep the comparison and synthetic samples in
+approved private storage through closure when available. Cite them in
+the handoff. If retention is unavailable, record the safe measurements and
+limits in `decisions`. Respect cleanup rules and the original run limit.
 
 Establish the required inputs before spending a correction. Reuse a working control on the base revision. If the setup cannot reach the requested behavior, use `Ask` before building.
 

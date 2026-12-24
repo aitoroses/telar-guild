@@ -655,8 +655,11 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       seating: { roles: { retro: { manual: false, runner: "guild/runner/investigation/1" } } },
     });
     const { roles } = guildInstallation(config, { world });
+    const subtotal = "telar cases --under ROOT --all --flat --limit 0 --fields case,cost --json";
     for (const [name, cue] of [
       ["area", "stuck-notice"],
+      ["chief-of-staff", subtotal],
+      ["lead", subtotal],
       ["chief-of-staff", "improvements-due"],
       ["chief-of-staff", "investigation-cost"],
       ["chief-of-staff", "telar case"],
@@ -675,6 +678,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       ["lead", "check each required step"],
       ["builder", "required inputs"],
       ["builder", "map each required step"],
+      ["builder", "each requested row"],
       ["verifier", "required output"],
     ] as const) {
       const summary = roles[name]?.guide?.split("\n\n")[0] ?? "";
@@ -707,7 +711,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("9ac37a4e1acd9e24339010e3b14fc2e784c91515251b51fa501e690596bc5d01");
+    expect(casesHash).toBe("6df93f3519b1c8be04c4ac91d1ddb9ac76619e611d8fa5efc7d16bcd0b706cf2");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["release.published"]?.observe).toBeUndefined();

@@ -231,14 +231,14 @@ function guildRole<const Name extends OperatingRole>(
 }
 
 const deliveryGuidance =
-  " Count reviews and shared costs once. Flag running or unpriced turns in subtotals. Pause unproven steps. Check need and feasibility before withdrawal.";
+  " 0 turns? Subtotal telar cases --under ROOT --all --flat --limit 0 --fields case,cost --json. Count once. Reserve unpriced turns. Verify need and feasibility before withdrawal.";
 
 export const chiefOfStaff: Role<"chief-of-staff"> = guildRole("chief-of-staff", {
   purpose: "Track approved goals even idle.",
   context:
-    "Use one parallel batch (telar show, telar query objectives, telar status --all). Recheck affected cases, host, disk, holds, decisions, delivery-budget and delivery-reviews." +
+    "In one parallel batch run telar show, telar query objectives, telar status --all. Recheck affected cases, host, disk, holds, decisions, delivery-budget, delivery-reviews." +
     deliveryGuidance,
-  principle: "Honor scope. Track delivery, cancellation or deferral with review criteria.",
+  principle: "Honor scope and review rules to closure or deferral.",
   responsibility:
     "Status first if asked. Group waits by cause. Give results, risks, owners, actions, decisions, gaps. Read replies. Resolve or hold orphans.",
   view: "all",
@@ -302,7 +302,7 @@ export const topic: Role<"topic"> = guildRole("topic", {
   guide: guide`You hold one conversation with the User. Keep to its doneWhen. Your questions go to the User by the conversation's Ask, never a provider dialog.`,
 });
 export const lead: Role<"lead"> = guildRole("lead", {
-  purpose: "Deliver the accepted result with the fewest necessary rounds.",
+  purpose: "Minimize rounds for the agreed result.",
   context:
     "Check the contract, prior rounds and required verdicts. Refresh delivery-budget before Go and each round. Go covers design and lead costs." +
     deliveryGuidance,
@@ -357,7 +357,8 @@ export const builder: Role<"builder"> = guildRole("builder", {
   purpose: "Finish the smallest change that satisfies the order.",
   context:
     "Check the design, repository instructions and actual revision. After a Reopen, match each requested observation in priorFindings to the assertion or evidence that proves it at this revision. Flag gaps before Built.",
-  principle: "Keep working checks and preserve unrelated edits.",
+  principle:
+    "Keep checks enabled and preserve unrelated edits. Before cleanup, record each requested row in the handoff. A count cannot prove individual results.",
   responsibility:
     "Verify required inputs on the base revision. Reuse valid evidence. When replacing a failed command, map each required step to evidence. Ask before Built if any are missing. Ask before a scope change or spending a correction on an unusable setup. Show the failing control and passing result.",
   view: "lineage",

@@ -82,6 +82,18 @@ turns can miss that cost. The cap covers the whole delivery, including design
 and lead work. For a $10 cap with $3 recorded, at most $7 remains. Reserve
 room for unfinished and unpriced turns before committing the rest.
 
+A seat can see the delivery limit but miss the work records behind the total.
+When the view returns zero turns, use the root case ID in place of `ROOT`.
+
+```sh
+telar cases --under ROOT --all --flat --limit 0 --fields case,cost --json
+```
+
+Sum each visible case's `cost.usd` once. The amounts already split shared
+turns. Include closed reviews. Treat this as a subtotal if there are missing
+prices, pending turns, hidden cases or replacements outside the tree.
+Keep the original limit when the remaining allowance is uncertain.
+
 With `observe`, work continues at the limit. With `enforce`, the host defers new
 automatic turns and lets active turns finish. Use the matching Telar release with
 turn admission enabled. Check `telar status` and the budget view for the reason.

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.77.0](https://github.com/aitoroses/telar-guild/compare/v0.76.7...v0.77.0) (2026-12-24)
+
+
+### Features
+
+* **queries:** name the undelivered improvement behind a final stop in objectives ([#628](https://github.com/aitoroses/telar-guild/issues/628)) ([e1e4cb5](https://github.com/aitoroses/telar-guild/commit/e1e4cb5e93b79d49d295a7a34ca0f63782a6b9af))
+
 ## [0.76.7](https://github.com/aitoroses/telar-guild/compare/v0.76.6...v0.76.7) (2026-12-24)
 
 

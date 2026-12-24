@@ -75,7 +75,7 @@ To share build caches across worktrees without dirtying git status, configure `w
 <!-- x-release-please-start-version -->
 
 ```ts
-import { guild } from "github:aitoroses/telar-guild@v0.76.7";
+import { guild } from "github:aitoroses/telar-guild@v0.77.0";
 
 export default guild.config({
   name: "acme",

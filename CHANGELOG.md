@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.77.5](https://github.com/aitoroses/telar-guild/compare/v0.77.4...v0.77.5) (2026-12-24)
+
+
+### Bug Fixes
+
+* **retro:** learn from a stopped attempt in a focused investigation ([#639](https://github.com/aitoroses/telar-guild/issues/639)) ([7cebdff](https://github.com/aitoroses/telar-guild/commit/7cebdff3e3968d51a4a53090026462e266f14b40))
+
 ## [0.77.4](https://github.com/aitoroses/telar-guild/compare/v0.77.3...v0.77.4) (2026-12-24)
 
 

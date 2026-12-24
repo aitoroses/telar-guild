@@ -97,7 +97,7 @@ describe("guild/runtime/acp/1 resume cwd on the built installation", () => {
                 w.sessionId,
                 "--append-system-prompt",
                 expect.stringMatching(
-                  /telar query objectives and telar status --all in parallel.*Recheck affected cases.*When asked for status, report first\./,
+                  /one parallel batch .*telar show, telar query objectives, telar status --all.*Recheck affected cases.*Status first if asked\./,
                 ),
               ]
             : ["--resume", w.sessionId],

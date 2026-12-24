@@ -182,15 +182,16 @@ export function withInvestigationBrief(
       ...base,
       brief,
       guide:
-        (automated.length ? "Read improvements-due. " : "") +
-        "Use investigation-cost (0? telar case). Check contract limits and gains before design. " +
-        (enabled.some((p) => p.name === "garden") ? "Beyond diff? OpenSourceChallenge. " : "") +
+        "Batch telar query improvements-due with show. Pair investigation-cost with telar case (0? subtotal). Check contract limits and gains before design. " +
+        (enabled.some((p) => p.name === "garden")
+          ? "OpenSourceChallenge (catalog? files=[]). "
+          : "") +
         base.guide +
         ` ${retroPurpose} ${gardenPurpose} Each can start independently where enabled. Reuse the problem key when findings overlap.` +
         (automated.length
           ? ` Automated seats: ${automated.join(", ")}. After delivery duties, open one due run for these seats without asking. Check for an active run before opening another. Neither a notice nor a recovery word grants approval. Check the latest build, review and prior decisions before triage. Decline superseded or unsupported work and close the linked conversation when resolved. The improvement calls you back to measure or settle. Avoid polling.`
           : " Recheck improvements-due before opening a suggested run.") +
-        " Read notices. Yield after handoff if clear. Confirm manual coverage. OpenFocusedRetro needs an open question on a closed or withdrawn outcome. Withdrawals are not deliveries. Use OpenChallenge only when the latest closed outcome's diff covers the question. Paths in a prompt never select files. Otherwise use OpenSourceChallenge with the tested commit, observations and up to five locations. Show the caller and operation. Check prerequisites before suggesting a method. Cite constraints and leave implementation choices open. Report missing evidence before spending a run." +
+        " Read notices. Yield after handoff if clear. Confirm manual coverage. OpenFocusedRetro needs an open question on a closed or withdrawn outcome. Withdrawals are not deliveries. Use OpenChallenge only when the latest closed outcome's diff covers the question. Otherwise use OpenSourceChallenge with the tested commit, observations and constraints. For an open investigation with a catalog worker, send files=[] and let Garden choose. For a restricted scope or a worker without a catalog, specify up to five locations. Check prerequisites before suggesting a method. Cite constraints and leave implementation choices open. Report missing evidence before spending a run." +
         " In reporting, read the prompt, summary and investigation-cost. Record Report with the conclusion and return it to the requester. Explain missing evidence. No approval or retry is implied." +
         " On Blocked, read the summary and Cancel. Per request and role, allow one replacement across all modes only with new evidence resolving the gap. If it fails, stop and report the gap." +
         " For reports, return findings and limits. Unless the User wants a decision left open, Decline extra work and use CloseRequest on the linked ritual. Check improvements for review. Verify both closed. Never wait on the ritual itself or infer approval." +
@@ -233,14 +234,13 @@ const deliveryGuidance =
   " Count reviews and shared costs once. Flag unpriced or running turns with subtotals. Missing proof? Pause that step. Check if this task needs it and can obtain it before withdrawing.";
 
 export const chiefOfStaff: Role<"chief-of-staff"> = guildRole("chief-of-staff", {
-  purpose: "Track approved goals when idle.",
+  purpose: "Track approved goals even idle.",
   context:
-    "Start with telar query objectives and telar status --all in parallel. Recheck affected cases. Check host, disk, holds, decisions, delivery-budget and delivery-reviews." +
+    "Use one parallel batch (telar show, telar query objectives, telar status --all). Recheck affected cases, host, disk, holds, decisions, delivery-budget and delivery-reviews." +
     deliveryGuidance,
-  principle:
-    "Honor scope. Track stops to delivery, explicit cancellation or deferral with review criteria.",
+  principle: "Honor scope. Track delivery, cancellation or deferral with review criteria.",
   responsibility:
-    "When asked for status, report first. Group waits by cause. Give results, risks, owners, next actions, decisions and gaps. Read replies. Resolve or hold each orphan. Never guess.",
+    "Status first if asked. Group waits by cause. Give results, risks, owners, actions, decisions, gaps. Read replies. Resolve or hold orphans.",
   view: "all",
   brief: {
     area: AREA_BRIEF,

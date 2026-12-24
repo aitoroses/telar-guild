@@ -5,7 +5,7 @@ type InvestigationSource = {
   readonly files: readonly { readonly path: string; readonly line: number }[];
 };
 
-// Only the chief requests excerpts. The host checks the commit and each file.
+// The chief fixes the revision. The worker checks every location, whoever picks it.
 export const investigationSource: TypeDef<InvestigationSource> = t.struct({
   revision: t.string({
     nonEmpty: true,
@@ -23,6 +23,9 @@ export const investigationSource: TypeDef<InvestigationSource> = t.struct({
       }),
       line: t.int({ min: 1, audience: "agent", description: "First line of the relevant excerpt" }),
     }),
-    { nonEmpty: true, description: "Up to five source locations, never credentials or logs" },
+    {
+      description:
+        "Use [] to let a catalog worker choose. Otherwise specify one to five locations. Never credentials or logs.",
+    },
   ),
 });

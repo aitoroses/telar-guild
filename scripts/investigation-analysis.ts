@@ -691,7 +691,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   }
   const basis = response ? "interview" : question ? "partial" : "records";
   const note = response
-    ? "Include recollection and verification strings. Check each attempt against records. Flag unexplained requestedRoleDecisions. Interview restrictions and missing memories say nothing about access or actions during the work. Leave linked citations to the worker."
+    ? "Include recollection and verification strings. In verification, compare each attempt to records. Flag unexplained requestedRoleDecisions. Mark unconfirmed differences and name the smallest check to settle them. Interview limits or missing memories say nothing about access during work. Leave linked citations to the worker."
     : "";
   const fields = retro ? "category" : "layerShift,empiricalEvidence";
   const report = retro
@@ -779,13 +779,18 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       evidence,
     };
   if (response) {
-    const verification = analysis(text(result["verification"]));
+    const verification = deferRefs(
+      analysis(redact(text(result["verification"]))),
+      cited,
+      "[See linked decisions.]",
+    );
     out["interview"] = {
       question,
       recollection: text(result["recollection"]),
-      verification: deferRefs(verification, cited, "[See linked decisions.]"),
+      verification,
       evidence,
     };
+    out["summary"] += " Interview check · " + assessment(verification, revision, commit);
   }
   if (result["proposal"] !== null) {
     const proposal = record(result["proposal"]);

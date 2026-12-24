@@ -120,6 +120,8 @@ The worker cites the role and fact for visible decisions on linked consultations
 
 The worker puts the outcome's elapsed time, recorded subtotal and evidence basis at the start of the Retro summary. The basis matches `report.basis`. With `interview`, the worker received a participant's account. With `partial`, it asked but received no usable account. With `records`, it used the records alone.
 
+When a participant responds, `Interview check` carries the analyst's comparison with the records into the summary the chief reads. The worker keeps the recollection in the interview note. A missing check mentioned only in the interview remains unverified until someone compares the original and delivered artifacts.
+
 Read `Reviews` in recorded order. Each verdict links to its case and answer fact.
 The summary keeps the first four and last four verdicts plus the first reviewer
 verdict. An ellipsis marks a gap. Use `retro-window` for the full sequence.

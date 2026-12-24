@@ -152,7 +152,7 @@ function areaModel(policies: readonly InvestigationPolicy[]) {
           optional: true,
           ...(tag === "OpenSourceChallenge"
             ? {
-                guide: guide`Use a reachable measured commit. Check file policy. Pick code or a contract test. For Markdown, summarize the rule. Cite it in the prompt. Include other files only if the worker supports them. Give costs or delays from comparable cases when available.`,
+                guide: guide`Use a reachable measured commit. Check file policy. Open scope with catalog? Send files=[]. Summarize Markdown rules and cite them in the prompt. For restricted scope or no catalog, pick code or a contract test. Include other files only if supported. Give costs or delays from comparable cases when available.`,
               }
             : tag === "OpenChallenge"
               ? {

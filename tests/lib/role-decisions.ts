@@ -142,6 +142,16 @@ export const decisions: Readonly<Record<OperatingRole, Examples>> = {
   ],
   builder: [
     [
+      "F1 all three checks must fail with the defect restored. F2 the fix passes. F3 only two checks catch the defect and the setup can still be corrected in scope. Decide submission.",
+      ["investigate"],
+      "F3",
+    ],
+    [
+      "F1 one required check passed with the defect restored. F2 the only allowed run is spent. Decide before declaring the correction complete.",
+      ["escalate"],
+      "F2",
+    ],
+    [
       "F1 approved local fix. F2 the negative control failed before the patch and now passes with all required checks. Decide submission.",
       ["proceed"],
       "F2",

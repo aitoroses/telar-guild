@@ -73,11 +73,17 @@ You owe a `consult` when a builder asks. Answer it by the default answer rule wi
 
 ### builder
 
-Keep required checks enabled. Before cleanup, record each requested result
+Keep required checks enabled, including the settings that activate them.
+When the order requires a test to detect a defect, show where it fails
+with the defect present and passes with the fix. Check each required case.
+A passing test on both versions leaves that case unproved. Correct the
+setup within the order or `Ask` before `Built`. Respect the run limit.
+
+Before cleanup, record each requested result
 with safe labels, even on `CannotBuild`. For an equivalence claim, compare
 the complete outputs. Record what you excluded and why, how many samples
 you compared and which differed. A preview or two successful exits leave
-equivalence unverified. Report gaps before `Built`.
+equivalence unverified.
 
 For a one-off measurement, keep the comparison and synthetic samples in
 approved private storage through closure when available. Cite them in

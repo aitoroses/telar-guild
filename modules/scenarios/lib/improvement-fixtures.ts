@@ -78,7 +78,10 @@ export const budgetRow: Row<typeof deliveryBudget> = {
   turns: 0,
   unknownTurns: 0,
 };
-export const objectiveRow = (next: string): Row<ReturnType<typeof objectives>> => ({
+export const objectiveRow = (
+  next: string,
+  stopCase: string | null = null,
+): Row<ReturnType<typeof objectives>> => ({
   acceptance: finding.doneWhen,
   at: 1_767_225_720_000,
   attempts: 2,
@@ -97,5 +100,6 @@ export const objectiveRow = (next: string): Row<ReturnType<typeof objectives>> =
   root: "c-000005",
   spec: null,
   state: "designing",
+  stopCase,
   unknownTurns: 0,
 });

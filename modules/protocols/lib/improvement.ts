@@ -40,10 +40,12 @@ import type { Turn } from "./turns.ts";
 type Investigation = "retro" | "garden";
 export type InvestigationPolicy = ImprovementPolicy & { readonly repos: readonly string[] };
 const text = t.string({ nonEmpty: true });
-const reason = t.string({
+const reason = text;
+const approvalReason = t.string({
   nonEmpty: true,
   audience: "agent",
-  description: "Why. On approval, include all delivery limits and stop conditions for the team.",
+  description:
+    "Why, how to obtain any special evidence within scope, all delivery limits and stop conditions.",
 });
 const evidence = t.array(typedRef, {
   nonEmpty: true,
@@ -104,14 +106,14 @@ const trial = {
 };
 const interviewNote = { question: text, recollection: text, verification: text, evidence };
 const kept = ["key", "title", "doneWhen", "subtraction", "risk", "fact"] as const;
-const approvalGuide = guide`Check the active contract against the proposed change. Decline a conflict and cite the limit. Use the cheapest decisive check before requesting approval.`;
-const approve = { reason, decisions: someDecisions };
+const approvalGuide = guide`Check the contract. Is each required proof necessary and feasible? Decline conflicts and cite the limit. Before approval, check the cheapest way to establish each claim. Preserve required checks. Avoid imposing an unverified setup.`;
+const approve = { reason: approvalReason, decisions: someDecisions };
 const revisit = { reason, after };
 const decision = contract(
   "improvement-triage",
   t.union({
     Accept: approve,
-    AcceptHygiene: { reason },
+    AcceptHygiene: { reason: approvalReason },
     Decline: {
       reason: t.string({
         nonEmpty: true,

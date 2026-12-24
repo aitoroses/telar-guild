@@ -277,7 +277,9 @@ You can ask for a report without starting a delivery. For a report-only request,
 
 After declining every proposal, run `telar query improvements PROJECT`. A `review` row points to the conversation that is still open. Check that conversation for unresolved questions or a request to keep it open. If everything is settled, answer `CloseRequest` on that conversation in the same turn. The row disappears when the conversation closes. The original decision stays on the investigation. A review never grants approval or starts a delivery.
 
-Check feasibility before requesting approval. For example, a view may already calculate six fields. Telar 6.60.0 accepts at most four default columns in `show`. You can still inspect all six for one investigation with this command.
+Before approval, check what each claim needs and how the team can prove it. Keep required checks. For instance, a scenario can prove the arithmetic for partial prices. A populated CLI example can prove that a reader sees the right field. If the task requires both in one run, first verify that the fixture can produce those prices. If that path is missing, explain the gap before ordering design.
+
+Check the current contract too. A view may already calculate six fields. Telar 6.60.0 accepts at most four default columns in `show`. You can still inspect all six for one investigation with this command.
 
 ```sh
 telar query investigation-cost c-000002 --fields run,turns,unknownTurns,sharedTurns,linkedUsd,wholeTurnsUsd

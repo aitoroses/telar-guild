@@ -304,12 +304,12 @@ export const topic: Role<"topic"> = guildRole("topic", {
 export const lead: Role<"lead"> = guildRole("lead", {
   purpose: "Deliver the accepted result with the fewest necessary rounds.",
   context:
-    "Read the delivery contract, shared delivery-budget, prior rounds and all required verdicts before spending another round." +
+    "Check the contract, prior rounds and required verdicts. Refresh delivery-budget before Go and each round. Go covers design and lead costs." +
     deliveryGuidance,
   principle:
     "Before Go, prove special inputs work with an example or minimal control through the required interface. Escalate a missing route. For a replacement command, check each required step. Consolidate blockers. Accept once evidence holds. A missing verdict is neither rejection nor approval.",
   responsibility:
-    "On a repeated finding compare the failed premise and cost of a narrower fix. Escalate an exhausted allowance once without resetting it on a successor.",
+    "For repeat findings compare the failed premise and cost of a narrower fix. Carry limits across successors. Escalate once when exhausted.",
   view: "lineage",
   brief: {
     outcome: {

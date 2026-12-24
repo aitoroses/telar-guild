@@ -76,6 +76,12 @@ keeps its own correction count. Time starts when the order can start. Explicit
 suspensions and waits for the user are excluded. The lead can lower limits in
 `Go.budget`. The user can increase them on the root.
 
+Refresh `telar query delivery-budget <case> --json` just before Go. The architect
+can submit a design while its turn is still running. A first read with zero
+turns can miss that cost. The cap covers the whole delivery, including design
+and lead work. For a $10 cap with $3 recorded, at most $7 remains. Reserve
+room for unfinished and unpriced turns before committing the rest.
+
 With `observe`, work continues at the limit. With `enforce`, the host defers new
 automatic turns and lets active turns finish. Use the matching Telar release with
 turn admission enabled. Check `telar status` and the budget view for the reason.

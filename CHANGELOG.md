@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.76.6](https://github.com/aitoroses/telar-guild/compare/v0.76.5...v0.76.6) (2026-12-24)
+
+
+### Bug Fixes
+
+* **guild:** check visible delivery costs and retain requested evidence ([#624](https://github.com/aitoroses/telar-guild/issues/624)) ([ab11514](https://github.com/aitoroses/telar-guild/commit/ab11514d859183a6f9bb2894d0a78c7fe4029460)), closes [#449](https://github.com/aitoroses/telar-guild/issues/449)
+
 ## [0.76.5](https://github.com/aitoroses/telar-guild/compare/v0.76.4...v0.76.5) (2026-12-24)
 
 

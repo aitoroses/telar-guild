@@ -790,6 +790,23 @@ describe("delivery budget", () => {
       },
     ]);
   });
+  it("shows a lead budget without a project rule and never turns it into a hold", () => {
+    const { open, fact, budget, objectives, holds } = trail();
+    open("root", "outcome", service);
+    expect(budget("root")).toMatchObject([
+      { maxCostUsd: null, maxElapsedMinutes: null, maxReopenRounds: null },
+    ]);
+    const limits = { maxCostUsd: 0, maxElapsedMinutes: 2, maxReopenRounds: 1 };
+    fact("go", "answer-recorded", "root", {
+      shape: "outcome-lead-answer",
+      payload: { _tag: "Go", budget: limits },
+    });
+    expect(holds(122000)).toEqual([]);
+    expect(budget("root")).toMatchObject([
+      { ...limits, mode: "unconfigured", limitReason: "time" },
+    ]);
+    expect(objectives()).toMatchObject([{ ...limits, risk: "time" }]);
+  });
   it("reserves increases to the user and preserves the cap through another Go", () => {
     const { open, fact, budget } = trail();
     open("root", "outcome", {

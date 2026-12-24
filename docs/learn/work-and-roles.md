@@ -184,7 +184,10 @@ parts can still represent one order. Count the delivery once. Report the build
 and explain what the other parts need. The attempt count includes the original
 order and its parts. Interrupted readings have no verdict. Costs cover only
 priced turns. Check the unknown count, review allowance and elapsed time before
-spending more. A missing limit stays unknown.
+spending more. The objectives and delivery-budget views show the tighter
+of the project and lead limits, or the only limit recorded. If neither
+exists, the limit stays unknown. A lead budget alone leaves the mode
+`unconfigured` and cannot activate automatic holds.
 
 When the lead abandons work, the chief receives a notice on that transition.
 A stopped order stays in the history even after an explicit cancellation.

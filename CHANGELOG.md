@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.76.4](https://github.com/aitoroses/telar-guild/compare/v0.76.3...v0.76.4) (2026-12-24)
+
+
+### Bug Fixes
+
+* **guild:** clarify investigation handoffs and replacement checks ([#620](https://github.com/aitoroses/telar-guild/issues/620)) ([a4d5873](https://github.com/aitoroses/telar-guild/commit/a4d5873f2ed3be4ca12a9d9a5cf7deacab1fac73))
+
 ## [0.76.3](https://github.com/aitoroses/telar-guild/compare/v0.76.2...v0.76.3) (2026-12-24)
 
 

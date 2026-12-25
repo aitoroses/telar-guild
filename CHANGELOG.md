@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.77.18](https://github.com/aitoroses/telar-guild/compare/v0.77.17...v0.77.18) (2026-12-25)
+
+
+### Bug Fixes
+
+* **retro:** retain the options in a long escalation and explain records-only analysis ([b2b8ed1](https://github.com/aitoroses/telar-guild/commit/b2b8ed15dc28f98fb5c7642d108c5dd9cb8b7cb1))
+* **retro:** retain the options in a long escalation and explain records-only analysis ([0a50296](https://github.com/aitoroses/telar-guild/commit/0a502966ea3251e61f3d580d14a8130351eaf5b0))
+
 ## [0.77.17](https://github.com/aitoroses/telar-guild/compare/v0.77.16...v0.77.17) (2026-12-25)
 
 

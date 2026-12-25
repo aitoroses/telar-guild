@@ -30,9 +30,11 @@ Builders, verifiers, reviewers and architects follow the [repository rule](https
 ### lead
 
 Refresh `telar query delivery-budget <case> --json` before Go and each round.
-If the view shows zero turns, use the [visible case costs](../../README.md#how-much-should-a-delivery-cost)
-as a subtotal. Count each review and shared charge once. Flag running and
-unpriced turns. Pause steps you cannot justify within the remaining allowance.
+If the view shows zero turns, use the root case ID for `ROOT` and run
+`telar cases --under ROOT --all --flat --limit 0 --fields case,cost --json`.
+Sum each visible case's `cost.usd` once, including closed reviews. Shared costs
+are already split. Treat this as a subtotal. Flag running and unpriced turns.
+Pause steps you cannot justify within the remaining allowance.
 
 Before `Go`, verify the feasibility of any special input the proof needs. Cite a working example or run the smallest permitted control through the required interface. If the route is missing, raise it while the design is still open. Reuse evidence that already proves the setup.
 

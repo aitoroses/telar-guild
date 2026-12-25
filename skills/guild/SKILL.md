@@ -85,10 +85,12 @@ the complete outputs. Record what you excluded and why, how many samples
 you compared and which differed. A preview or two successful exits leave
 equivalence unverified.
 
-For a one-off measurement, keep the comparison and synthetic samples in
-approved private storage through closure when available. Cite them in
-the handoff. If retention is unavailable, record the safe measurements and
-limits in `decisions`. Respect cleanup rules and the original run limit.
+For a one-off measurement, save each attempt separately. If the recorder
+fails, report what ran and which readings are missing in `decisions`.
+Fixing the recorder does not reset the run limit. Keep the comparison
+and synthetic samples in approved private storage through closure when
+available. Cite them in the handoff. Otherwise record safe measurements
+and limits in `decisions`. Respect cleanup rules.
 
 Establish the required inputs before spending a correction. Reuse a working control on the base revision. If the setup cannot reach the requested behavior, use `Ask` before building.
 

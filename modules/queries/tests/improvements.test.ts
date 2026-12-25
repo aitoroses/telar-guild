@@ -86,6 +86,25 @@ function trail() {
   return { add, run, rows, record };
 }
 
+const stopRow = (
+  outcome: { state: string; data: object; phase?: string } | null,
+  followState = "undelivered",
+  follow: object = {},
+) => {
+  const { add, run, rows } = trail();
+  run("run", "closed", ["a"], [decision("a", "Accept")]);
+  add("follow", "area", "improvement", followState, {
+    run: "run",
+    proposal: "a",
+    disposition: "accepted",
+    ...follow,
+  });
+  if (outcome) add("out", "follow", "outcome", outcome.state, outcome.data, outcome.phase);
+  const [first] = rows(improvementHistory);
+  if (!first) throw new Error("no history row");
+  return first;
+};
+
 describe("improvement views", () => {
   it("keeps one review visible after every proposal was declined without reviving the proposals", () => {
     const { add, run, rows } = trail();
@@ -342,4 +361,77 @@ describe("improvement views", () => {
       },
     ]);
   });
+});
+
+const measuredStop = "Smaller maximum, but test 37 to 41 s and check 39 to 42 s.";
+
+it.each(["abandoned", "escalation-closed"])(
+  "improvement views stop-reason: %s outcome gives its recorded stop beside the authorization",
+  (state) => {
+    expect(stopRow({ state, data: { abandonedReason: measuredStop } })).toMatchObject({
+      decision: "decision-a",
+      reason: "Reduces waiting",
+      state: "undelivered",
+      stopReason: measuredStop,
+    });
+  },
+);
+it.each([[{}], [{ abandonedReason: "  " }]])(
+  "improvement views stop-reason: a blank or missing reason gives null",
+  (data) => {
+    expect(stopRow({ state: "abandoned", data }).stopReason).toBeNull();
+  },
+);
+it("improvement views stop-reason: a withdrawal keeps reason as stored and takes no stop from the cancelled outcome", () => {
+  const row = stopRow(
+    { state: "abandoned", data: { abandonedReason: measuredStop }, phase: "cancelled" },
+    "undelivered",
+    { reason: "Withdrawn: feasibility limit" },
+  );
+  expect(row).toMatchObject({ reason: "Withdrawn: feasibility limit", outcome: null });
+  expect(row.stopReason).toBeNull();
+});
+it("improvement views stop-reason: an outcome of another project gives null", () => {
+  const row = stopRow({
+    state: "abandoned",
+    data: { project: "beta", abandonedReason: measuredStop },
+  });
+  expect(row.stopReason).toBeNull();
+});
+
+it.each([
+  ["delivered", "closed", { state: "closed", data: { abandonedReason: measuredStop } }],
+  ["active", "delivering", { state: "building", data: { abandonedReason: measuredStop } }],
+  ["declined", "declined", null],
+  ["withdrawn without outcome", "undelivered", null],
+  [
+    "undelivered with closed outcome",
+    "undelivered",
+    { state: "closed", data: { abandonedReason: measuredStop } },
+  ],
+] as const)(
+  "improvement views stop-reason-control: %s row has no stop",
+  (_name, followState, outcome) => {
+    expect(stopRow(outcome, followState).stopReason).toBeNull();
+  },
+);
+it("improvement views stop-reason-control: a stop on one attempt of a repeated key never appears on another", () => {
+  const { add, run, rows } = trail();
+  run("run1", "closed", ["a"], [decision("a", "Accept")]);
+  run("run2", "closed", ["b"], [decision("b", "Accept")]);
+  add("f1", "area", "improvement", "undelivered", { run: "run1", proposal: "a" });
+  add("o1", "f1", "outcome", "abandoned", { abandonedReason: measuredStop });
+  add("f2", "area", "improvement", "closed", { run: "run2", proposal: "b" });
+  add("o2", "f2", "outcome", "closed", {});
+  expect(rows(improvementHistory).map((r) => [r.proposal, r.stopReason])).toEqual([
+    ["b", null],
+    ["a", measuredStop],
+  ]);
+});
+it("improvement views stop-reason-control: the work queue never carries a stop", () => {
+  const { add, run, rows } = trail();
+  run("run", "closed", ["a"], [decision("a", "Accept")]);
+  add("follow", "area", "improvement", "delivering", { run: "run", proposal: "a" });
+  add("out", "follow", "outcome", "abandoned", { abandonedReason: measuredStop });
+  expect(rows(improvements).every((r) => r.stopReason === null)).toBe(true);
 });

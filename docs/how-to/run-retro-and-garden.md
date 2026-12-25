@@ -328,7 +328,7 @@ telar query improvements alpha
 telar query improvement-history alpha --json
 ```
 
-The first query shows pending work. The second connects each proposal to its decision and any delivery and assessment. For an accepted change, follow its [outcome](../learn/work-and-roles.md#outcomes-and-orders). After delivery, check the [improvement](../learn/measures-and-health.md#improvements) for evidence of benefit, regression or an inconclusive result.
+The first query shows pending work. The second connects each proposal to its decision and any delivery and assessment. For an accepted change, follow its [outcome](../learn/work-and-roles.md#outcomes-and-orders). `stopReason` holds the reason recorded when the improvement ended undelivered because its outcome stopped, exactly as stored. It is null when no outcome stopped, including a withdrawal, whose reason stays in `reason`. `reason` still carries the authorization or the withdrawal. Garden receives it as `stop`, with the `outcome` to check the complete text, next to the decision. After delivery, check the [improvement](../learn/measures-and-health.md#improvements) for evidence of benefit, regression or an inconclusive result.
 
 Check each new sample against the signal. For example, a review with zero missed checks can be one observation toward a three-review criterion. Record the evidence even when Retro has no new proposal. If the sample lacks the relevant check or its result, explain the gap in the Retro summary and leave the count unchanged.
 

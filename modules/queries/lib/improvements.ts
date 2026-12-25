@@ -59,6 +59,7 @@ interface ImprovementRow {
   readonly action: "triage" | "revisit" | "evaluate" | "deliver" | "review" | "wait" | null;
   readonly after: readonly string[];
   readonly result: Result | null;
+  readonly stopReason: string | null;
   readonly assessments: readonly {
     readonly fact: string;
     readonly result: Result;
@@ -121,6 +122,7 @@ const row: Schema.Decoder<ImprovementRow> = Schema.Struct({
   after: Schema.fromJsonString(Schema.Array(text)),
   result: Schema.NullOr(result),
   assessments: Schema.fromJsonString(Schema.Array(assessment)),
+  stopReason: optional,
 });
 
 // Triage ends with position zero. Surface one conversation for the whole run.
@@ -165,7 +167,7 @@ observed AS (
   FROM samples WHERE latest=1 GROUP BY improvement
 ),
 lifecycle AS (
-  SELECT s.*, topic.id AS ritual, i.id AS improvement, i.data AS follow, o.id AS outcome, o.state AS outcomeState,
+  SELECT s.*, ${queue ? "" : "json_extract(o.data,'$.abandonedReason') AS stopText, "}topic.id AS ritual, i.id AS improvement, i.data AS follow, o.id AS outcome, o.state AS outcomeState,
          COALESCE(seen.observations,'[]') AS observations,
          COALESCE(i.state, s.stage) AS state,
          CASE WHEN i.state = 'due' THEN 'revisit'
@@ -210,7 +212,8 @@ SELECT COALESCE(CASE action WHEN 'deliver' THEN outcome WHEN 'review' THEN ritua
        CASE WHEN action='review' THEN 'talking' ELSE state END AS state,
        action, COALESCE(json_extract(follow, '$.after'), '[]') AS "after",
        json_extract(follow, '$.assessments[#-1].result') AS result,
-       COALESCE(json_extract(follow, '$.assessments'), '[]') AS assessments
+       COALESCE(json_extract(follow, '$.assessments'), '[]') AS assessments,
+       ${queue ? "NULL" : "CASE WHEN state='undelivered' AND outcomeState IN ('abandoned','escalation-closed') AND trim(stopText)<>'' THEN stopText END"} AS stopReason
 FROM lifecycle
 `;
 
@@ -255,6 +258,7 @@ const common = {
     after: "json",
     result: "enum",
     assessments: "json",
+    stopReason: "text",
   },
   match: ["key", "title", "reason"],
 } as const;

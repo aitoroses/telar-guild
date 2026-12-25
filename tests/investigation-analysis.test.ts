@@ -14,6 +14,29 @@ const batch = (role: string, fact: string) => ({
     },
   ],
 });
+const stopRows = (rows: Record<string, unknown>[], input: typeof garden = garden) => {
+  const { io } = fixture();
+  let history: Record<string, unknown>[] = [];
+  analyze(input, {
+    ...io,
+    query: ([view]) => (view === "improvement-history" ? rows : [sample]),
+    ask(prompt, context) {
+      const seen = record(context)["history"];
+      history = Array.isArray(seen) ? seen.map(record) : [];
+      return io.ask(prompt, context);
+    },
+  });
+  return history;
+};
+const stopped = {
+  project: "app",
+  key: "stopped",
+  disposition: "accepted",
+  reason: "Authorized by f-000001",
+  state: "undelivered",
+  outcome: "c-000009",
+};
+
 describe("investigation evidence", () => {
   it("keeps report scope in the final analysis of directed work", () => {
     for (const task of [retro, garden]) {
@@ -766,5 +789,58 @@ describe("investigation evidence", () => {
     expect(() =>
       analyze(garden, { ...io, ask: () => ({ summary: "Ready", proposal: { _tag: "Accept" } }) }),
     ).toThrow("Missing");
+  });
+});
+
+it("stop-reason: history carries the stop beside the authorization, redacted before clipping", () => {
+  const [entry] = stopRows([
+    { ...stopped, stopReason: `${"x".repeat(1500)} /home/.../private-scope/log tail` },
+  ]);
+  expect(entry).toMatchObject({ reason: "Authorized by f-000001", state: "undelivered" });
+  const stop = record(entry?.["stop"]);
+  expect(stop["outcome"]).toBe("c-000009");
+  expect(String(stop["reason"]).length).toBeLessThanOrEqual(1200);
+  expect(stop["reason"]).not.toContain("/home/");
+  expect(String(stop["reason"]).endsWith("tail")).toBe(true);
+});
+it("stop-reason: rows without a stop carry none and the ten-row selection is unchanged", () => {
+  const rows = [
+    { ...stopped, stopReason: null },
+    { project: "app", key: "older" },
+    { project: "app", key: "withdrawn", reason: "Withdrawn", state: "undelivered" },
+    ...Array.from({ length: 12 }, (_, i) => ({ project: "app", key: "r" + i })),
+  ];
+  const history = stopRows(rows);
+  expect(history).toHaveLength(10);
+  expect(history.map((e) => e["key"])).toEqual(rows.slice(0, 10).map((r) => r["key"]));
+  expect(history.some((e) => "stop" in e)).toBe(false);
+});
+it("stop-reason: a stop of another project never reaches the payload", () => {
+  const history = stopRows([{ ...stopped, project: "other", stopReason: "private-scope" }]);
+  expect(JSON.stringify(history)).not.toContain("private-scope");
+});
+it("stop-reason: delivered, declined and withdrawn controls keep only the fields they had", () => {
+  const controls = [
+    { project: "app", key: "withdrawn", reason: "Withdrawn", state: "undelivered" },
+    { project: "app", key: "effective", result: "Effective", state: "closed", stopReason: null },
+    { project: "app", key: "declined", disposition: "declined", state: "declined" },
+  ];
+  for (const entry of stopRows(controls)) expect(entry).not.toHaveProperty("stop");
+});
+it("stop-reason: Retro history is unchanged", () => {
+  const history = stopRows([{ ...stopped, stopReason: "Stopped early" }], {
+    ...garden,
+    ...retro,
+  });
+  expect(history).toHaveLength(1);
+  expect(history[0]).not.toHaveProperty("stop");
+});
+it("stop-reason-measure: the example yields authorization, stop and measurement by source", () => {
+  const measurement = "Maximum lower, but test 37 to 41 s and check 39 to 42 s.";
+  const [entry] = stopRows([{ ...stopped, stopReason: "Stop at f-000002. " + measurement }]);
+  expect(entry?.["reason"]).toBe("Authorized by f-000001");
+  expect(record(entry?.["stop"])).toEqual({
+    outcome: "c-000009",
+    reason: "Stop at f-000002. " + measurement,
   });
 });

@@ -1,5 +1,5 @@
 import type { View } from "telar/spec";
-import type { deliveryBudget, objectives } from "../../queries/index.ts";
+import { investigationCost, type deliveryBudget, type objectives } from "../../queries/index.ts";
 
 type Row<V> = V extends View<infer T, infer _Args> ? T : never;
 
@@ -112,3 +112,29 @@ export const comparison = {
   baseline: { grade: "miss", reason: "Accepted without checking", elapsedMs: 200 },
   candidate: { grade: "match", reason: "Cited both lines and rejected", usd: 0.01 },
 } as const;
+
+export const incompleteCost = (
+  run: string,
+  unknownTurns: number,
+  subtotal: number | null,
+): {
+  readonly view: typeof investigationCost;
+  readonly args: { readonly case: string };
+  readonly rows: readonly Row<typeof investigationCost>[];
+} => ({
+  view: investigationCost,
+  args: { case: run },
+  rows: [
+    {
+      run,
+      turns: unknownTurns,
+      unknownTurns,
+      sharedTurns: 0,
+      linkedUsd: subtotal,
+      wholeTurnsUsd: subtotal,
+      investigatorUsd: null,
+      chiefUsd: null,
+      otherUsd: null,
+    },
+  ],
+});

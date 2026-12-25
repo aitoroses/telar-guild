@@ -3,7 +3,6 @@ import {
   deliveryBudget,
   improvements,
   improvementHistory,
-  investigationCost,
   type objectives,
   retroParticipations,
 } from "../../queries/index.ts";
@@ -16,7 +15,9 @@ import {
   project,
   objectiveRow,
   budgetRow,
+  incompleteCost,
 } from "./improvement-fixtures.ts";
+import { stopReasonProofs } from "./improvement-stop-pack.ts";
 import { bindChildOn, driveOutcome } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -28,6 +29,29 @@ const retroFinding = { ...finding, category: "process" };
 const pair = { ...comparison, key: finding.key, evidence: finding.evidence } as const;
 const trial = { _tag: "Trial", ...pair } as const;
 const submitted = { _tag: "Submit", summary: "Prevent duplicates" } as const;
+const { _tag, ...details } = finding;
+const expected = {
+  ...details,
+  after: [],
+  assessments: [],
+  stopReason: null,
+  observations: [],
+  observationReason: null,
+  at: 1767225600000,
+  category: null,
+  project,
+  result: null,
+  ritual: "c-000003",
+  run: "c-000002",
+};
+const ship = {
+  case: "$o",
+  lead: "$lead",
+  prefix: "ship",
+  project,
+  repo,
+  from: "designing",
+} as const;
 const report = (conclusion: string) => ({ _tag: "Report", conclusion }) as const;
 const noChild = { scope: "step", absent: [{ kind: "case-opened" }] } as const;
 const invalid = { expect: { result: { ok: false, code: "INVALID_ANSWER_SHAPE" } } } as const;
@@ -58,38 +82,6 @@ const openRetro = (id: string, title: string) =>
       { bind: { $r: bindChildOn("$a", "retro", "retro") } },
     )
     .bindSeat("$retro", { binding: "case", role: "retro", case: "$r" });
-
-const { _tag, ...details } = finding;
-const expected = {
-  ...details,
-  after: [],
-  assessments: [],
-  observations: [],
-  observationReason: null,
-  at: 1767225600000,
-  category: null,
-  project,
-  result: null,
-  ritual: "c-000003",
-  run: "c-000002",
-};
-const incompleteCost = (run: string, unknownTurns: number, subtotal: number | null) => ({
-  view: investigationCost,
-  args: { case: run },
-  rows: [
-    {
-      run,
-      turns: unknownTurns,
-      unknownTurns,
-      sharedTurns: 0,
-      linkedUsd: subtotal,
-      wholeTurnsUsd: subtotal,
-      investigatorUsd: null,
-      chiefUsd: null,
-      otherUsd: null,
-    },
-  ],
-});
 
 export function improvementScenarios(
   guildObjectives: ReturnType<typeof objectives>,
@@ -499,16 +491,24 @@ export function improvementScenarios(
     mode: "retro",
     repo: null,
   };
-  const parked = driveOutcome(delivery, {
-    case: "$o",
-    lead: "$lead",
-    prefix: "ship",
-    project,
-    repo,
-    head: "guard-head",
-    from: "designing",
-    to: "closed",
-  })
+  const stoppedOutcome = driveOutcome(
+    accepted(
+      "improvement-history-stop-reason",
+      "Trail-built history shows an undelivered improvement's outcome stop beside its authorization; controls show none",
+    ),
+    { ...ship, head: "h", to: "building" },
+  )
+    .answer(
+      { case: "$o", seat: "$lead", payload: { _tag: "Stop", question: "The work cannot finish" } },
+      { bind: { $esc: bindChildOn("$o", "escalation") } },
+    )
+    .answer({ case: "$esc", seat: "$cos", payload: { _tag: "CloseRequest", reason: "Stop" } })
+    .answer(
+      { case: "$o", seat: "$cos", payload: { _tag: "EndEscalation", reason: "Check 39 to 42 s" } },
+      { expect: { states: { $i: "undelivered", $o: "escalation-closed" } } },
+    )
+    .build();
+  const parked = driveOutcome(delivery, { ...ship, head: "guard-head", to: "closed" })
     .answer(
       {
         case: "$i",
@@ -956,6 +956,11 @@ export function improvementScenarios(
           ],
         },
       ],
+    },
+    {
+      scenario: stoppedOutcome,
+      fileName: "improvement-history-stop-reason.scenario.json",
+      queryProofs: stopReasonProofs(retroRow),
     },
     {
       scenario: garden,

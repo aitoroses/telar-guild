@@ -70,7 +70,7 @@ function constraints(value: unknown): string[] {
 }
 
 // A named comparison can predate the ten most recent proposals.
-function comparisonHistory(rows: Row[], requested: ReadonlySet<string>) {
+function comparisonHistory(rows: Row[], requested: ReadonlySet<string>, withStop: boolean) {
   const selected: Row[] = [];
   const recent: Row[] = [];
   for (const row of rows) {
@@ -86,6 +86,9 @@ function comparisonHistory(rows: Row[], requested: ReadonlySet<string>) {
       reason: excerpt(row["reason"], 420),
       result: row["result"],
       state: row["state"],
+      ...(withStop && typeof row["stopReason"] === "string"
+        ? { stop: { outcome: row["outcome"], reason: excerpt(row["stopReason"]) } }
+        : {}),
     };
     if (named.length) {
       selected.push({
@@ -726,7 +729,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     ...(verdicts.length ? { verdicts: reviewOrder, verdictCount: verdicts.length } : {}),
     earlierFindings: retro ? reviewedFindings(findings, chosen, data, io) : findings,
     health: list(chosen["health"]).slice(0, 4),
-    history: comparisonHistory(history, requested),
+    history: comparisonHistory(history, requested, !retro),
     recent: candidates.slice(0, 10).map((row) => ({
       id: row["case"],
       title: brief(row["title"]),

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.78.2](https://github.com/aitoroses/telar-guild/compare/v0.78.1...v0.78.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **garden:** prioritize cited history in the evidence window ([#685](https://github.com/aitoroses/telar-guild/issues/685)) ([7000d72](https://github.com/aitoroses/telar-guild/commit/7000d7266c175315ff8020ac14151467d74cbc1c))
+
 ## [0.78.1](https://github.com/aitoroses/telar-guild/compare/v0.78.0...v0.78.1) (2026-12-25)
 
 

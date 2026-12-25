@@ -142,11 +142,11 @@ describe("investigation evidence", () => {
       },
     });
   });
-  it("compares named proposals and delivered changes within the same project history", () => {
+  it.each([retro, garden])("prioritizes same-project history cited by $ref", (task) => {
     const { io } = fixture();
     const recent = Array.from({ length: 10 }, (_, i) => ({ project: "app", key: "recent-" + i }));
     analyze(
-      { ...retro, prompt: "Compare f-000001 and c-000002 with c-000003." },
+      { ...task, prompt: "Compare f-000001 and c-000002 with c-000003." },
       {
         ...io,
         query: ([view]) =>

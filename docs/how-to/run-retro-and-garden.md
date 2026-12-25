@@ -116,6 +116,8 @@ If a particular decision matters to your Retro, name its fact in the prompt. For
 
 To compare a previous change in Retro or Garden, include its proposal fact or the ID of its investigation, improvement or delivery in the prompt. If a withdrawn delivery has no visible outcome in `improvement-history`, use the investigation's `run` ID. The worker selects up to ten entries from the project's visible history. Named matches come first, newest first, with a short excerpt of the proposed change. Recent entries fill any remaining places. Compare the decision and result before recommending the same change.
 
+The worker shares 4,200 characters across the reasons for these decisions. Naming the comparison gives it more room for measurements and stop conditions. Recent decisions still show the beginning and end of their reasons. If `[omitted]` hides a value needed to judge the result, report the gap before claiming a gain.
+
 Long excerpts show the start and end with `[omitted]` between them. Assignments have a 1,200-character limit and interview replies have a 3,000-character limit. The last two escalation questions get 1,200 characters each. A single question gets all 2,400. Check the original before treating a missing detail as a gap.
 
 Check the authorization before attributing a mistake. A lead might accept a plan in the first decision and require a prerequisite in the third. For each sampled record, the analyst keeps up to six decisions in full and shortens the reasons. Read the cited fact for further decisions and the complete reasoning.

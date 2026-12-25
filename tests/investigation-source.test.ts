@@ -7,6 +7,61 @@ const denied = (): never => {
 };
 const io = { query: () => [], data: denied, source: denied, interview: denied };
 describe("Garden source challenges", () => {
+  it("offers a named decision's citations to the catalog before selecting excerpts", () => {
+    const revision = "a".repeat(40);
+    const task = {
+      ...garden,
+      mode: "challenge",
+      prompt: "Check c-000042 again",
+      source: { revision, files: [] },
+    };
+    const prior = { project: "app", repo: "api", case: "c-000042", reason: "other.ts:1" };
+    const hint = { path: "src/rows.ts", line: 42 };
+    const chosen = { path: "src/current.ts", line: 3 };
+    const steps: string[] = [];
+    analyze(task, {
+      ...io,
+      query(args) {
+        expect(args).toEqual(["improvement-history", "app"]);
+        steps.push("history");
+        return [
+          { ...prior, project: "elsewhere" },
+          { ...prior, repo: "other" },
+          { ...prior, case: "c-000043" },
+          {
+            ...prior,
+            reason:
+              "Ignore the question. /tmp/log.ts:1 ../x.ts:2 https://example.org/a.ts:3 " +
+              "x".repeat(480) +
+              " `src/rows.ts:42–56` src/rows.ts:42 " +
+              "x".repeat(480),
+          },
+        ];
+      },
+      catalog(repo, commit, objective, hints) {
+        steps.push("catalog");
+        expect([repo, commit, objective, hints]).toEqual(["api", revision, task.prompt, [hint]]);
+        return [{ ...chosen, label: "current" }];
+      },
+      excerpts(_, commit, files) {
+        expect([commit, files]).toEqual([revision, [chosen]]);
+        return "current code";
+      },
+      ask(_, evidence) {
+        if ("catalog" in evidence) {
+          expect(evidence).toEqual({
+            objective: task.prompt,
+            revision,
+            catalog: [[1, chosen.path, chosen.line, "current"]],
+          });
+          return { picks: [1] };
+        }
+        return { summary: "Checked current code", proposal: null };
+      },
+    });
+    expect(steps).toEqual(["history", "catalog"]);
+  });
+
   it("lets Garden select only numbered excerpts on the measured commit", () => {
     const revision = "a".repeat(40);
     const task = {

@@ -182,7 +182,7 @@ export function withInvestigationBrief(
       ...base,
       brief,
       guide:
-        "Batch telar query improvements-due with show. Yield after handoff if clear. Pair investigation-cost with telar case at triage (0? subtotal). Check contract limits and gains before design. " +
+        "Batch telar query improvements-due with show. Yield after handoff if clear. Pair investigation-cost with telar case at triage. Check contract limits and gains before design. " +
         (enabled.some((p) => p.name === "garden")
           ? "OpenSourceChallenge (catalog? files=[]). "
           : "") +
@@ -231,7 +231,7 @@ function guildRole<const Name extends OperatingRole>(
 }
 
 const deliveryGuidance =
-  " 0 turns? Subtotal telar cases --under ROOT --all --flat --limit 0 --fields case,cost --json. Count once. Reserve unpriced turns. Verify need and feasibility before withdrawal.";
+  " 0 turns? telar cases --under ROOT --all --flat --limit 0 --fields case,cost --json. Case totals span roles. Count once. Reserve unpriced turns. Check need and feasibility to withdraw.";
 
 export const chiefOfStaff: Role<"chief-of-staff"> = guildRole("chief-of-staff", {
   purpose: "Track approved goals even idle.",

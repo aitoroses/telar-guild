@@ -36,7 +36,7 @@ test -s docs/how-to/diagnose-a-slow-check.md
 echo "check feedback: cumulative notice, exact flags, short run and exit status verified"
 
 mkdir "$work/scripts" "$work/installation"
-cp scripts/explore.sh "$work/scripts/"
+cp scripts/explore.sh scripts/explore-check.ts "$work/scripts/"
 cat >"$work/scripts/build-installation.sh" <<'STUB'
 [[ $1 == --checked-bin ]] || exit 2
 echo check >>"$PWD/calls"
@@ -47,13 +47,29 @@ cat >"$work/test bin" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >>../calls
 if [[ $FAIL == "$1" ]]; then exit 7; fi
+if [[ $1 == explore ]]; then cat ../explore.out; exit "${EXPLORE_CODE:-0}"; fi
 STUB
 chmod +x "$work/test bin"
+printf 'export default { name: "guild" };\n' >"$work/installation/telar.config.ts"
+cat >"$work/installation/installation.mjs" <<'STUB'
+let pending;
+export function call({ args }) {
+  if (process.env.INVENTORY === "error") return { type: "error", id: "x", code: "BOOM", message: "no inventory" };
+  if (args.stream) pending = JSON.parse(process.env.INVENTORY).map((id) => ({ done: false, test: { scenario: { id: id.replace(/^!/, "") }, ...(id.startsWith("!") ? { failsWith: "x" } : {}) } }));
+  if (process.env.INVENTORY_CUT && pending.length === 1) throw new Error("stream cut");
+  return { type: "answer", id: "x", value: pending.shift() ?? { done: true } };
+}
+STUB
+rep() { printf '{"format":"telar.explore.v1","scenario":"%s","depth":3,"roots":%s,"worlds":%s,"budgetHit":%s,"violations":%s}\n' "$1" "${2:-2}" "${3:-5}" "${4:-false}" "${5:-[]}"; }
+skip() { printf 'SKIPPED test %s (%s): must fail\n' "$1" "$2"; }
+sound() { { rep a; rep b; skip 2 c; } >"$work/explore.out"; }
+inv='["a","b","!c"]'
 
 proof() {
   local code=0
   : >"$work/calls"
-  GITHUB_STEP_SUMMARY="" FAIL="$2" bash "$work/scripts/explore.sh" 3 "$1" >"$work/out" || code=$?
+  sound
+  INVENTORY=$inv GITHUB_STEP_SUMMARY="" FAIL="$2" bash "$work/scripts/explore.sh" 3 "$1" >"$work/out" 2>/dev/null || code=$?
   [[ $code == "$3" && $(<"$work/calls") == "$4" ]]
 }
 proof scenarios "" 0 $'check\ntest'
@@ -63,6 +79,49 @@ proof installation check 7 check
 proof installation test 7 $'check\ntest'
 proof installation explore 7 $'check\ntest\nexplore --depth 3'
 echo "installation: one check per invocation, separate suites, depth and failures verified"
+
+verdict() {
+  local want=$1 inventory=$2 producer=${3:-0} code=0
+  rm -f "$work/summary"
+  GITHUB_STEP_SUMMARY="$work/summary" INVENTORY="$inventory" EXPLORE_CODE="$producer" INVENTORY_CUT="${CUT:-}" \
+    bash "$work/scripts/explore.sh" 3 explore >"$work/out" 2>"$work/err" || code=$?
+  [[ $code == "$want" ]]
+  if [[ $want != 0 ]]; then
+    grep -q 'incomplete or unverifiable' "$work/err"
+    ! grep -q 'explore depth' "$work/out"
+    [[ ! -e "$work/summary" ]]
+  fi
+}
+{ rep a 2 5; rep a 1 1 true; skip 2 b; rep a 0 0 false '[{"kind":"bad"}]'; } >"$work/explore.out"
+verdict 0 '["a","a","!b","a"]'
+line="explore depth 3: 0 s, 3 scenarios, 3 roots, 6 worlds, 1 violations, 1 budget hits"
+[[ $(<"$work/out") == "$line"$'\n''{"scenario":"a","kind":"bad"}' && $(<"$work/summary") == "$line" ]]
+sound; verdict 0 "$inv"
+sound; verdict 1 '["a","b","!c","d"]'
+sound; verdict 1 '["a","b"]'
+sound; verdict 1 '["a","!b","c"]'
+sound; verdict 1 '["a","b","c"]'
+sound; verdict 1 '[]'
+sound; verdict 1 error
+sound; CUT=1 verdict 1 "$inv"
+{ rep a; rep a; skip 2 c; } >"$work/explore.out"; verdict 1 "$inv"
+{ rep a; rep b; } >"$work/explore.out"; verdict 1 "$inv"
+{ rep a; rep b; skip 2 d; } >"$work/explore.out"; verdict 1 "$inv"
+{ rep a; rep b; skip 1 c; } >"$work/explore.out"; verdict 1 "$inv"
+{ rep a; rep b; skip 2 c; skip 2 c; } >"$work/explore.out"; verdict 1 "$inv"
+{ rep a; skip 2 c; } >"$work/explore.out"; verdict 1 "$inv"
+{ rep a; rep b; skip 2 c; rep z; } >"$work/explore.out"; verdict 1 "$inv"
+{ rep a; rep b; skip 2 c; printf '{"format":"telar.explore.v1","scen'; } >"$work/explore.out"; verdict 1 "$inv"
+: >"$work/explore.out"; verdict 1 "$inv"
+sound; sed -i 's/explore.v1/explore.v2/' "$work/explore.out"; verdict 1 "$inv"
+sound; sed -i 's/"depth":3/"depth":2/' "$work/explore.out"; verdict 1 "$inv"
+{ rep a 1.5; rep b; skip 2 c; } >"$work/explore.out"; verdict 1 "$inv"
+{ rep a; rep b 2 5 yes; skip 2 c; } >"$work/explore.out"; verdict 1 "$inv"
+{ rep a 2 5 false '[{"kind":"bad"}]'; rep b; skip 2 c; } >"$work/explore.out"
+code=0
+INVENTORY=$inv EXPLORE_CODE=4 GITHUB_STEP_SUMMARY="" bash "$work/scripts/explore.sh" 3 explore >"$work/out" 2>"$work/err" || code=$?
+[[ $code == 4 && $(tail -1 "$work/out") == '{"scenario":"a","kind":"bad"}' ]]
+echo "explore summary: valid streams keep their output; truncation, absence, substitution, forged skips and unverifiable inventory fail"
 
 cp scripts/build-installation.sh "$work/scripts/"
 cat >"$work/node" <<'STUB'

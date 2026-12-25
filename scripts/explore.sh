@@ -19,19 +19,25 @@ if [[ $suite != explore ]]; then
     if [[ $suite == scenarios ]]; then exit 0; fi
 fi
 
-out=$(mktemp)
-trap 'rm -f "$out"' EXIT
+tmp=$(mktemp -d)
+inventory_pid=
+trap '[[ -z $inventory_pid ]] || kill "$inventory_pid" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+
+node "$repo_root/scripts/explore-check.ts" inventory > "$tmp/inventory" &
+inventory_pid=$!
 
 start=$SECONDS
 code=0
-"$bin" explore --depth "$depth" > "$out" || code=$?
+"$bin" explore --depth "$depth" > "$tmp/out" || code=$?
 elapsed=$((SECONDS - start))
 
-reports=$(jq -cR 'fromjson? | select(.format == "telar.explore.v1")' "$out")
-summary=$(jq -rs --arg s "$elapsed" --arg d "$depth" '"explore depth \($d): \($s) s, \(length) scenarios, \(map(.roots) | add // 0) roots, \(map(.worlds) | add // 0) worlds, \(map(.violations | length) | add // 0) violations, \(map(select(.budgetHit)) | length) budget hits"' <<< "$reports")
-printf '%s\n' "$summary"
-jq -c '.scenario as $s | .violations[] | {scenario: $s} + .' <<< "$reports"
-if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+wait "$inventory_pid" || true
+inventory_pid=
+
+report=0
+cat "$tmp/inventory" "$tmp/out" | node "$repo_root/scripts/explore-check.ts" summary "$depth" "$elapsed" "$code" > "$tmp/report" || report=$?
+cat "$tmp/report"
+if [[ -n ${GITHUB_STEP_SUMMARY:-} ]] && summary=$(grep -m1 '^explore depth ' "$tmp/report"); then
     printf '%s\n' "$summary" >> "$GITHUB_STEP_SUMMARY"
 fi
-exit "$code"
+exit "$report"

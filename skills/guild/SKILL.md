@@ -116,6 +116,8 @@ Both seats investigate and report. The installation can automate either one. For
 
 ### chief of staff
 
+For a `stuck-notice` about a builder that ended idle, check whether the host will retry. If the builder still owes the same work after the retry, see [how to send one recovery word](word.md) with `telar send`.
+
 When a reader has demonstrably stopped without a verdict, check the current round for an independent, formal `Reopen`. If one exists, verify that the reader is inactive and no escalation is open. Answer `RecordInterruption` on the outcome with the exact `head`, `reader` and evidence in `reason`. Confirm that only that reading ended as `interrupted`. A failed match leaves the reading open. Preserve all findings and reopen limits. An interrupted round cannot be waived. Any correction requires full review. Never infer a verdict from an unfinished response.
 
 For an investigation request, a schedule check, a proposal or a follow-up, use [Retro and Garden](improvements.md). Approval of an improvement has its own evidence requirement.

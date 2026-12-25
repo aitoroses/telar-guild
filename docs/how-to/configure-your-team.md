@@ -276,39 +276,13 @@ When more than one manual seat owes on a case (such as `area` and `chief-of-staf
 
 ### Send a word to a role
 
-A person or outside agent with no seat reaches a role on a case with a `word`: one Brief that informs and wakes the role's seat and never moves the case. Send it with `telar send` as a manual role, such as `chief-of-staff`. telar binds that role's manual seat if it has none and refuses a role that a runner seats. Never reach a seat through a stored thread id: the seat's thread changes when its runner rotates it, and the word stays unread until the seat reads it.
+A `word` informs a role and can wake its seat. The case stays in the same state. Address the role on the case so the message survives changes of runner session.
 
-Write the word to a file, for example `word.json`:
-
-```json
-{
-  "to": "lead",
-  "kind": "word",
-  "payload": {
-    "brief": {
-      "headline": "Builder runs stopped overnight",
-      "context": "The runner parked the builder while two test runs were still going.",
-      "ask": "Restart the runs or reopen the build?",
-      "options": [
-        {
-          "id": "restart",
-          "label": "Restart the runs",
-          "consequence": "The build resumes as it was."
-        },
-        { "id": "reopen", "label": "Reopen the build", "consequence": "The builder starts again." }
-      ],
-      "recommendation": { "optionId": "restart", "reason": "The edits are intact." },
-      "evidence": [],
-      "urgency": "normal"
-    }
-  }
-}
-```
-
-Then send it to the case, adding `--dry-run` first to check it without writing:
+Adapt the [word example](../../skills/guild/word.md) and save it as `word.json`. From outside a seat, send as an authorized manual role. The default installation seats `user` manually. Telar binds a manual seat if needed and refuses to send as a role with a runner. First check the proposed delivery, then send once if the recipient and case are correct.
 
 ```sh
-telar send c-000002 word.json --as chief-of-staff
+telar send c-000002 word.json --as user --dry-run
+telar send c-000002 word.json --as user
 ```
 
 A `word` has no ack, so an unread word opens no `missed-ack` case. guild's send policy still withholds a word addressed to `user`: a Brief reaches the User only through its clarity step.

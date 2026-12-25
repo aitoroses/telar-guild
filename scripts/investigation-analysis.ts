@@ -541,7 +541,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       ((r["cancellation"] != null || stopState(r) ? focused : r["state"] === "closed") ||
         (work && target && task["mode"] === "participation")),
   );
-  const requested = new Set<string>(retro ? objective.match(/\b[cf]-\d+\b/gu) : []);
+  const requested = new Set<string>(objective.match(/\b[cf]-\d+\b/gu) ?? []);
   // A new question may need a new interview. Reuse only the cited records for that turn.
   const covered =
     retro && (focused || (!work && !objective.trim()))

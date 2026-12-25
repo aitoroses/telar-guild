@@ -343,7 +343,8 @@ function participant(outcome: Row, work: string) {
   const turns = list(outcome["turns"]).filter((turn) =>
     work ? turn["fact"] === work : turn["role"] === "builder",
   );
-  if (work && turns.length !== 1) throw new Error("Wrong work reference");
+  if (work && turns.length !== 1)
+    throw new EvidenceGap("unavailable", "Wrong work reference for this outcome");
   return turns.findLast((t) => t["result"] === "done") ?? turns.at(-1);
 }
 
@@ -483,14 +484,14 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   const requested = new Set<string>(retro ? objective.match(/\b[cf]-\d+\b/gu) : []);
   // A new question may need a new interview. Reuse only the cited records for that turn.
   const covered =
-    retro && !work && (focused || !objective.trim())
+    retro && (focused || (!work && !objective.trim()))
       ? earlierInterviews(
           focused ? rows.filter((row) => requested.has(brief(row["case"]))) : rows,
           project,
         )
       : undefined;
   const priorFor = (row: Row) =>
-    covered?.get(brief(row["case"]) + "/" + brief(participant(row, "")?.["fact"]));
+    covered?.get(brief(row["case"]) + "/" + (work || brief(participant(row, "")?.["fact"])));
   const fresh = covered?.size ? candidates.filter((row) => !priorFor(row)) : candidates;
   const pool = fresh.length ? fresh : candidates;
   const chosen: Row | undefined = pin
@@ -614,6 +615,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     repo,
     mode: task["mode"],
     objective,
+    ...(work ? { targetWork: work, participantRole: turn?.["role"] } : {}),
     ...(cancellation
       ? {
           cancellation: {

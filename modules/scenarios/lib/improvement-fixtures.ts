@@ -103,3 +103,12 @@ export const objectiveRow = (
   stopCase,
   unknownTurns: 0,
 });
+
+export const comparison = {
+  revision: "abc1234",
+  task: "Review a duplicate import",
+  change: "Point to the duplicate check",
+  expected: "Reject and cite the offending import",
+  baseline: { grade: "miss", reason: "Accepted without checking", elapsedMs: 200 },
+  candidate: { grade: "match", reason: "Cited both lines and rejected", usd: 0.01 },
+} as const;

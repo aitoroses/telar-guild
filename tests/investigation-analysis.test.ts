@@ -1,25 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { analyze, record, type InvestigationIO } from "../scripts/investigation-analysis.ts";
+import { analyze, record } from "../scripts/investigation-analysis.ts";
+import { fixture, sample } from "./investigation-fixtures.ts";
 
 const retro = { ref: "team:s-000003:c-000009:retro", project: "app", interviews: true };
 const garden = { ...retro, ref: "team:s-000003:c-000010:gardener", repo: "api" };
-const sample = {
-  protocol: "outcome",
-  case: "c-000004",
-  repo: "api",
-  title: "Correct fixture",
-  state: "closed",
-  turns: [
-    {
-      seat: "s-000002",
-      role: "builder",
-      fact: "f-000032",
-      result: "done",
-      session: "private-history",
-      profile: "private-profile",
-    },
-  ],
-};
 const batch = (role: string, fact: string) => ({
   role,
   fact,
@@ -39,33 +23,7 @@ const priorInterview = {
   targetOutcome: sample.case,
   report: { basis: "interview", evidence: [{ kind: "fact", id: "f-000032" }] },
 };
-function fixture() {
-  const interviews: string[][] = [];
-  const io: InvestigationIO = {
-    query: () => [sample],
-    data: () => ({ project: "app", repo: "api", head: "revision", doneWhen: "Fixture passes" }),
-    source: () => "One command runs the checks",
-    ask: (prompt, context) => {
-      expect(JSON.stringify(context)).not.toContain("private-");
-      return prompt.includes("open question")
-        ? { question: "What told you it was ready?" }
-        : {
-            summary: "No further action",
-            proposal: null,
-            environment: "Working",
-            assignment: "Clear",
-            project: "One check",
-            recollection: "Ran check",
-            verification: "Evidence agrees",
-          };
-    },
-    interview: (...args) => {
-      interviews.push(args);
-      return "Sensitive raw answer";
-    },
-  };
-  return { io, interviews };
-}
+
 describe("investigation evidence", () => {
   it("checks visibility and closure before interviewing and passes the focused question", () => {
     const { io, interviews } = fixture();
@@ -228,6 +186,38 @@ describe("investigation evidence", () => {
     );
     expect(interviews).toEqual([["s-000002", "f-000032", expect.stringContaining("evidence")]]);
     expect(interviews[0]?.[2]).not.toMatch(/[fc]-\d+/u);
+  });
+  it("binds a focused question and prior interview to the requested work before a correction", () => {
+    const { io, interviews } = fixture();
+    const [first] = sample.turns;
+    const later = { ...first, seat: "s-000006", fact: "f-000040" };
+    const task = {
+      ...retro,
+      mode: "retro",
+      targetOutcome: sample.case,
+      targetWork: "f-000032",
+      prompt: "What led to the first submission? Compare c-000005.",
+    };
+    const run = (turns: object[], prior = priorInterview) =>
+      analyze(task, {
+        ...io,
+        query: ([name]) => (name === "retro-window" ? [{ ...sample, turns }, prior] : []),
+        ask(instruction, context) {
+          expect(context).toMatchObject({ targetWork: task.targetWork });
+          return io.ask(instruction, context);
+        },
+      });
+    const both = [...sample.turns, later];
+    expect(run(both)).toHaveProperty("report.basis", "records");
+    expect(interviews).toEqual([]);
+    const other = { basis: "interview", evidence: [{ kind: "fact", id: later.fact }] };
+    const fresh = run(both, { ...priorInterview, report: other });
+    expect(record(fresh["report"])["evidence"]).toContainEqual(
+      expect.objectContaining({ kind: "fact", id: task.targetWork }),
+    );
+    for (const turns of [[later], [...both, ...sample.turns]])
+      expect(() => run(turns)).toThrow("Wrong work");
+    expect(interviews).toEqual([["s-000002", task.targetWork, expect.any(String)]]);
   });
   it("uses the verified integration as a separate source from the build head", () => {
     const { io } = fixture();

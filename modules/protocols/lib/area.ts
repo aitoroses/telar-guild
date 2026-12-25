@@ -45,6 +45,7 @@ function investigationVariants(policies: readonly InvestigationPolicy[]) {
   );
   const garden = policies.filter((p) => p.garden);
   const project = retro.length ? choice(retro.map((p) => p.project)) : undefined;
+  const prompt = investigationPrompt("Open question. Use OpenTurnRetro for a specific work fact.");
   const target = garden.length
     ? {
         project: choice(garden.map((p) => p.project)),
@@ -65,10 +66,12 @@ function investigationVariants(policies: readonly InvestigationPolicy[]) {
       ? {
           OpenRetro: { project },
           OpenOutcomeRetro: { project, targetOutcome: caseRef },
-          OpenFocusedRetro: {
+          OpenFocusedRetro: { project, targetOutcome: caseRef, prompt },
+          OpenTurnRetro: {
             project,
             targetOutcome: caseRef,
-            prompt: investigationPrompt("Decision to investigate and open question"),
+            prompt,
+            targetWork: agentText("Work fact from the request or retro-window for this outcome"),
           },
         }
       : {}),
@@ -134,12 +137,14 @@ function areaModel(policies: readonly InvestigationPolicy[]) {
             "OpenRetro",
             "OpenOutcomeRetro",
             "OpenFocusedRetro",
+            "OpenTurnRetro",
             ...(participation ? ["OpenParticipationRetro" as const] : []),
           ] as const)
         : (["OpenGarden", "OpenChallenge", "OpenSourceChallenge"] as const);
     return tags.map((tag) => {
-      const directed =
-        tag === "OpenChallenge" || tag === "OpenSourceChallenge" || tag === "OpenFocusedRetro";
+      const focused = tag === "OpenFocusedRetro" || tag === "OpenTurnRetro";
+      const directed = tag === "OpenChallenge" || tag === "OpenSourceChallenge" || focused;
+      const turn = tag === "OpenTurnRetro" || tag === "OpenParticipationRetro";
       return step(
         "open-" +
           tag
@@ -168,14 +173,8 @@ function areaModel(policies: readonly InvestigationPolicy[]) {
                 area: areaData.area,
                 ...(kind === "garden" ? { repo: fromAnswer("repo") } : {}),
                 targetOutcome:
-                  tag === "OpenOutcomeRetro" ||
-                  tag === "OpenFocusedRetro" ||
-                  tag === "OpenParticipationRetro"
-                    ? fromAnswer("targetOutcome")
-                    : "",
-                ...(tag === "OpenParticipationRetro"
-                  ? { targetWork: fromAnswer("targetWork") }
-                  : {}),
+                  tag === "OpenOutcomeRetro" || focused || turn ? fromAnswer("targetOutcome") : "",
+                ...(turn ? { targetWork: fromAnswer("targetWork") } : {}),
                 mode:
                   tag === "OpenParticipationRetro"
                     ? "participation"

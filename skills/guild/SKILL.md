@@ -80,8 +80,13 @@ On `Reopen`, match each part of each finding to evidence on the new revision.
 For a defect check, run the same input and assertion with the defect present
 and with the fix. For example, to detect stale results after an edit, keep
 the edit in both runs. Removing the edit only shows the test needs it.
-If the test misses the defect or you cannot set up a required case, name
-the gap and fix the setup or `Ask` before `Built`. Respect the run limit.
+Before calling a required case unreachable, search the tests for the error
+or condition. Try the same example where the system acts and where it
+reports the result. For example, a required text field can still be empty.
+Check what the writer accepts and what the reader shows for that value.
+A different failure cannot prove this one impossible. If the test misses
+the defect or setup fails, fix the gap or `Ask` before `Built`. If a stop
+condition applies, answer `CannotBuild` with evidence. Respect the run limit.
 
 Before cleanup, record each requested result
 with safe labels, even on `CannotBuild`. For an equivalence claim, compare

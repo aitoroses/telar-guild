@@ -597,7 +597,8 @@ export function checkLinks(rootDir: string): readonly DocsFinding[] {
     cache.set(rel, p);
     return p;
   };
-  for (const rel of [...top, ...listMd(rootDir, "docs")]) {
+  for (const rel of [...top, ...listMd(rootDir, "docs"), ...listMd(rootDir, "skills")]) {
+    const skill = rel.startsWith("skills/") ? rel.split("/", 2).join("/") : undefined;
     for (const [target, ln] of get(rel).links) {
       const res = resLink(rootDir, rel, target);
       if (res === undefined) continue;
@@ -605,6 +606,12 @@ export function checkLinks(rootDir: string): readonly DocsFinding[] {
       const abs = path.join(rootDir, relPath);
       if (relPath.startsWith("..") || path.isAbsolute(relPath))
         fail(rel, `Link "${target}" escapes repo.`, ln);
+      else if (skill && relPath !== skill && !relPath.startsWith(`${skill}/`))
+        fail(
+          rel,
+          `Link "${target}" points outside the installed skill. Link to a bundled guide or a public URL.`,
+          ln,
+        );
       else if (!fs.existsSync(abs)) fail(rel, `Broken link "${target}".`, ln);
       else if (anchor !== undefined && anchor.length > 0) {
         if (fs.statSync(abs).isDirectory()) fail(rel, `Anchor on directory "${target}".`, ln);

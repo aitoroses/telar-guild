@@ -206,6 +206,21 @@ describe("lint/check-docs", () => {
     );
   });
 
+  it("resolves links inside the installed skill without the repository", () => {
+    withFixture(
+      {
+        "skills/guild/SKILL.md":
+          "[guide](guide.md#start) [missing](guide.md#later) [web](https://example.org)",
+        "skills/guild/guide.md": "# Start\n\n[repo](../../README.md)\n",
+      },
+      (dir) => {
+        const findings = docs.checkLinks(dir);
+        expect(findings).toHaveLength(2);
+        expectMsgs(findings, 'Broken anchor "guide.md#later"|outside the installed skill');
+      },
+    );
+  });
+
   it("enforces internal file links, balanced-paren destinations, and Setext headings", () => {
     const badReadme =
       "[missing](docs/nope.md) [bad-anchor](docs/learn/intro.md#missing) [paren](docs/missing(file).md)\n";

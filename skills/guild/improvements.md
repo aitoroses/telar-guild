@@ -28,7 +28,7 @@ At triage and before spending more or reporting, pair `telar case <run> --json` 
 
 If `turns` is zero, report the case subtotal from `cost` and leave the run total unknown. Otherwise use `wholeTurnsUsd` to reserve for shared work, including area coordination. Report `linkedUsd` separately if a turn also served other work. Never add those figures, a delivery subtotal or the area's history together. Flag running turns, missing prices and any preparation outside the run. Check the delivery's own cap with `telar query delivery-budget <outcome> --json`.
 
-The full price can already include the turn that opened the investigation from its area. Check the [matching rule](../../docs/how-to/run-retro-and-garden.md#check-spend-before-another-turn) before reserving extra preparation costs.
+If exactly one visible turn by the chief on the area covers the opening answer, `wholeTurnsUsd` includes that turn. Count it once. If the match is ambiguous, reserve room for preparation.
 
 - `OpenRetro` takes a project. `OpenOutcomeRetro` adds a completed `targetOutcome` from that project. Use one full run for the whole window even when several intervals have passed.
 - For opted-in projects, after delivery duties and due project reviews, check `telar query retro-participations --json`. Recheck before using the suggested `OpenParticipationRetro` on its area. Confirm that `targetWork` belongs to `targetOutcome`. Run at most one Retro per project at a time. Never hold the source outcome for an interview.

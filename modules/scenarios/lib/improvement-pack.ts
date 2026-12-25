@@ -9,6 +9,7 @@ import {
 } from "../../queries/index.ts";
 import {
   finding,
+  comparison,
   approved,
   builderTurn,
   interviewTurn,
@@ -24,16 +25,7 @@ import { CLARITY_CLEAR_ANSWER, type NamedScenarioFile } from "./tracer-fixtures.
 const repo = finding.target;
 const reason = approved.decisions[0].why;
 const retroFinding = { ...finding, category: "process" };
-const pair = {
-  key: finding.key,
-  revision: "abc1234",
-  task: "Review a duplicate import",
-  change: "Point to the duplicate check",
-  expected: "Reject and cite the offending import",
-  baseline: { grade: "miss", reason: "Accepted without checking", elapsedMs: 200 },
-  candidate: { grade: "match", reason: "Cited both lines and rejected", usd: 0.01 },
-  evidence: finding.evidence,
-} as const;
+const pair = { ...comparison, key: finding.key, evidence: finding.evidence } as const;
 const trial = { _tag: "Trial", ...pair } as const;
 const submitted = { _tag: "Submit", summary: "Prevent duplicates" } as const;
 const report = (conclusion: string) => ({ _tag: "Report", conclusion }) as const;
@@ -223,13 +215,27 @@ export function improvementScenarios(
         case: "$a",
         seat: "$cos",
         payload: {
-          _tag: "OpenFocusedRetro",
+          _tag: "OpenTurnRetro",
           project,
           targetOutcome: "c-000999",
+          targetWork: fact,
           prompt: "What changed?",
         },
       },
-      { bind: { $focused: bindChildOn("$a", "retro", "retro") } },
+      {
+        bind: { $focused: bindChildOn("$a", "retro", "retro") },
+        expect: {
+          data: {
+            $focused: {
+              targetOutcome: "c-000999",
+              targetWork: fact,
+              prompt: "What changed?",
+              mode: "retro",
+              directed: true,
+            },
+          },
+        },
+      },
     )
     .bindSeat("$analyst", { binding: "case", role: "retro", case: "$focused" })
     .answer(

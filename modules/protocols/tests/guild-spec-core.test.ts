@@ -593,6 +593,8 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(chief).toContain("Verify decisive claims");
     const retro = guildInstallation(testConfig({ retro: true }));
     expect(retro.roles["chief-of-staff"]?.guide).not.toContain("Let Garden diagnose");
+    expect(retro.roles["chief-of-staff"]?.guide).toContain("OpenTurnRetro");
+    expect(chief).not.toContain("OpenTurnRetro");
     const open = spec.protocols["area"]?.steps.find((s) => s.name === "open-sourcechallenge");
     const recent = spec.protocols["area"]?.steps.find((s) => s.name === "open-challenge");
     expect(recent?.guide?.slice(0, 120)).toContain("OpenSourceChallenge");

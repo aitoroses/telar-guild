@@ -1,0 +1,252 @@
+import { describe, expect, it } from "vitest";
+import { analyze, record } from "../scripts/investigation-analysis.ts";
+import { fixture, retro, sample } from "./investigation-fixtures.ts";
+
+const priorInterview = {
+  project: retro.project,
+  protocol: "retro",
+  state: "closed",
+  case: "c-000005",
+  targetOutcome: sample.case,
+  report: { basis: "interview", evidence: [{ kind: "fact", id: "f-000032" }] },
+};
+
+describe("Retro turn evidence", () => {
+  it("binds a focused question and prior interview to the requested work before a correction", () => {
+    const { io, interviews } = fixture();
+    const [first] = sample.turns;
+    const later = { ...first, seat: "s-000006", fact: "f-000040" };
+    const task = {
+      ...retro,
+      mode: "retro",
+      targetOutcome: sample.case,
+      targetWork: "f-000032",
+      prompt: "What led to the first submission? Compare c-000005.",
+    };
+    const run = (turns: object[], prior = priorInterview) =>
+      analyze(task, {
+        ...io,
+        query: ([name]) => (name === "retro-window" ? [{ ...sample, turns }, prior] : []),
+        ask(instruction, context) {
+          expect(context).toMatchObject({
+            targetWork: task.targetWork,
+            targetTurn: { priorRecords: 0, priorAllocatedUsd: null, allocatedUsd: null },
+          });
+          return io.ask(instruction, context);
+        },
+      });
+    const both = [...sample.turns, later];
+    expect(run(both)).toHaveProperty("report.basis", "records");
+    expect(interviews).toEqual([]);
+    const other = { basis: "interview", evidence: [{ kind: "fact", id: later.fact }] };
+    const fresh = run(both, { ...priorInterview, report: other });
+    expect(record(fresh["report"])["evidence"]).toContainEqual(
+      expect.objectContaining({ kind: "fact", id: task.targetWork }),
+    );
+    for (const turns of [[later], [...both, ...sample.turns]])
+      expect(() => run(turns)).toThrow("Wrong work");
+    expect(interviews).toEqual([["s-000002", task.targetWork, expect.any(String)]]);
+  });
+  it("separates earlier allocations from the requested turn and later work", () => {
+    const { io } = fixture();
+    const [turn] = sample.turns;
+    for (const [prior, price] of [
+      [0.25, 0],
+      [null, 2],
+      [0.25, null],
+    ] as const) {
+      const turns = [
+        { ...turn, fact: "f-000029", usd: 0 },
+        { ...turn, fact: "f-000030", usd: prior },
+        { ...turn, fact: "f-000031", role: "lead", usd: 1 },
+        { ...turn, result: "limited", usd: price },
+        { ...turn, fact: "f-000033", usd: 10 },
+      ];
+      const seen: boolean[] = [];
+      analyze(
+        { ...retro, mode: "retro", targetOutcome: sample.case, targetWork: turn.fact },
+        {
+          ...io,
+          query: () => [{ ...sample, turns, usd: prior === null || price === null ? null : 11.25 }],
+          ask(instruction, context) {
+            seen.push("response" in context);
+            expect(record(context)["targetTurn"]).toEqual({
+              result: "limited",
+              allocatedUsd: price,
+              priorRecords: 3,
+              priorAllocatedUsd: prior === null ? null : 1.25,
+              latestPriorRecords: [
+                { fact: "f-000030", role: "builder", allocatedUsd: prior },
+                { fact: "f-000031", role: "lead", allocatedUsd: 1 },
+              ],
+            });
+            return io.ask(instruction, context);
+          },
+        },
+      );
+      expect(seen).toEqual([false, true]);
+    }
+  });
+  it("selects the recorded participant and retains a summary, never the source reply", () => {
+    const { io, interviews } = fixture();
+    const result = analyze(retro, {
+      ...io,
+      ask(prompt, context) {
+        if ("response" in context) expect(context).toMatchObject({ basis: "interview" });
+        return io.ask(prompt, context);
+      },
+    });
+    expect(interviews).toEqual([["s-000002", "f-000032", "What told you it was ready?"]]);
+    expect(result["summary"]).toContain("Basis · interview.");
+    expect(result["summary"]).toContain("Interview check · Evidence agrees");
+    expect(result["summary"]).not.toContain("Ran check");
+    expect(result).toMatchObject({
+      report: { basis: "interview" },
+      interview: { verification: "Evidence agrees" },
+    });
+    expect(JSON.stringify(result)).not.toContain("Sensitive raw answer");
+  });
+  it("cites an earlier interview as records instead of asking the same builder again", () => {
+    const { io, interviews } = fixture();
+    const prior = { ...priorInterview, targetWork: null, summary: "Check /home/.../build" };
+    const prompts: object[] = [];
+    const run = (change: object, task: object = {}) =>
+      analyze(
+        { ...retro, ...task },
+        {
+          ...io,
+          query: ([name]) => (name === "retro-window" ? [sample, { ...prior, ...change }] : []),
+          ask(prompt, context) {
+            prompts.push(context);
+            return io.ask(prompt, context);
+          },
+        },
+      );
+    for (const targetWork of [null, "f-000032"]) {
+      const result = run({
+        targetWork,
+        conclusion: "See /home/.../build for " + "x".repeat(1500) + " First review reopened.",
+      });
+      expect(prompts).toHaveLength(1);
+      const context = record(prompts.shift());
+      expect(context["basis"]).toBe("records");
+      const reused = record(context["priorRetro"]);
+      expect(reused).toMatchObject({ case: prior.case, summary: "Check [private path]" });
+      expect(reused["chiefConclusion"]).toMatch(
+        /^See \[private path\] for x+ \[omitted\] x+ First review reopened\.$/u,
+      );
+      expect(result).not.toHaveProperty("interview");
+      expect(record(result["report"])["evidence"]).toContainEqual(
+        expect.objectContaining({ kind: "case", id: prior.case }),
+      );
+    }
+    const outcome = { mode: "retro", targetOutcome: sample.case, prompt: "" };
+    const full = {
+      targetOutcome: null,
+      report: {
+        basis: "interview",
+        evidence: [{ kind: "case", id: sample.case }, ...prior.report.evidence],
+      },
+    };
+    expect(run(full, outcome)).toHaveProperty("report.basis", "records");
+    expect(run({}, outcome)).toHaveProperty("report.basis", "records");
+    expect(interviews).toEqual([]);
+    const different = { kind: "case", id: "c-000099" };
+    for (const evidence of [
+      prior.report.evidence,
+      [different, ...prior.report.evidence],
+      [...full.report.evidence, different],
+    ]) {
+      const report = { ...full.report, evidence };
+      expect(run({ ...full, report }, outcome)).toHaveProperty("interview");
+    }
+    expect(run(full, { ...outcome, prompt: "What changed?" })).toHaveProperty("interview");
+    for (const change of [
+      { project: "other" },
+      { state: "open" },
+      { targetOutcome: "c-000099" },
+      { targetWork: "f-000009" },
+      { report: { ...prior.report, basis: "partial" } },
+      { report: { ...prior.report, evidence: [{ kind: "fact", id: "f-000009" }] } },
+    ])
+      expect(run(change)).toHaveProperty("interview");
+    expect(run({}, { targetOutcome: sample.case, prompt: "What changed?" })).toHaveProperty(
+      "interview",
+    );
+  });
+  it("uses the cited interview for the same turn in a focused Retro without another planning call", () => {
+    const { io, interviews } = fixture();
+    const { report } = priorInterview;
+    const prior = { ...priorInterview, case: "c-000020", summary: "Checked /home/.../source" };
+    const task = {
+      ...retro,
+      mode: "retro",
+      targetOutcome: sample.case,
+      prompt: "What changed since c-000020?",
+    };
+    const prompts: object[] = [];
+    const run = (change: object) =>
+      analyze(task, {
+        ...io,
+        query: ([name]) =>
+          name === "retro-window"
+            ? [
+                sample,
+                { ...prior, case: "c-000021", summary: "More recent" },
+                { ...prior, ...change },
+              ]
+            : [],
+        ask(prompt, context) {
+          prompts.push(context);
+          return io.ask(prompt, context);
+        },
+      });
+    const result = run({});
+    expect(prompts).toMatchObject([
+      {
+        basis: "records",
+        priorRetro: { case: prior.case, summary: "Checked [private path]" },
+      },
+    ]);
+    expect(prompts[0]).not.toHaveProperty("priorRetro.chiefConclusion");
+    expect(interviews).toEqual([]);
+    expect(result).not.toHaveProperty("interview");
+    expect(record(result["report"])["evidence"]).toContainEqual(
+      expect.objectContaining({ kind: "case", id: prior.case }),
+    );
+    for (const change of [
+      { case: "c-0000200" },
+      { project: "other" },
+      { targetOutcome: "c-000003" },
+      { state: "open" },
+      { report: { ...report, basis: "partial" } },
+      { report: { ...report, evidence: [{ kind: "fact", id: "f-000012" }] } },
+    ])
+      expect(run(change)).toHaveProperty("interview");
+  });
+
+  it("prefers new work in a full window even when a covered delivery reopened", () => {
+    const { io, interviews } = fixture();
+    const fresh = {
+      ...sample,
+      case: "c-000006",
+      turns: [{ ...sample.turns[0], fact: "f-000055" }],
+    };
+    const rows = [{ ...sample, reopens: 1 }, fresh, priorInterview];
+    analyze(retro, { ...io, query: ([name]) => (name === "retro-window" ? rows : []) });
+    expect(interviews[0]?.[1]).toBe("f-000055");
+  });
+  it("keeps denied interviews as evidence gaps and honors the project opt-out", () => {
+    const { io, interviews } = fixture();
+    const records = analyze({ ...retro, interviews: false }, io);
+    expect(records).toHaveProperty("report.basis", "records");
+    expect(records["summary"]).toContain("Basis · records.");
+    expect(records["summary"]).not.toContain("Interview check");
+    expect(interviews).toEqual([]);
+    const partial = analyze(retro, { ...io, interview: () => undefined });
+    expect(partial).toHaveProperty("report.basis", "partial");
+    expect(partial["summary"]).toContain("Basis · partial.");
+    expect(partial["summary"]).not.toContain("Interview check");
+    expect(() => analyze({ ...retro, targetWork: "f-000097" }, io)).toThrow("Wrong work");
+  });
+});

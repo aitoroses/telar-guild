@@ -358,13 +358,40 @@ function selectExcerpts(io: InvestigationIO, repo: string, revision: string, obj
   return sourceRequest({ revision, files }).files;
 }
 
-function participant(outcome: Row, work: string) {
-  const turns = list(outcome["turns"]).filter((turn) =>
+function participant(records: Row[], work: string) {
+  const turns = records.filter((turn) =>
     work ? turn["fact"] === work : turn["role"] === "builder",
   );
   if (work && turns.length !== 1)
     throw new EvidenceGap("unavailable", "Wrong work reference for this outcome");
   return turns.findLast((t) => t["result"] === "done") ?? turns.at(-1);
+}
+
+function allocatedUsd(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+// retro-window orders allocations by work record, even when turns overlap.
+function turnEvidence(records: Row[], target: Row) {
+  let priorRecords = 0;
+  let priorAllocatedUsd: number | null = 0;
+  for (const turn of records) {
+    if (turn === target) break;
+    priorRecords++;
+    const usd = allocatedUsd(turn["usd"]);
+    priorAllocatedUsd = priorAllocatedUsd === null || usd === null ? null : priorAllocatedUsd + usd;
+  }
+  return {
+    result: target["result"],
+    allocatedUsd: allocatedUsd(target["usd"]),
+    priorRecords,
+    priorAllocatedUsd: priorRecords ? priorAllocatedUsd : null,
+    latestPriorRecords: records.slice(Math.max(0, priorRecords - 2), priorRecords).map((turn) => ({
+      fact: turn["fact"],
+      role: turn["role"],
+      allocatedUsd: allocatedUsd(turn["usd"]),
+    })),
+  };
 }
 
 // The query puts the newest reports first. A full Retro names its outcome in evidence.
@@ -510,7 +537,9 @@ export function analyze(task: Row, io: InvestigationIO): Row {
         )
       : undefined;
   const priorFor = (row: Row) =>
-    covered?.get(brief(row["case"]) + "/" + (work || brief(participant(row, "")?.["fact"])));
+    covered?.get(
+      brief(row["case"]) + "/" + (work || brief(participant(list(row["turns"]), "")?.["fact"])),
+    );
   const fresh = covered?.size ? candidates.filter((row) => !priorFor(row)) : candidates;
   const pool = fresh.length ? fresh : candidates;
   const chosen: Row | undefined = pin
@@ -569,7 +598,8 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     }
   }
   const decisions = trajectory(sampleDecisions(list(data["decisions"]), requested), 7);
-  const turn = participant(chosen, work);
+  const records = list(chosen["turns"]);
+  const turn = participant(records, work);
   const requestedRoleDecisions = decisions
     .filter((batch) => batch.role === turn?.["role"] && requested.has(batch.fact))
     .map(({ fact }) => fact);
@@ -589,9 +619,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     );
     integration = ` Integrated · ${commit.slice(0, 8)} (${fact}).`;
   }
-  const usd = chosen["usd"];
-  const recordedOutcomeUsd =
-    typeof usd === "number" && Number.isFinite(usd) && usd >= 0 ? usd : null;
+  const recordedOutcomeUsd = allocatedUsd(chosen["usd"]);
   const outcomeElapsedMs = duration(chosen["elapsedMs"]);
   const verdicts = retro ? list(chosen["verdicts"]) : [];
   const findings = list(chosen["findings"])
@@ -646,7 +674,9 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     repo,
     mode: task["mode"],
     objective,
-    ...(work ? { targetWork: work, participantRole: turn?.["role"] } : {}),
+    ...(work && turn
+      ? { targetWork: work, participantRole: turn["role"], targetTurn: turnEvidence(records, turn) }
+      : {}),
     ...(cancellation
       ? {
           cancellation: {
@@ -767,6 +797,9 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       " Return JSON with summary (state limits), and proposal null if clean or one object of short nonempty strings key,target,title,change,doneWhen,subtraction,risk,baseline,signal,criterion," +
       fields +
       ". Set risk to hygiene, structural or protected. No commands or raw logs. Omit private names. Use only evidence supplied. Avoid repeating a proposal already decided." +
+      (work
+        ? " Compare stated costs to targetTurn. Prior allocations include latestPriorRecords and precede settlement, not necessarily the decision. All are shares within the outcome. Do not infer visibility or remaining budget."
+        : "") +
       (objective.trim()
         ? " If the objective explicitly requests a report only, keep recommendations in summary with evidence and how to test them. For that scope return proposal null. A ban on implementation alone still allows proposals."
         : ""),

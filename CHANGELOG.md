@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.78.0](https://github.com/aitoroses/telar-guild/compare/v0.77.23...v0.78.0) (2026-12-25)
+
+
+### Features
+
+* **queries:** break down whole investigation turns by role ([#680](https://github.com/aitoroses/telar-guild/issues/680)) ([fa6b27e](https://github.com/aitoroses/telar-guild/commit/fa6b27e8e40bfb5c069902709843c73bb09cf59b))
+
 ## [0.77.23](https://github.com/aitoroses/telar-guild/compare/v0.77.22...v0.77.23) (2026-12-25)
 
 

@@ -592,21 +592,26 @@ it("reserves the opening turn without assigning its area share to the investigat
       ended_at: new Date(2000).toISOString(),
       evidence: { readingsScope: "turn", readings: { usd } },
     });
+  fact("leader", "seat-bound", null, { seat_id: "chief", role: "chief-of-staff" });
+  fact("worker", "seat-bound", null, { seat_id: "reader", role: "gardener" });
   work("late", "chief", ["area"], 50, 1001);
   work("different", "peer", ["area", "other"], 60);
   work("opening", "chief", ["area"], 2);
   expect(investigation("run")).toMatchObject([
-    { turns: 1, sharedTurns: 1, linkedUsd: null, wholeTurnsUsd: 2 },
+    { turns: 1, sharedTurns: 1, linkedUsd: null, wholeTurnsUsd: 2, chiefUsd: 2 },
   ]);
   expect(investigation("other")).toMatchObject([
-    { turns: 1, sharedTurns: 1, linkedUsd: 30, wholeTurnsUsd: 60 },
+    { turns: 1, sharedTurns: 1, linkedUsd: 30, wholeTurnsUsd: 60, otherUsd: null },
   ]);
   work("analyst", "reader", ["run"], 1);
   expect(investigation("run")).toMatchObject([
     { turns: 2, sharedTurns: 1, linkedUsd: 1, wholeTurnsUsd: 3 },
   ]);
+  expect(investigation("run")).toMatchObject([{ investigatorUsd: 1, chiefUsd: 2, otherUsd: null }]);
   work("ambiguous", "chief", ["area"], 4);
-  expect(investigation("run")).toMatchObject([{ turns: 1, linkedUsd: 1, wholeTurnsUsd: 1 }]);
+  expect(investigation("run")).toMatchObject([
+    { turns: 1, linkedUsd: 1, wholeTurnsUsd: 1, chiefUsd: null },
+  ]);
 });
 it("separates investigation shares from the price of whole turns without billing the area twice", () => {
   const { open, fact, investigation, cancel } = trail();
@@ -633,10 +638,15 @@ it("separates investigation shares from the price of whole turns without billing
       cases,
       evidence: { readingsScope: "turn", readings: { usd } },
     });
+  const bind = (id: string, role: string) =>
+    fact(id, "seat-bound", null, { seat_id: "pool", role });
+  bind("coord", "chief-of-staff");
   charge("shared", ["area", "run", "brief", "first"], 4);
+  bind("build", "builder");
   charge("approve", ["check"], 1);
   charge("correct", ["second", "review"], 2);
   charge("another", ["area"], 100);
+  bind("research", "gardener");
   charge("unpriced", ["other", "change"]);
   expect(investigation("run")).toEqual([
     {
@@ -646,6 +656,9 @@ it("separates investigation shares from the price of whole turns without billing
       sharedTurns: 2,
       linkedUsd: 6,
       wholeTurnsUsd: 7,
+      investigatorUsd: null,
+      chiefUsd: 4,
+      otherUsd: 3,
     },
   ]);
   expect(investigation("other")).toMatchObject([
@@ -663,11 +676,16 @@ it("keeps a known analyst charge in the subtotal without pricing the interview",
       cases: ["retro"],
       evidence: { readingsScope: "turn", readings },
     });
-  record("interview", { "analyst.usd": 0.25 });
+  fact("assigned", "seat-bound", null, { seat_id: "analyst", role: "retro" });
+  record("free", { usd: 0 });
+  expect(investigation("retro")).toMatchObject([{ investigatorUsd: 0 }]);
   record("complete", { usd: 1, "analyst.usd": 0.5 });
+  expect(investigation("retro")).toMatchObject([{ investigatorUsd: 1 }]);
+  record("interview", { "analyst.usd": 0.25 });
+  expect(investigation("retro")).toMatchObject([{ investigatorUsd: null }]);
   record("unpriced", {});
   expect(investigation("retro")).toMatchObject([
-    { turns: 3, unknownTurns: 2, linkedUsd: 1.25, wholeTurnsUsd: 1.25 },
+    { turns: 4, unknownTurns: 2, linkedUsd: 1.25, wholeTurnsUsd: 1.25, investigatorUsd: null },
   ]);
 });
 

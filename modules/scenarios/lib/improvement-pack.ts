@@ -73,6 +73,24 @@ const expected = {
   ritual: "c-000003",
   run: "c-000002",
 };
+const incompleteCost = (run: string, unknownTurns: number, subtotal: number | null) => ({
+  view: investigationCost,
+  args: { case: run },
+  rows: [
+    {
+      run,
+      turns: unknownTurns,
+      unknownTurns,
+      sharedTurns: 0,
+      linkedUsd: subtotal,
+      wholeTurnsUsd: subtotal,
+      investigatorUsd: null,
+      chiefUsd: null,
+      otherUsd: null,
+    },
+  ],
+});
+
 export function improvementScenarios(
   guildObjectives: ReturnType<typeof objectives>,
 ): readonly NamedScenarioFile[] {
@@ -823,20 +841,7 @@ export function improvementScenarios(
   const withdrawalProofs = (next: string, stopCase: string | null = null) =>
     [
       { view: deliveryBudget, args: { case: "all" }, rows: [budgetRow] },
-      {
-        view: investigationCost,
-        args: { case: "c-000002" },
-        rows: [
-          {
-            run: "c-000002",
-            turns: 0,
-            unknownTurns: 0,
-            sharedTurns: 0,
-            linkedUsd: null,
-            wholeTurnsUsd: null,
-          },
-        ],
-      },
+      incompleteCost("c-000002", 0, null),
       { view: guildObjectives, args: {}, rows: [objectiveRow(next, stopCase)] },
     ] as const;
   const pending = withdrawalProofs("chief-of-staff: reconcile disposition");
@@ -868,20 +873,7 @@ export function improvementScenarios(
       fileName: "improvement-participation.scenario.json",
       queryProofs: [
         { view: retroParticipations, args: {}, rows: [] },
-        {
-          view: investigationCost,
-          args: { case: "c-000003" },
-          rows: [
-            {
-              run: "c-000003",
-              turns: 1,
-              unknownTurns: 1,
-              sharedTurns: 0,
-              linkedUsd: 0.25,
-              wholeTurnsUsd: 0.25,
-            },
-          ],
-        },
+        incompleteCost("c-000003", 1, 0.25),
       ],
     },
     { scenario: duplicate, fileName: "improvement-duplicate.scenario.json" },

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.77.17](https://github.com/aitoroses/telar-guild/compare/v0.77.16...v0.77.17) (2026-12-25)
+
+
+### Bug Fixes
+
+* **retro:** verify stated reasons against the original consultation ([aec2f64](https://github.com/aitoroses/telar-guild/commit/aec2f64f9a5ef40907083228fd12e6f93a09734a))
+* **retro:** verify stated reasons against the original consultation ([bed000b](https://github.com/aitoroses/telar-guild/commit/bed000b94118539309b025944231be35dbe2c427)), closes [#202](https://github.com/aitoroses/telar-guild/issues/202)
+
 ## [0.77.16](https://github.com/aitoroses/telar-guild/compare/v0.77.15...v0.77.16) (2026-12-25)
 
 

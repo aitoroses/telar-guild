@@ -231,7 +231,7 @@ function guildRole<const Name extends OperatingRole>(
 }
 
 const deliveryGuidance =
-  " 0 turns? telar cases --under ROOT --all --flat --limit 0 --fields case,cost --json. Case totals span roles. Count once. Reserve unpriced turns. Check need and feasibility to withdraw.";
+  " 0 turns? telar cases --under ROOT --all --flat --limit 0 --fields case,cost --json. Label totals by case ID. Count once. Reserve unpriced turns. Check need and feasibility to withdraw.";
 
 export const chiefOfStaff: Role<"chief-of-staff"> = guildRole("chief-of-staff", {
   purpose: "Track approved goals even idle.",

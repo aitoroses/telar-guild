@@ -389,12 +389,10 @@ function buildDialogProtocol(
         to: "closing",
         ...standing,
         needs: [answer(chiefOfStaff, talking, ["CloseRequest"])],
-        ...(opts.notifyLead
-          ? {
-              then: answered("reason"),
-              guide: guide`Authorized stop before Go? Use telar withdraw on the shaped outcome. CloseRequest only closes the escalation and notifies the lead. Put the final answer in reason.`,
-            }
-          : {}),
+        ...(opts.notifyLead ? { then: answered("reason") } : {}),
+        guide: opts.notifyLead
+          ? guide`Authorized stop before Go? Use telar withdraw on the shaped outcome. CloseRequest only closes the escalation and notifies the lead. Put the final answer in reason.`
+          : guide`CloseRequest gives the answer. Label totals by case ID. Name roles only for costs itemized by role. Flag pending costs.`,
       }),
       step("reopen-close", {
         from: "closing",

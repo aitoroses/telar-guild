@@ -69,8 +69,39 @@ function constraints(value: unknown): string[] {
   return (Array.isArray(value) ? value.slice(0, 6) : [value]).map(brief).filter(Boolean);
 }
 
+const stopStates = new Set(["abandoned", "escalation-closed"]);
+function str(value: unknown, pattern: RegExp): string | undefined {
+  return typeof value === "string" && pattern.test(value) ? value : undefined;
+}
+
+// Garden sees the recorded stop only for its own repository, with the outcome and decision it came from.
+function stopEvidence(row: Row, repo: string | undefined) {
+  const outcome = str(row["outcome"], /^c-\d+$/u);
+  const state = str(row["outcomeState"], /^[a-z-]+$/u);
+  const reason = row["stopReason"];
+  if (
+    repo === undefined ||
+    (row["repo"] != null && row["repo"] !== repo) ||
+    !outcome ||
+    !state ||
+    !stopStates.has(state) ||
+    typeof reason !== "string" ||
+    !reason.trim()
+  )
+    return {};
+  const decision = str(row["decision"], /^f-\d+$/u);
+  return {
+    ...(decision ? { decision } : {}),
+    stop: { outcome, state, reason: excerpt(reason) },
+  };
+}
+
 // A named comparison can predate the ten most recent proposals.
-function comparisonHistory(rows: Row[], requested: ReadonlySet<string>, withStop: boolean) {
+function comparisonHistory(
+  rows: Row[],
+  requested: ReadonlySet<string>,
+  stopRepo: string | undefined,
+) {
   const selected: Row[] = [];
   const recent: Row[] = [];
   for (const row of rows) {
@@ -86,9 +117,7 @@ function comparisonHistory(rows: Row[], requested: ReadonlySet<string>, withStop
       reason: excerpt(row["reason"], 420),
       result: row["result"],
       state: row["state"],
-      ...(withStop && typeof row["stopReason"] === "string"
-        ? { stop: { outcome: row["outcome"], reason: excerpt(row["stopReason"]) } }
-        : {}),
+      ...stopEvidence(row, stopRepo),
     };
     if (named.length) {
       selected.push({
@@ -729,7 +758,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     ...(verdicts.length ? { verdicts: reviewOrder, verdictCount: verdicts.length } : {}),
     earlierFindings: retro ? reviewedFindings(findings, chosen, data, io) : findings,
     health: list(chosen["health"]).slice(0, 4),
-    history: comparisonHistory(history, requested, !retro),
+    history: comparisonHistory(history, requested, retro ? undefined : repo),
     recent: candidates.slice(0, 10).map((row) => ({
       id: row["case"],
       title: brief(row["title"]),

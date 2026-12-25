@@ -34,7 +34,6 @@ const expected = {
   ...details,
   after: [],
   assessments: [],
-  stopReason: null,
   observations: [],
   observationReason: null,
   at: 1767225600000,
@@ -483,6 +482,7 @@ export function improvementScenarios(
   };
   const retroRow = {
     ...expected,
+    stopReason: null,
     action: null,
     state: "closed",
     category: "process",

@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, onTestFinished } from "vitest";
+import type { View, ViewArg } from "telar/spec";
 import { improvements, improvementHistory } from "../index.ts";
 
 const evidence = [{ kind: "fact", id: "review", title: "Repeated review round" }];
@@ -70,7 +71,9 @@ function trail() {
       decisions,
     });
   };
-  const rows = (view: typeof improvements) =>
+  const rows = <R>(
+    view: Pick<View<R, { readonly project: ViewArg<string> }>, "sql" | "row">,
+  ): R[] =>
     db
       .prepare(view.sql)
       .all({ project: "alpha" })
@@ -83,7 +86,9 @@ function trail() {
     db
       .prepare("INSERT INTO facts SELECT ?, count(*)+1, 1000, ?, ? FROM facts")
       .run(id, owner, kind);
-  return { add, run, rows, record };
+  const raw = (view: typeof improvements): Record<string, unknown>[] =>
+    db.prepare(view.sql).all({ project: "alpha" });
+  return { add, run, rows, record, raw };
 }
 
 const stopRow = (
@@ -99,7 +104,8 @@ const stopRow = (
     disposition: "accepted",
     ...follow,
   });
-  if (outcome) add("out", "follow", "outcome", outcome.state, outcome.data, outcome.phase);
+  if (outcome)
+    add("out", "follow", "outcome", outcome.state, outcome.data, outcome.phase ?? "closed");
   const [first] = rows(improvementHistory);
   if (!first) throw new Error("no history row");
   return first;
@@ -376,12 +382,14 @@ it.each(["abandoned", "escalation-closed"])(
     });
   },
 );
-it.each([[{}], [{ abandonedReason: "  " }]])(
-  "improvement views stop-reason: a blank or missing reason gives null",
-  (data) => {
-    expect(stopRow({ state: "abandoned", data }).stopReason).toBeNull();
-  },
-);
+it.each([
+  [{}],
+  [{ abandonedReason: "  " }],
+  [{ abandonedReason: "\t\n" }],
+  [{ abandonedReason: 7 }],
+])("improvement views stop-reason: a blank or missing reason gives null", (data) => {
+  expect(stopRow({ state: "abandoned", data }).stopReason).toBeNull();
+});
 it("improvement views stop-reason: a withdrawal keeps reason as stored and takes no stop from the cancelled outcome", () => {
   const row = stopRow(
     { state: "abandoned", data: { abandonedReason: measuredStop }, phase: "cancelled" },
@@ -390,6 +398,10 @@ it("improvement views stop-reason: a withdrawal keeps reason as stored and takes
   );
   expect(row).toMatchObject({ reason: "Withdrawn: feasibility limit", outcome: null });
   expect(row.stopReason).toBeNull();
+});
+it("improvement views stop-reason: an outcome still open gives null", () => {
+  const data = { abandonedReason: measuredStop };
+  expect(stopRow({ state: "abandoned", data, phase: "open" }).stopReason).toBeNull();
 });
 it("improvement views stop-reason: an outcome of another project gives null", () => {
   const row = stopRow({
@@ -420,7 +432,7 @@ it("improvement views stop-reason-control: a stop on one attempt of a repeated k
   run("run1", "closed", ["a"], [decision("a", "Accept")]);
   run("run2", "closed", ["b"], [decision("b", "Accept")]);
   add("f1", "area", "improvement", "undelivered", { run: "run1", proposal: "a" });
-  add("o1", "f1", "outcome", "abandoned", { abandonedReason: measuredStop });
+  add("o1", "f1", "outcome", "abandoned", { abandonedReason: measuredStop }, "closed");
   add("f2", "area", "improvement", "closed", { run: "run2", proposal: "b" });
   add("o2", "f2", "outcome", "closed", {});
   expect(rows(improvementHistory).map((r) => [r.proposal, r.stopReason])).toEqual([
@@ -428,10 +440,15 @@ it("improvement views stop-reason-control: a stop on one attempt of a repeated k
     ["a", measuredStop],
   ]);
 });
-it("improvement views stop-reason-control: the work queue never carries a stop", () => {
-  const { add, run, rows } = trail();
+it("improvement views stop-reason-control: the work queue keeps its columns and never carries a stop", () => {
+  const { add, run, raw } = trail();
   run("run", "closed", ["a"], [decision("a", "Accept")]);
   add("follow", "area", "improvement", "delivering", { run: "run", proposal: "a" });
-  add("out", "follow", "outcome", "abandoned", { abandonedReason: measuredStop });
-  expect(rows(improvements).every((r) => r.stopReason === null)).toBe(true);
+  add("out", "follow", "outcome", "designing", { abandonedReason: measuredStop });
+  const [queued] = raw(improvements);
+  expect(queued).toMatchObject({ case: "out", action: "deliver" });
+  expect(Object.keys(queued ?? {}).toSorted()).toEqual(
+    Object.keys(improvements.columns).toSorted(),
+  );
+  expect(Object.keys(improvements.columns)).not.toContain("stopReason");
 });

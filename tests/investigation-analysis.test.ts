@@ -34,7 +34,10 @@ const stopped = {
   disposition: "accepted",
   reason: "Authorized by f-000001",
   state: "undelivered",
+  repo: "api",
+  decision: "f-000001",
   outcome: "c-000009",
+  outcomeState: "escalation-closed",
 };
 
 describe("investigation evidence", () => {
@@ -827,6 +830,30 @@ it("stop-reason: delivered, declined and withdrawn controls keep only the fields
   ];
   for (const entry of stopRows(controls)) expect(entry).not.toHaveProperty("stop");
 });
+it("stop-reason: a sibling repository's stop never reaches the payload", () => {
+  const history = stopRows([{ ...stopped, repo: "other", stopReason: "foreign-sentinel" }]);
+  expect(JSON.stringify(history)).not.toContain("foreign-sentinel");
+  expect(history[0]).not.toHaveProperty("stop");
+});
+it.each([
+  ["a path instead of a case id", { outcome: "/home/.../private-scope/log" }],
+  ["an object outcome", { outcome: { id: "c-000009" } }],
+  ["a closed outcome state", { outcomeState: "closed" }],
+  ["a blank stop", { stopReason: " \n" }],
+])("stop-reason: %s omits the stop", (_name, patch) => {
+  const history = stopRows([{ ...stopped, stopReason: "Stopped early", ...patch }]);
+  expect(history[0]).not.toHaveProperty("stop");
+});
+it("stop-reason: a valid stop carries its outcome state and decision fact", () => {
+  const [entry] = stopRows([{ ...stopped, stopReason: "Stopped early" }]);
+  expect(entry).toMatchObject({
+    decision: "f-000001",
+    stop: { outcome: "c-000009", state: "escalation-closed", reason: "Stopped early" },
+  });
+  const [bad] = stopRows([{ ...stopped, decision: "not-a-fact", stopReason: "Stopped early" }]);
+  expect(bad).not.toHaveProperty("decision");
+  expect(bad).toHaveProperty("stop");
+});
 it("stop-reason: Retro history is unchanged", () => {
   const history = stopRows([{ ...stopped, stopReason: "Stopped early" }], {
     ...garden,
@@ -841,6 +868,7 @@ it("stop-reason-measure: the example yields authorization, stop and measurement 
   expect(entry?.["reason"]).toBe("Authorized by f-000001");
   expect(record(entry?.["stop"])).toEqual({
     outcome: "c-000009",
+    state: "escalation-closed",
     reason: "Stop at f-000002. " + measurement,
   });
 });

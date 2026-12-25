@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.77.16](https://github.com/aitoroses/telar-guild/compare/v0.77.15...v0.77.16) (2026-12-25)
+
+
+### Bug Fixes
+
+* **retro:** bind a focused interview to the requested turn ([c6a2860](https://github.com/aitoroses/telar-guild/commit/c6a2860f89bbee1f7f9ed3451c95b10f60c8fc65))
+* **retro:** bind a focused interview to the requested turn ([728a4bc](https://github.com/aitoroses/telar-guild/commit/728a4bcf1169d66047759e4dd8e6448d2ac5e096)), closes [#202](https://github.com/aitoroses/telar-guild/issues/202)
+
 ## [0.77.15](https://github.com/aitoroses/telar-guild/compare/v0.77.14...v0.77.15) (2026-12-25)
 
 

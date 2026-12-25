@@ -44,6 +44,16 @@ export const decisions: Readonly<Record<OperatingRole, Examples>> = {
       ["investigate"],
       "F3",
     ],
+    [
+      "F1 the chief could trace a slow command first. F2 the approved Garden run has a reachable measured commit, a catalog and verified limits. F3 no cause is known. Decide whether to delegate now.",
+      ["investigate"],
+      "F2",
+    ],
+    [
+      "F1 Garden proposes removing a repeated check. F2 the predicted gain is large. F3 Garden could not see a caller that may depend on the check. Decide before ordering work.",
+      ["investigate"],
+      "F3",
+    ],
   ],
   lead: [
     [

@@ -588,6 +588,11 @@ describe("guildInstallation, roles, classes, and field tables", () => {
 
   it("prompts the chief to check the measured revision before opening a source challenge", () => {
     const spec = guildInstallation(testConfig({ garden: true }));
+    const chief = spec.roles["chief-of-staff"]?.guide ?? "";
+    expect(chief.split("\n\n")[0]).toContain("Let Garden diagnose");
+    expect(chief).toContain("Verify decisive claims");
+    const retro = guildInstallation(testConfig({ retro: true }));
+    expect(retro.roles["chief-of-staff"]?.guide).not.toContain("Let Garden diagnose");
     const open = spec.protocols["area"]?.steps.find((s) => s.name === "open-sourcechallenge");
     const recent = spec.protocols["area"]?.steps.find((s) => s.name === "open-challenge");
     expect(recent?.guide?.slice(0, 120)).toContain("OpenSourceChallenge");

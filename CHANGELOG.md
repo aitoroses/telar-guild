@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.78.5](https://github.com/aitoroses/telar-guild/compare/v0.78.4...v0.78.5) (2026-12-25)
+
+
+### Bug Fixes
+
+* **guild:** keep measurements in named Retro and Garden comparisons ([#691](https://github.com/aitoroses/telar-guild/issues/691)) ([55c6978](https://github.com/aitoroses/telar-guild/commit/55c6978c1bb1d089b8b129ef41e4e37a469d456a))
+
 ## [0.78.4](https://github.com/aitoroses/telar-guild/compare/v0.78.3...v0.78.4) (2026-12-25)
 
 

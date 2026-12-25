@@ -26,6 +26,7 @@ export interface InvestigationIO {
     repo: string,
     revision: string,
     objective: string,
+    prior?: readonly Location[],
   ) => readonly (Location & { label: string })[];
   excerpts?: (repo: string, revision: string, files: readonly Location[]) => string;
   ask: (instruction: string, evidence: object) => Row;
@@ -69,15 +70,19 @@ function constraints(value: unknown): string[] {
   return (Array.isArray(value) ? value.slice(0, 6) : [value]).map(brief).filter(Boolean);
 }
 
+function namedReferences(row: Row, requested: ReadonlySet<string>) {
+  return ["proposal", "outcome", "case", "run"].filter((key) => {
+    const id = row[key];
+    return typeof id === "string" && requested.has(id);
+  });
+}
+
 // A named comparison can predate the ten most recent proposals.
 function comparisonHistory(rows: Row[], requested: ReadonlySet<string>) {
   const selected: Row[] = [];
   const recent: Row[] = [];
   for (const row of rows) {
-    const named = ["proposal", "outcome", "case", "run"].filter((key) => {
-      const id = row[key];
-      return typeof id === "string" && requested.has(id);
-    });
+    const named = namedReferences(row, requested);
     if (!named.length && recent.length === 10) continue;
     const entry = {
       key: brief(row["key"]),
@@ -331,10 +336,35 @@ function sourceRequest(value: unknown) {
   };
 }
 
-function selectExcerpts(io: InvestigationIO, repo: string, revision: string, objective: string) {
+// A citation can fall inside the omitted middle of a decision. Pass locations
+// separately so the installation can apply its usual file policy at the pin.
+function priorLocations(history: Row[], repo: string, requested: ReadonlySet<string>) {
+  const hints = new Map<string, Location>();
+  if (!requested.size) return [];
+  for (const row of history) {
+    if (row["repo"] !== repo || !namedReferences(row, requested).length) continue;
+    const reason = row["reason"];
+    if (typeof reason !== "string") continue;
+    const citation = /(?:^|[\s(`])((?:\w[\w.-]*\/)*\w[\w.-]*\.\w+):([1-9]\d{0,6})\b/gu;
+    for (const [, path, line] of reason.matchAll(citation)) {
+      if (!path || path.length > 320) continue;
+      hints.set(path + ":" + line, { path, line: Number(line) });
+      if (hints.size === 5) return [...hints.values()];
+    }
+  }
+  return [...hints.values()];
+}
+
+function selectExcerpts(
+  io: InvestigationIO,
+  repo: string,
+  revision: string,
+  objective: string,
+  prior: Location[],
+) {
   const gap = new EvidenceGap("source", "No approved source selection");
   if (!objective.trim() || !io.excerpts) throw gap;
-  const options = io.catalog?.(repo, revision, objective);
+  const options = io.catalog?.(repo, revision, objective, prior);
   if (!options?.length || options.length > 120) throw gap;
   const catalog = options.map(({ path, line, label }, i) => [i + 1, path, line, label]);
   if (JSON.stringify(catalog).length > 24000) throw gap;
@@ -568,8 +598,13 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   const repo = brief(data["repo"]);
   if (!retro && repo !== task["repo"]) throw new Error("Wrong repository");
   const revision = brief(data["head"]);
+  const history = io
+    .query(["improvement-history", project])
+    .filter((r) => r["project"] === project);
   const selected =
-    pin && !pin.files.length ? selectExcerpts(io, repo, revision, objective) : undefined;
+    pin && !pin.files.length
+      ? selectExcerpts(io, repo, revision, objective, priorLocations(history, repo, requested))
+      : undefined;
   const source = pin
     ? io.excerpts?.(repo, revision, selected ?? pin.files)
     : repo && revision
@@ -579,9 +614,6 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   const evidence = pin
     ? [{ kind: "commit", id, title: "Inspected source revision" }]
     : [{ kind: "case", id, title: text(chosen["title"]) }];
-  const history = io
-    .query(["improvement-history", project])
-    .filter((r) => r["project"] === project);
   const cancellation = chosen["cancellation"] == null ? undefined : record(chosen["cancellation"]);
   const stopped = retro && !cancellation && stopState(chosen);
   const follow = retro && !cancellation ? followUp(history, chosen, project, io) : undefined;

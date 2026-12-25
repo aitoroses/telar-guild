@@ -663,6 +663,11 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     });
     const { roles } = guildInstallation(config, { world });
     const subtotal = "telar cases --under ROOT --all --flat --limit 0 --fields case,cost --json";
+    const guide = roles["chief-of-staff"]?.guide;
+    expect(guide).toContain("At triage and before spending, pair telar case");
+    expect(guide).toContain("telar query --all investigation-cost RUN --json");
+    expect(guide).toContain("Require one matching instance and run with no skips.");
+    expect(guide).toContain("Otherwise keep the local view.");
     for (const [name, cue] of [
       ["area", "stuck-notice"],
       ["chief-of-staff", subtotal],
@@ -677,9 +682,8 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       ["chief-of-staff", "one parallel batch"],
       ["chief-of-staff", "telar show, telar query objectives, telar status --all"],
       ["chief-of-staff", "telar query improvements-due"],
-      ["chief-of-staff", "Pair investigation-cost with telar case"],
+      ["chief-of-staff", "Pair telar case and investigation-cost (--all if sole instance)"],
       ["chief-of-staff", "Yield after handoff if clear"],
-      ["chief-of-staff", "telar case at triage"],
       ["chief-of-staff", "Recheck affected cases"],
       ["lead", "Before Go"],
       ["lead", "Refresh delivery-budget before Go and each round"],

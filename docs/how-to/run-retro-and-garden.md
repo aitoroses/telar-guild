@@ -267,6 +267,14 @@ telar query investigation-cost c-000002 --json
 
 The query follows the run, its approval conversation, improvements and delivery attempts, including reviews and recorded replacements. It counts each visible turn once.
 
+The chief has [permission to supervise installations](https://github.com/aitoroses/telar/blob/main/docs/reference/host.md#multi-instance-supervision-pause-and-resume). If `telar status --all --json` shows only the chief's own instance, the chief can use the installation's cost view instead. Keep the seat identity in place.
+
+```sh
+telar query --all investigation-cost c-000002 --json
+```
+
+Check that `skipped` is empty and exactly one row matches both `instance` and `run`. Case IDs can repeat across installations. If several instances are registered, the result is ambiguous or the query fails, use the local query above. Never combine rows across instances.
+
 The chief may open a run during a turn recorded against the area alone. The query looks for the chief's answer in the batch that created the run. If exactly one visible turn by that seat served the area and covered the answer time, the query includes its full price in `wholeTurnsUsd`. It counts as a shared turn. Only work assigned to the run contributes to `linkedUsd`, which can remain null. If the match is ambiguous, allow for the uncounted preparation before spending more.
 
 If `turns` is zero, run `telar case c-000002 --json` and check `cost`. A seat can see a case while its query sees no work records. For example, the case can show two turns and one missing price while the query returns zero turns and null amounts. Report the case subtotal with its limits. Leave the investigation total unknown until someone with a complete view can verify it. A zero count alone cannot establish that the work was free.

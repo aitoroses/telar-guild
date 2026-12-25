@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.78.6](https://github.com/aitoroses/telar-guild/compare/v0.78.5...v0.78.6) (2026-12-25)
+
+
+### Bug Fixes
+
+* **guild:** ask Garden before modeling gains ([#693](https://github.com/aitoroses/telar-guild/issues/693)) ([8e80297](https://github.com/aitoroses/telar-guild/commit/8e802970de348e3fd07e51ce92fa0d3a27951745))
+
 ## [0.78.5](https://github.com/aitoroses/telar-guild/compare/v0.78.4...v0.78.5) (2026-12-25)
 
 

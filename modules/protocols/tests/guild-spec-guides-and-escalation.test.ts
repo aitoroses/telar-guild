@@ -373,6 +373,9 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
         action: "guild/action/github-close-outcome-prs/1",
       }),
     );
+    const reply = spec.protocols["conversation"]?.steps.find((s) => s.name === "begin-close");
+    expect(reply?.guide?.slice(0, 120)).toContain("Label totals by case ID.");
+    expect(reply?.guide?.slice(0, 120)).toContain("itemized by role");
     const escalationProto = spec.protocols["escalation"];
     const close = escalationProto?.steps.find((s) => s.name === "begin-close");
     expect(outcome.withdraw?.states).toContain("shaped");

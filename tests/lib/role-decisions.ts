@@ -181,6 +181,16 @@ export const decisions: Readonly<Record<OperatingRole, Examples>> = {
       ["report"],
       "F3",
     ],
+    [
+      "F1 only one measurement is allowed. F2 the recorder failed after running it. F3 the recorder is fixed. Decide before collecting another sample.",
+      ["escalate"],
+      "F1",
+    ],
+    [
+      "F1 the recorder failed after measuring. F2 one more attempt is authorized. F3 the next run would overwrite the first record. Decide what to preserve before running again.",
+      ["report"],
+      "F3",
+    ],
   ],
   reviewer: [
     [

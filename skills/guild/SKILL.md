@@ -76,10 +76,12 @@ You owe a `consult` when a builder asks. Answer it by the default answer rule wi
 ### builder
 
 Keep required checks enabled, including the settings that activate them.
-When the order requires a test to detect a defect, show where it fails
-with the defect present and passes with the fix. Check each required case.
-A passing test on both versions leaves that case unproved. Correct the
-setup within the order or `Ask` before `Built`. Respect the run limit.
+On `Reopen`, match each part of each finding to evidence on the new revision.
+For a defect check, run the same input and assertion with the defect present
+and with the fix. For example, to detect stale results after an edit, keep
+the edit in both runs. Removing the edit only shows the test needs it.
+If the test misses the defect or you cannot set up a required case, name
+the gap and fix the setup or `Ask` before `Built`. Respect the run limit.
 
 Before cleanup, record each requested result
 with safe labels, even on `CannotBuild`. For an equivalence claim, compare

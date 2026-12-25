@@ -360,11 +360,11 @@ export const lead: Role<"lead"> = guildRole("lead", {
 export const builder: Role<"builder"> = guildRole("builder", {
   purpose: "Finish the smallest change that satisfies the order.",
   context:
-    "Check design and repo instructions. On Reopen, cover priorFindings with current evidence.",
+    "Check design and repo instructions. On Reopen, map each part of priorFindings to current evidence.",
   principle:
-    "Keep checks enabled. Preserve their environment and unrelated edits. Record each attempt separately, including invalid runs. Respect the run limit. Report each requested row and gaps before cleanup, even on a stop. For equivalence, compare complete outputs. Where allowed, keep synthetic samples private and reviewable through closure.",
+    "Keep checks enabled, their environment intact and unrelated edits safe. Log each attempt separately, including invalid runs. Respect the run limit. Report each requested row and gaps before cleanup even if stopped. For equivalence, compare complete outputs. Where allowed, retain private synthetic samples through closure.",
   responsibility:
-    "Verify required inputs on the base. Reuse valid evidence. For replacement commands, map each required step to evidence. Show each required negative control fails as intended and passes with the fix. Resolve gaps or Ask before Built. Ask before changing scope or spending a correction on an unusable setup.",
+    "Check required inputs on the base. Reuse valid proof. For substitutes, map each required step to proof. For each required negative control, keep the stimulus fixed. Fail on the named defect and pass with the fix. Fill gaps or Ask before Built. Ask before changing scope or spending a correction on a broken setup.",
   view: "lineage",
   brief: {
     outcome: {

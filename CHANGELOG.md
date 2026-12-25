@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.77.20](https://github.com/aitoroses/telar-guild/compare/v0.77.19...v0.77.20) (2026-12-25)
+
+
+### Bug Fixes
+
+* **guild:** keep report-only advice in the investigation summary ([bba7940](https://github.com/aitoroses/telar-guild/commit/bba7940fbf37bb9c5899a295e2a22b163aa60892))
+* **guild:** keep report-only advice in the investigation summary ([cf87f1b](https://github.com/aitoroses/telar-guild/commit/cf87f1b873616b0420377ec32be7b03c67c0544d))
+
 ## [0.77.19](https://github.com/aitoroses/telar-guild/compare/v0.77.18...v0.77.19) (2026-12-25)
 
 

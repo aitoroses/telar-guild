@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.77.15](https://github.com/aitoroses/telar-guild/compare/v0.77.14...v0.77.15) (2026-12-25)
+
+
+### Bug Fixes
+
+* **guild:** let Garden diagnose before the chief traces causes ([9295ab9](https://github.com/aitoroses/telar-guild/commit/9295ab968db5db3294c19204df727474b913ba4c))
+* **guild:** let Garden diagnose before the chief traces causes ([e9e6d00](https://github.com/aitoroses/telar-guild/commit/e9e6d006cf97c0684071229ac85e32a0d999c130))
+
 ## [0.77.14](https://github.com/aitoroses/telar-guild/compare/v0.77.13...v0.77.14) (2026-12-25)
 
 

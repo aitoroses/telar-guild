@@ -35,11 +35,18 @@ describe("Garden source challenges", () => {
           return { picks: [1], path: "ignore.ts" };
         }
         requests.push("report");
-        expect(evidence).toMatchObject({ source: "loop" });
+        expect(evidence).toMatchObject({
+          source: "loop",
+          sourceSelection: "Garden selected the excerpts from the catalog before this report.",
+        });
+        expect(evidence).not.toHaveProperty("catalog");
+        expect(JSON.stringify(evidence)).not.toContain("function exportRows()");
         return { summary: "Insufficient evidence", proposal: null };
       },
     };
-    expect(analyze(task, inputs)["summary"]).toContain("src/export.ts:42");
+    expect(analyze(task, inputs)["summary"]).toContain(
+      "Garden selected from catalog · src/export.ts:42",
+    );
     expect(requests).toEqual(["choose", "read", "report"]);
     for (const picks of [[], [0], [1, 1], [1.1], [2], ["1"], [{ path: "other.ts" }]]) {
       expect(() => analyze(task, { ...inputs, ask: () => ({ picks }) })).toThrow("source");
@@ -86,6 +93,7 @@ describe("Garden source challenges", () => {
           revision,
           objective: task.prompt,
           source: "one query per row",
+          sourceSelection: "The request specified the locations.",
         });
         expect(context).not.toHaveProperty("leadCorrectionRequests");
         return {
@@ -108,6 +116,7 @@ describe("Garden source challenges", () => {
       },
     };
     expect(analyze(task, inputs)).toMatchObject({
+      summary: "One query per row",
       proposal: { evidence: [{ kind: "commit", id: revision }] },
     });
     expect(() => analyze({ ...task, prompt: task.prompt + "!" }, inputs)).toThrow("1200");

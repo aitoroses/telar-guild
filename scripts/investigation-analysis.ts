@@ -728,6 +728,13 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       ". Set risk to hygiene, structural or protected. No commands or raw logs. Omit private names. Use only evidence supplied. Avoid repeating a proposal already decided.",
     {
       ...context,
+      ...(pin
+        ? {
+            sourceSelection: selected
+              ? "Garden selected the excerpts from the catalog before this report."
+              : "The request specified the locations.",
+          }
+        : {}),
       ...(stopped ? { stop: { state: stopped, reason: excerpt(data["abandonedReason"]) } } : {}),
       ...(follow ? { follow } : {}),
       ...(retro ? { basis } : {}),
@@ -743,7 +750,9 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   const summary = text(result["summary"]);
   const out: Row = {
     summary: selected
-      ? summary + " Inspected " + selected.map(({ path, line }) => path + ":" + line).join(", ")
+      ? summary +
+        " Garden selected from catalog · " +
+        selected.map(({ path, line }) => path + ":" + line).join(", ")
       : summary,
   };
   if (retro) {

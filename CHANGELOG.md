@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.77.13](https://github.com/aitoroses/telar-guild/compare/v0.77.12...v0.77.13) (2026-12-25)
+
+
+### Bug Fixes
+
+* share the reason budget across recorded decisions ([0c5e61d](https://github.com/aitoroses/telar-guild/commit/0c5e61dc13e74d6133d6697de85617a3467fa801))
+* share the reason budget across recorded decisions ([b315343](https://github.com/aitoroses/telar-guild/commit/b315343a8f021396ad24b3886eb4df16c2279ec3))
+
 ## [0.77.12](https://github.com/aitoroses/telar-guild/compare/v0.77.11...v0.77.12) (2026-12-25)
 
 

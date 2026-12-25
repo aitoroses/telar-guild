@@ -58,7 +58,8 @@ function asReport(line: string, depth: number): Report | undefined {
     !isCount(r["roots"]) ||
     !isCount(r["worlds"]) ||
     typeof r["budgetHit"] !== "boolean" ||
-    !Array.isArray(r["violations"])
+    !Array.isArray(r["violations"]) ||
+    !r["violations"].every(isRecord)
   ) {
     return undefined;
   }
@@ -67,7 +68,7 @@ function asReport(line: string, depth: number): Report | undefined {
     roots: r["roots"],
     worlds: r["worlds"],
     budgetHit: r["budgetHit"],
-    violations: r["violations"].filter(isRecord),
+    violations: r["violations"],
   };
 }
 
@@ -123,7 +124,13 @@ function readInventory(line: string): readonly Entry[] {
   });
 }
 
-function summarize(input: string, depth: number, elapsed: number, producerCode: number) {
+function summarize(
+  input: string,
+  depth: number,
+  elapsed: number,
+  producerCode: number,
+  inventoryCode: number,
+) {
   const split = input.indexOf("\n");
   let expected: readonly Entry[] | undefined;
   const problems: string[] = [];
@@ -132,6 +139,7 @@ function summarize(input: string, depth: number, elapsed: number, producerCode: 
   } catch (err) {
     problems.push(`unverifiable inventory: ${err instanceof Error ? err.message : String(err)}`);
   }
+  if (inventoryCode !== 0) problems.push(`inventory process exited ${inventoryCode}`);
   const { reports, problems: found } = verify(input.slice(split + 1), expected, depth);
   problems.push(...found);
   const violations = reports.flatMap((r) =>
@@ -150,7 +158,7 @@ function summarize(input: string, depth: number, elapsed: number, producerCode: 
   process.exit(producerCode);
 }
 
-const [mode, depth, elapsed, producerCode] = process.argv.slice(2);
+const [mode, depth, elapsed, producerCode, inventoryCode] = process.argv.slice(2);
 if (mode === "inventory") {
   try {
     console.log(JSON.stringify(await inventory()));
@@ -161,8 +169,10 @@ if (mode === "inventory") {
   process.stdin.setEncoding("utf8");
   let input = "";
   for await (const chunk of process.stdin) input += String(chunk);
-  summarize(input, Number(depth), Number(elapsed), Number(producerCode));
+  summarize(input, Number(depth), Number(elapsed), Number(producerCode), Number(inventoryCode));
 } else {
-  console.error("usage: explore-check.ts inventory | summary <depth> <elapsed> <producerCode>");
+  console.error(
+    "usage: explore-check.ts inventory | summary <depth> <elapsed> <producerCode> <inventoryCode>",
+  );
   process.exit(2);
 }

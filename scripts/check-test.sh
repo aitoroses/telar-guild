@@ -54,6 +54,7 @@ printf 'export default { name: "guild" };\n' >"$work/installation/telar.config.t
 cat >"$work/installation/installation.mjs" <<'STUB'
 let pending;
 export function call({ args }) {
+  if (process.env.INVENTORY_EXIT) process.exitCode = 23;
   if (process.env.INVENTORY === "error") return { type: "error", id: "x", code: "BOOM", message: "no inventory" };
   if (args.stream) pending = JSON.parse(process.env.INVENTORY).map((id) => ({ done: false, test: { scenario: { id: id.replace(/^!/, "") }, ...(id.startsWith("!") ? { failsWith: "x" } : {}) } }));
   if (process.env.INVENTORY_CUT && pending.length === 1) throw new Error("stream cut");
@@ -83,7 +84,7 @@ echo "installation: one check per invocation, separate suites, depth and failure
 verdict() {
   local want=$1 inventory=$2 producer=${3:-0} code=0
   rm -f "$work/summary"
-  GITHUB_STEP_SUMMARY="$work/summary" INVENTORY="$inventory" EXPLORE_CODE="$producer" INVENTORY_CUT="${CUT:-}" \
+  GITHUB_STEP_SUMMARY="$work/summary" INVENTORY="$inventory" EXPLORE_CODE="$producer" INVENTORY_CUT="${CUT:-}" INVENTORY_EXIT="${EXIT:-}" \
     bash "$work/scripts/explore.sh" 3 explore >"$work/out" 2>"$work/err" || code=$?
   [[ $code == "$want" ]]
   if [[ $want != 0 ]]; then
@@ -104,6 +105,18 @@ sound; verdict 1 '["a","b","c"]'
 sound; verdict 1 '[]'
 sound; verdict 1 error
 sound; CUT=1 verdict 1 "$inv"
+sound; EXIT=1 verdict 1 "$inv"
+sound; EXIT=1 verdict 5 "$inv" 5
+{ rep a 2 5 false '[null]'; rep b; skip 2 c; } >"$work/explore.out"; verdict 1 "$inv"
+{ rep a 2 5 false '[null]'; rep b; skip 2 c; } >"$work/explore.out"; verdict 6 "$inv" 6
+sound
+mkdir "$work/summary-dir"
+for producer in 0 7; do
+  code=0
+  INVENTORY=$inv EXPLORE_CODE=$producer GITHUB_STEP_SUMMARY="$work/summary-dir" bash "$work/scripts/explore.sh" 3 explore >"$work/out" 2>"$work/err" || code=$?
+  [[ $code == $((producer == 0 ? 1 : producer)) ]]
+  grep -q 'could not write the job summary' "$work/err"
+done
 { rep a; rep a; skip 2 c; } >"$work/explore.out"; verdict 1 "$inv"
 { rep a; rep b; } >"$work/explore.out"; verdict 1 "$inv"
 { rep a; rep b; skip 2 d; } >"$work/explore.out"; verdict 1 "$inv"

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.77.14](https://github.com/aitoroses/telar-guild/compare/v0.77.13...v0.77.14) (2026-12-25)
+
+
+### Bug Fixes
+
+* **guild:** keep invalid measurement attempts visible through review ([c69960e](https://github.com/aitoroses/telar-guild/commit/c69960e28dfaca386634eaf0dca87402579f9a7a))
+* **guild:** keep invalid measurement attempts visible through review ([a80dc02](https://github.com/aitoroses/telar-guild/commit/a80dc02758fceed4a296739237cd26f16c9d8a6b))
+
 ## [0.77.13](https://github.com/aitoroses/telar-guild/compare/v0.77.12...v0.77.13) (2026-12-25)
 
 

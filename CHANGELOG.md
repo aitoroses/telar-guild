@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.77.21](https://github.com/aitoroses/telar-guild/compare/v0.77.20...v0.77.21) (2026-12-25)
+
+
+### Bug Fixes
+
+* **retro:** distinguish a selected turn from earlier outcome costs ([4e582ce](https://github.com/aitoroses/telar-guild/commit/4e582ce2069ed6cb59c11064ff4f5d9cee99b18a))
+* **retro:** distinguish a selected turn from earlier outcome costs ([f4a26c3](https://github.com/aitoroses/telar-guild/commit/f4a26c3d6bf64e18e68d743dad9101e5b346868b)), closes [#202](https://github.com/aitoroses/telar-guild/issues/202)
+
 ## [0.77.20](https://github.com/aitoroses/telar-guild/compare/v0.77.19...v0.77.20) (2026-12-25)
 
 

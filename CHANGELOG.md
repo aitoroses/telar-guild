@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.77.19](https://github.com/aitoroses/telar-guild/compare/v0.77.18...v0.77.19) (2026-12-25)
+
+
+### Bug Fixes
+
+* **guild:** count shared investigation turns on single-instance hosts ([a87f946](https://github.com/aitoroses/telar-guild/commit/a87f9463adcddd21a5234711ca3629c1d97fb21f))
+* **guild:** count shared investigation turns on single-instance hosts ([a8a12cd](https://github.com/aitoroses/telar-guild/commit/a8a12cdf03977bb07d950faabf3ad471d7d11425))
+
 ## [0.77.18](https://github.com/aitoroses/telar-guild/compare/v0.77.17...v0.77.18) (2026-12-25)
 
 

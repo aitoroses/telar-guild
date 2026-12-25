@@ -45,3 +45,5 @@ export function fixture(): { io: InvestigationIO; interviews: string[][] } {
   };
   return { io, interviews };
 }
+
+export const retro = { ref: "team:s-000003:c-000009:retro", project: "app", interviews: true };

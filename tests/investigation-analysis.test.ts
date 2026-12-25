@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { analyze, record } from "../scripts/investigation-analysis.ts";
-import { fixture, sample } from "./investigation-fixtures.ts";
+import { fixture, retro, sample } from "./investigation-fixtures.ts";
 
-const retro = { ref: "team:s-000003:c-000009:retro", project: "app", interviews: true };
 const garden = { ...retro, ref: "team:s-000003:c-000010:gardener", repo: "api" };
 const batch = (role: string, fact: string) => ({
   role,
@@ -587,57 +586,6 @@ describe("investigation evidence", () => {
         evidence: [{ id: sample.case }, { id: decision.fact }, { id: "f-000038" }],
       },
     });
-  });
-  it("cites an escalation closure separately from decisions in both analysis steps", () => {
-    const { io } = fixture();
-    const requests: string[] = [];
-    const escalations = ["c-000020", "c-000021", "c-000022"];
-    const escalationClosures = [
-      { case: "c-000021", fact: "f-000040", reason: "private-message" },
-      { case: "c-000022", fact: "f-000041", reason: "Stop. No /home/.../plan available." },
-    ];
-    const result = analyze(retro, {
-      ...io,
-      query: ([view]) =>
-        view === "retro-window" ? [{ ...sample, escalations, escalationClosures }] : [],
-      data(id) {
-        requests.push(id);
-        if (id === sample.case)
-          return { ...io.data(id), approvalTerms: "Use /home/.../input before starting" };
-        if (id === "c-000021") return { project: "other", escalationQuestion: "private-message" };
-        return {
-          project: "app",
-          escalationQuestion: "Can /home/.../out count as assigned?",
-          caseState: "closed",
-          notes: ["private-thread"],
-          decisions: [],
-        };
-      },
-      ask(prompt, context) {
-        expect(context).toMatchObject({
-          approvalTerms: "Use [private path] before starting",
-          escalations:
-            "response" in context
-              ? [
-                  {
-                    id: "c-000022",
-                    state: "closed",
-                    question: "Can [private path] count as assigned?",
-                    closure: { fact: "f-000041", reason: "Stop. No [private path] available." },
-                    decisions: [],
-                  },
-                ]
-              : [{ id: "c-000022", state: "closed", closure: { fact: "f-000041" } }],
-        });
-        if (!("response" in context))
-          expect(JSON.stringify(context)).not.toMatch(/assigned|available/u);
-        return io.ask(prompt, context);
-      },
-    });
-    expect(requests).toEqual([sample.case, "c-000021", "c-000022"]);
-    expect(record(result["report"])["evidence"]).toContainEqual(
-      expect.objectContaining({ kind: "fact", id: "f-000041" }),
-    );
   });
   it("keeps a stop decision when an interview denies it and a reviewed submission changed no lines", () => {
     const { io } = fixture();

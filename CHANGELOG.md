@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.77.9](https://github.com/aitoroses/telar-guild/compare/v0.77.8...v0.77.9) (2026-12-25)
+
+
+### Bug Fixes
+
+* **guild:** tell Garden how the report sources were selected ([#647](https://github.com/aitoroses/telar-guild/issues/647)) ([07d6d31](https://github.com/aitoroses/telar-guild/commit/07d6d311a667e9a7908034f7d32372c36c540450)), closes [#202](https://github.com/aitoroses/telar-guild/issues/202)
+
 ## [0.77.8](https://github.com/aitoroses/telar-guild/compare/v0.77.7...v0.77.8) (2026-12-24)
 
 

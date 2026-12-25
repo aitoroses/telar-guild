@@ -285,6 +285,18 @@ The chief may open a run during a turn recorded against the area alone. The quer
 
 If `turns` is zero, run `telar case c-000002 --json` and check `cost`. A seat can see a case while its query sees no work records. For example, the case can show two turns and one missing price while the query returns zero turns and null amounts. Report the case subtotal with its limits. Leave the investigation total unknown until someone with a complete view can verify it. A zero count alone cannot establish that the work was free.
 
+To see who did the work, run one query after the closing turn settles.
+
+```sh
+telar query investigation-cost c-000002 --fields run,investigatorUsd,chiefUsd,otherUsd,wholeTurnsUsd,unknownTurns,sharedTurns
+```
+
+- `investigatorUsd` covers the Garden or Retro worker, including any priced interview.
+- `chiefUsd` covers the chief's whole turns, including a uniquely matched opening.
+- `otherUsd` covers all other roles, including delivery and review.
+
+These columns split the visible whole turns by the role at the time of each turn. Each group needs at least one turn and a complete price for every turn in that group. A missing role makes all three amounts unknown. A null value can therefore mean missing evidence or no turns. Only a recorded zero establishes a free turn. The known part of an incomplete interview still contributes to the existing subtotals.
+
 A case subtotal can include several roles. For example, Garden spends $0.10 on a report and the chief spends $0.80 accepting it on the same case. Report $0.90 for the case. Attribute $0.10 to Garden only if you can see the individual charges. If the closing turn is still running, say that its price is pending.
 
 Suppose one $4 turn serves the area, Garden, the approval and a delivery. The three linked cases account for $3 in `linkedUsd`. The full turn costs $4 in `wholeTurnsUsd`. Reserve for the full turn when checking headroom. It can include other work. Adding the two amounts, adding the delivery budget's spend or summing whole turns across runs can count work twice.

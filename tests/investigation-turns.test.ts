@@ -40,6 +40,7 @@ describe("Retro turn evidence", () => {
     expect(interviews).toEqual([]);
     const other = { basis: "interview", evidence: [{ kind: "fact", id: later.fact }] };
     const fresh = run(both, { ...priorInterview, report: other });
+    expect(fresh["summary"]).toContain("Turn f-000032 · unknown. No earlier work records.");
     expect(record(fresh["report"])["evidence"]).toContainEqual(
       expect.objectContaining({ kind: "fact", id: task.targetWork }),
     );
@@ -63,7 +64,7 @@ describe("Retro turn evidence", () => {
         { ...turn, fact: "f-000033", usd: 10 },
       ];
       const seen: boolean[] = [];
-      analyze(
+      const report = analyze(
         { ...retro, mode: "retro", targetOutcome: sample.case, targetWork: turn.fact },
         {
           ...io,
@@ -85,6 +86,13 @@ describe("Retro turn evidence", () => {
         },
       );
       expect(seen).toEqual([false, true]);
+      expect(report["summary"]).toContain(
+        `Turn ${turn.fact} · ${price === null ? "unknown" : "USD " + price}. Earlier records (3) · ${prior === null ? "unknown" : "USD 1.25"}`,
+      );
+      expect(report["summary"]).toContain(
+        `including builder f-000030 ${prior === null ? "unknown" : "USD 0.25"}, lead f-000031 USD 1`,
+      );
+      expect(report["summary"]).not.toContain("f-000033");
     }
   });
   it("selects the recorded participant and retains a summary, never the source reply", () => {
@@ -98,6 +106,7 @@ describe("Retro turn evidence", () => {
     });
     expect(interviews).toEqual([["s-000002", "f-000032", "What told you it was ready?"]]);
     expect(result["summary"]).toContain("Basis · interview.");
+    expect(result["summary"]).not.toContain("Earlier records");
     expect(result["summary"]).toContain("Interview check · Evidence agrees");
     expect(result["summary"]).not.toContain("Ran check");
     expect(result).toMatchObject({

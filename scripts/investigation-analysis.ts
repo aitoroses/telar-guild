@@ -394,6 +394,20 @@ function turnEvidence(records: Row[], target: Row) {
   };
 }
 
+const formatShare = (usd: number | null) =>
+  usd === null ? "unknown" : "USD " + Number(usd.toPrecision(12));
+
+function turnCosts(work: string, turn: ReturnType<typeof turnEvidence>): string {
+  const current = `Turn ${work} · ${formatShare(turn.allocatedUsd)}.`;
+  if (!turn.priorRecords) return current + " No earlier work records.";
+  const included = turn.latestPriorRecords.map(({ fact, role, allocatedUsd: share }) => {
+    const ref = typeof fact === "string" && /^f-\d+$/u.test(fact) ? fact : "unidentified";
+    const actor = typeof role === "string" && /^[a-z-]+$/u.test(role) ? role + " " : "";
+    return `${actor}${ref} ${formatShare(share)}`;
+  });
+  return `${current} Earlier records (${turn.priorRecords}) · ${formatShare(turn.priorAllocatedUsd)}, including ${included.join(", ")}. Record order alone cannot establish visibility at decision time.`;
+}
+
 // The query puts the newest reports first. A full Retro names its outcome in evidence.
 function earlierInterviews(rows: Row[], project: string) {
   const interviews = new Map<string, { case: string; summary: string; chiefConclusion?: string }>();
@@ -669,14 +683,13 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       evidence.push({ kind: "fact", id: fact, title: link.id + " · " + author + " decision" });
     }
   }
+  const targetTurn = work && turn ? turnEvidence(records, turn) : undefined;
   const context = {
     project,
     repo,
     mode: task["mode"],
     objective,
-    ...(work && turn
-      ? { targetWork: work, participantRole: turn["role"], targetTurn: turnEvidence(records, turn) }
-      : {}),
+    ...(targetTurn && turn ? { targetWork: work, participantRole: turn["role"], targetTurn } : {}),
     ...(cancellation
       ? {
           cancellation: {
@@ -838,7 +851,9 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     const cost =
       recordedOutcomeUsd === null ? "subtotal unknown" : "USD " + recordedOutcomeUsd + " subtotal";
     out["summary"] = [
-      `Outcome and children · ${time} · ${cost}. Basis · ${basis}.${integration}${reviews}`,
+      `Outcome and children · ${time} · ${cost}. Basis · ${basis}.${integration}`,
+      ...(targetTurn ? [turnCosts(work, targetTurn)] : []),
+      ...(reviews ? [reviews.trim()] : []),
       ...(recordsOnly ? [recordsOnly] : []),
       ...(stopped ? [`Stopped · ${stopped}.`] : []),
       ...timing,

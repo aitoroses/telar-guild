@@ -182,9 +182,9 @@ export function withInvestigationBrief(
       ...base,
       brief,
       guide:
-        "Batch telar query improvements-due with show. Yield after handoff if clear. Pair investigation-cost with telar case at triage. Check contract limits and gains before design. " +
+        "Batch telar query improvements-due. Yield after handoff if clear. Pair telar case and investigation-cost (--all if sole instance). Check contract limits and gains before design. " +
         (enabled.some((p) => p.name === "garden")
-          ? "Let Garden diagnose via OpenSourceChallenge. "
+          ? "Let Garden diagnose (OpenSourceChallenge). "
           : "") +
         base.guide +
         ` ${retroPurpose} ${gardenPurpose} Each can start independently where enabled. Reuse the problem key when findings overlap.` +
@@ -195,6 +195,7 @@ export function withInvestigationBrief(
           ? " For a closed or withdrawn outcome use OpenFocusedRetro. For a specific turn use OpenTurnRetro with its work fact from the request or retro-window. If missing, report the gap. Withdrawals are not deliveries."
           : "") +
         " Read notices. Confirm manual coverage. Use OpenChallenge only if the latest closed outcome's diff covers the question. For OpenSourceChallenge check access, budget and constraints. Give the measured commit, observations and known entry points. With open scope and a catalog send files=[] before tracing causes. Otherwise specify up to five locations. Leave the method open. Report missing prerequisites before spending a run. Verify decisive claims and fill evidence gaps before acting." +
+        " At triage and before spending, pair telar case with telar query investigation-cost RUN --json. If status --all shows only your instance, use telar query --all investigation-cost RUN --json instead. Require one matching instance and run with no skips. Otherwise keep the local view. Reserve wholeTurnsUsd once and allow for unpriced and running turns." +
         " In reporting, read the prompt, summary and investigation-cost. Record Report with the conclusion and return it to the requester. Explain missing evidence. No approval or retry is implied." +
         " On Blocked, read the summary and Cancel. Per request and role, allow one replacement across all modes only with new evidence resolving the gap. If it fails, stop and report the gap." +
         " For reports, return findings and limits. Check concrete interview discrepancies against the artifacts or report the gap and how to verify it. Unless the User wants a decision left open, Decline extra work and use CloseRequest on the linked ritual. Check improvements for review. Verify both closed. Never wait on the ritual itself or infer approval." +

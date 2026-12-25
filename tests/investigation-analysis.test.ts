@@ -24,6 +24,33 @@ const priorInterview = {
 };
 
 describe("investigation evidence", () => {
+  it("keeps report scope in the final analysis of directed work", () => {
+    for (const task of [retro, garden]) {
+      for (const prompt of ["Report only. What should we measure next?", ""]) {
+        const { io } = fixture();
+        const seen: boolean[] = [];
+        analyze(
+          { ...task, prompt },
+          {
+            ...io,
+            ask(instruction, context) {
+              const planning = instruction.includes("open question");
+              const scoped = instruction.includes("keep recommendations in summary");
+              if (!planning) seen.push(scoped);
+              if (planning) expect(scoped).toBe(false);
+              if (scoped) {
+                expect(context).toMatchObject({ objective: prompt });
+                expect(instruction).toContain("return proposal null");
+                expect(instruction).toContain("A ban on implementation alone");
+              }
+              return io.ask(instruction, context);
+            },
+          },
+        );
+        expect(seen).toEqual([Boolean(prompt)]);
+      }
+    }
+  });
   it("checks visibility and closure before interviewing and passes the focused question", () => {
     const { io, interviews } = fixture();
     const task = { ...retro, targetOutcome: sample.case, prompt: "What made the handoff unclear?" };

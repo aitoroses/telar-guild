@@ -766,7 +766,10 @@ export function analyze(task: Row, io: InvestigationIO): Row {
         : " Cite the selected outcome.") +
       " Return JSON with summary (state limits), and proposal null if clean or one object of short nonempty strings key,target,title,change,doneWhen,subtraction,risk,baseline,signal,criterion," +
       fields +
-      ". Set risk to hygiene, structural or protected. No commands or raw logs. Omit private names. Use only evidence supplied. Avoid repeating a proposal already decided.",
+      ". Set risk to hygiene, structural or protected. No commands or raw logs. Omit private names. Use only evidence supplied. Avoid repeating a proposal already decided." +
+      (objective.trim()
+        ? " If the objective explicitly requests a report only, keep recommendations in summary with evidence and how to test them. For that scope return proposal null. A ban on implementation alone still allows proposals."
+        : ""),
     {
       ...context,
       ...(pin

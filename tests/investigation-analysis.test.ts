@@ -142,6 +142,35 @@ describe("investigation evidence", () => {
       },
     });
   });
+  it.each([retro, garden])("keeps the baseline in a named comparison for $ref", (task) => {
+    const { io } = fixture();
+    const reason = "a".repeat(1100) + " measured 27 ms /Users/.../log " + "b".repeat(1200);
+    const recent = Array.from({ length: 10 }, (_, i) => ({
+      project: "app",
+      key: "recent-" + i,
+      reason: "start" + "x".repeat(600) + "stop",
+    }));
+    analyze(
+      { ...task, prompt: "Compare with c-000042." },
+      {
+        ...io,
+        query: ([view]) =>
+          view === "improvement-history"
+            ? [...recent, { project: "app", run: "c-000042", reason }]
+            : [sample],
+        ask(prompt, context) {
+          const history = record(context)["history"];
+          if (!Array.isArray(history)) throw new Error("Missing history");
+          const reasons = history.map((row: unknown) => String(record(row)["reason"]));
+          expect(reasons).toHaveLength(10);
+          expect(reasons[0]).toContain("measured 27 ms [private path]");
+          expect(reasons.slice(1).every((text) => /^start.*stop$/u.test(text))).toBe(true);
+          expect(reasons.join("").length).toBeLessThanOrEqual(4200);
+          return io.ask(prompt, context);
+        },
+      },
+    );
+  });
   it.each([retro, garden])("prioritizes same-project history cited by $ref", (task) => {
     const { io } = fixture();
     const recent = Array.from({ length: 10 }, (_, i) => ({ project: "app", key: "recent-" + i }));

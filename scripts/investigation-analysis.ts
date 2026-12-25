@@ -88,7 +88,7 @@ function comparisonHistory(rows: Row[], requested: ReadonlySet<string>) {
       key: brief(row["key"]),
       title: brief(row["title"]),
       disposition: row["disposition"],
-      reason: excerpt(row["reason"], 420),
+      reason: row["reason"],
       result: row["result"],
       state: row["state"],
     };
@@ -104,7 +104,19 @@ function comparisonHistory(rows: Row[], requested: ReadonlySet<string>) {
       if (!requested.size && recent.length === 10) break;
     }
   }
-  return [...selected, ...recent].slice(0, 10);
+  // Share the original ten 420-character excerpts. Keep both ends of recent
+  // decisions, but spend the rest on the baselines the caller asked to compare.
+  const others = recent.slice(0, 10 - selected.length);
+  const budget = 4200;
+  const namedLimit = Math.floor((budget - others.length * 128) / Math.max(1, selected.length));
+  const reasons = (entries: Row[], limit: number) =>
+    entries.map((entry) => ({ ...entry, reason: excerpt(entry["reason"], limit) }));
+  const named = reasons(selected, namedLimit);
+  const left = budget - named.reduce((sum, entry) => sum + entry.reason.length, 0);
+  return [
+    ...named,
+    ...reasons(others, Math.min(420, Math.floor(left / Math.max(1, others.length)))),
+  ];
 }
 
 // Keep the original design, authorization and final handoff on long cases.

@@ -210,7 +210,11 @@ function linkedDecisions(ids: unknown, project: string, io: InvestigationIO, clo
     try {
       const data = io.data(id);
       if (data["project"] !== project) return [];
-      const question = brief(data["escalationQuestion"]);
+      // Share the two excerpts' budget. A lead often gives the options last.
+      const question = excerpt(
+        data["escalationQuestion"],
+        ids.length === 1 ? 2 * briefLimit : briefLimit,
+      );
       const value = data["caseState"];
       const state = value === "closed" || value === "answered" ? value : "unknown";
       const last = state === "closed" ? closures.find((row) => row["case"] === id) : undefined;
@@ -693,13 +697,12 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     evidence.push({ kind: "case", id: priorRetro.case, title: "Prior Retro interview" });
   let question, response;
   const goal = retro ? retroGoal : gardenGoal;
-  if (
-    retro &&
-    !priorRetro &&
-    task["interviews"] === true &&
-    turn &&
-    ["builder", "reviewer", "verifier"].includes(String(turn["role"]))
-  ) {
+  const candidate = retro && !priorRetro && task["interviews"] === true && turn;
+  const recordsOnly =
+    candidate && !["builder", "reviewer", "verifier"].includes(String(candidate["role"]))
+      ? "No interview. The worker uses records for this role."
+      : undefined;
+  if (candidate && !recordsOnly) {
     const seat = text(turn["seat"]);
     const fact = text(turn["fact"]);
     if (!/^s-\d+$/u.test(seat) || !/^f-\d+$/u.test(fact)) throw new Error("Invalid participant");
@@ -782,7 +785,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
         ? excerpt(response, 3000)
         : priorRetro
           ? "Previous report only. No new interview."
-          : "No interview evidence",
+          : (recordsOnly ?? "No interview evidence"),
     },
   );
   const summary = text(result["summary"]);
@@ -800,6 +803,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       recordedOutcomeUsd === null ? "subtotal unknown" : "USD " + recordedOutcomeUsd + " subtotal";
     out["summary"] = [
       `Outcome and children · ${time} · ${cost}. Basis · ${basis}.${integration}${reviews}`,
+      ...(recordsOnly ? [recordsOnly] : []),
       ...(stopped ? [`Stopped · ${stopped}.`] : []),
       ...timing,
       analysis(assessment(summary, revision, commit)),

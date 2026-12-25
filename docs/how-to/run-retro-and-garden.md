@@ -268,6 +268,8 @@ The chief may open a run during a turn recorded against the area alone. The quer
 
 If `turns` is zero, run `telar case c-000002 --json` and check `cost`. A seat can see a case while its query sees no work records. For example, the case can show two turns and one missing price while the query returns zero turns and null amounts. Report the case subtotal with its limits. Leave the investigation total unknown until someone with a complete view can verify it. A zero count alone cannot establish that the work was free.
 
+A case subtotal can include several roles. For example, Garden spends $0.10 on a report and the chief spends $0.80 accepting it on the same case. Report $0.90 for the case. Attribute $0.10 to Garden only if you can see the individual charges. If the closing turn is still running, say that its price is pending.
+
 Suppose one $4 turn serves the area, Garden, the approval and a delivery. The three linked cases account for $3 in `linkedUsd`. The full turn costs $4 in `wholeTurnsUsd`. Reserve for the full turn when checking headroom. It can include other work. Adding the two amounts, adding the delivery budget's spend or summing whole turns across runs can count work twice.
 
 `sharedTurns` counts turns that also served cases outside the run. `unknownTurns` counts turns without a complete price. If the analyst reports $0.25 and the interview has no price, the query includes $0.25 in the subtotal and counts one unknown turn. A full turn price takes precedence over the analyst amount. Both amounts stay null when no price is available.

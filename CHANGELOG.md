@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.78.4](https://github.com/aitoroses/telar-guild/compare/v0.78.3...v0.78.4) (2026-12-25)
+
+
+### Bug Fixes
+
+* **garden:** offer citations from named decisions before source selection ([#689](https://github.com/aitoroses/telar-guild/issues/689)) ([cdc2e85](https://github.com/aitoroses/telar-guild/commit/cdc2e85ac2c38b0940bd341e4d979dff58d2dbb3)), closes [#206](https://github.com/aitoroses/telar-guild/issues/206)
+
 ## [0.78.3](https://github.com/aitoroses/telar-guild/compare/v0.78.2...v0.78.3) (2026-12-25)
 
 

@@ -177,15 +177,14 @@ export function withInvestigationBrief(
         base.guide +
         " Look for choices to remove in code, module boundaries and tooling, even when reviews pass. Measure the cost of safeguards. Follow skills/guild/improvements.md and record paired experiments with Trial before proposing.",
     };
+  const garden = enabled.some((p) => p.name === "garden");
   if (chief && base.guide)
     return {
       ...base,
       brief,
       guide:
         "Batch telar query improvements-due. Yield after handoff if clear. Pair telar case and investigation-cost (--all if sole instance). Check contract limits and gains before design. " +
-        (enabled.some((p) => p.name === "garden")
-          ? "Let Garden diagnose (OpenSourceChallenge). "
-          : "") +
+        (garden ? "OpenSourceChallenge before modeling gains. " : "") +
         base.guide +
         ` ${retroPurpose} ${gardenPurpose} Each can start independently where enabled. Reuse the problem key when findings overlap.` +
         (automated.length
@@ -194,7 +193,11 @@ export function withInvestigationBrief(
         (enabled.some((p) => p.name === "retro")
           ? " For a closed or withdrawn outcome use OpenFocusedRetro. For a specific turn use OpenTurnRetro with its work fact from the request or retro-window. If missing, report the gap. Withdrawals are not deliveries."
           : "") +
-        " Read notices. Confirm manual coverage. Use OpenChallenge only if the latest closed outcome's diff covers the question. For OpenSourceChallenge check access, budget and constraints. Give the measured commit, observations and known entry points. With open scope and a catalog send files=[] before tracing causes. Otherwise specify up to five locations. Leave the method open. Report missing prerequisites before spending a run. Verify decisive claims and fill evidence gaps before acting." +
+        " Read notices. Confirm manual coverage." +
+        (garden
+          ? " Use OpenChallenge only if the latest closed diff covers the question. For OpenSourceChallenge check access, budget and constraints. Send the measured commit, observations, known entry points and prior case IDs. With open scope and a catalog send files=[]. Otherwise specify up to five locations. Let Garden diagnose first. After its report, test competing explanations and estimate gains."
+          : "") +
+        " Report missing prerequisites before spending a run. Verify decisive claims and fill evidence gaps before acting." +
         " At triage and before spending, pair telar case with telar query investigation-cost RUN --json. If status --all shows only your instance, use telar query --all investigation-cost RUN --json instead. Require one matching instance and run with no skips. Otherwise keep the local view. Reserve wholeTurnsUsd once and allow for unpriced and running turns." +
         " In reporting, read the prompt, summary and investigation-cost. Record Report with the conclusion and return it to the requester. Explain missing evidence. No approval or retry is implied." +
         " On Blocked, read the summary and Cancel. Per request and role, allow one replacement across all modes only with new evidence resolving the gap. If it fails, stop and report the gap." +

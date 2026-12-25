@@ -589,10 +589,13 @@ describe("guildInstallation, roles, classes, and field tables", () => {
   it("prompts the chief to check the measured revision before opening a source challenge", () => {
     const spec = guildInstallation(testConfig({ garden: true }));
     const chief = spec.roles["chief-of-staff"]?.guide ?? "";
-    expect(chief.split("\n\n")[0]).toContain("Let Garden diagnose");
+    expect(chief.split("\n\n")[0]).toContain("OpenSourceChallenge before modeling gains");
+    expect(chief).toContain("Let Garden diagnose first");
+    expect(chief).toContain("After its report, test competing explanations");
     expect(chief).toContain("Verify decisive claims");
     const retro = guildInstallation(testConfig({ retro: true }));
     expect(retro.roles["chief-of-staff"]?.guide).not.toContain("Let Garden diagnose");
+    expect(retro.roles["chief-of-staff"]?.guide).not.toContain("OpenSourceChallenge");
     expect(retro.roles["chief-of-staff"]?.guide).toContain("OpenTurnRetro");
     expect(chief).not.toContain("OpenTurnRetro");
     const open = spec.protocols["area"]?.steps.find((s) => s.name === "open-sourcechallenge");
@@ -613,7 +616,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       "variants.OpenSourceChallenge.fields.prompt.schema.description",
       expect.stringContaining("verified constraints"),
     );
-    expect(open?.guide).toContain("comparable cases");
+    expect(open?.guide).toContain("observations from comparable cases");
     expect(spec.schemas["area-answer"]).toHaveProperty(
       "variants.OpenSourceChallenge.fields.prompt.schema.description",
       expect.stringContaining("where the input comes from"),
@@ -679,6 +682,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       ["chief-of-staff", "telar case"],
       ["chief-of-staff", "contract limits and gains before design"],
       ["chief-of-staff", "OpenSourceChallenge"],
+      ["chief-of-staff", "before modeling gains"],
       ["chief-of-staff", "one parallel batch"],
       ["chief-of-staff", "telar show, telar query objectives, telar status --all"],
       ["chief-of-staff", "telar query improvements-due"],

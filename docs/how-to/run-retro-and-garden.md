@@ -110,7 +110,7 @@ Retro compares the assignment with the proof available at each attempt. The inte
 
 If a particular decision matters to your Retro, name its fact in the prompt. For example, ask “What changed between f-000025 and f-000041?” On long outcomes the worker keeps the first two records and the final one. Up to four more slots go to the most recent decisions you named, then to other recent decisions. Both passes see the same records in time order. Naming a fact never fetches another case.
 
-To compare a previous change, include its proposal fact or the ID of its investigation, improvement or delivery in the Retro prompt. The worker selects up to ten entries from the project's visible improvement history. Named matches come first, newest first, with a short excerpt of the proposed change. Recent entries fill any remaining places. Compare the decision and result before recommending the same change.
+To compare a previous change in Retro or Garden, include its proposal fact or the ID of its investigation, improvement or delivery in the prompt. If a withdrawn delivery has no visible outcome in `improvement-history`, use the investigation's `run` ID. The worker selects up to ten entries from the project's visible history. Named matches come first, newest first, with a short excerpt of the proposed change. Recent entries fill any remaining places. Compare the decision and result before recommending the same change.
 
 Long excerpts show the start and end with `[omitted]` between them. Assignments have a 1,200-character limit and interview replies have a 3,000-character limit. The last two escalation questions get 1,200 characters each. A single question gets all 2,400. Check the original before treating a missing detail as a gap.
 

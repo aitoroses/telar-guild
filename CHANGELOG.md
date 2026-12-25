@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.77.23](https://github.com/aitoroses/telar-guild/compare/v0.77.22...v0.77.23) (2026-12-25)
+
+
+### Bug Fixes
+
+* **builder:** check each reopened requirement against the named defect ([#678](https://github.com/aitoroses/telar-guild/issues/678)) ([209dc50](https://github.com/aitoroses/telar-guild/commit/209dc50b74b3150915da709d14c83bdc43e53ea2))
+
 ## [0.77.22](https://github.com/aitoroses/telar-guild/compare/v0.77.21...v0.77.22) (2026-12-25)
 
 

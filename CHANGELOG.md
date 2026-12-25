@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.77.11](https://github.com/aitoroses/telar-guild/compare/v0.77.10...v0.77.11) (2026-12-25)
+
+
+### Bug Fixes
+
+* distinguish case subtotals from role spend in investigation reports ([f1c90f1](https://github.com/aitoroses/telar-guild/commit/f1c90f19e22ae0d891bd1ec6dcb55d8aaa266995))
+* distinguish case subtotals from role spend in investigation reports ([234184e](https://github.com/aitoroses/telar-guild/commit/234184edfa2edeb68c1fc21bfd8cc0178d05288d))
+
 ## [0.77.10](https://github.com/aitoroses/telar-guild/compare/v0.77.9...v0.77.10) (2026-12-25)
 
 

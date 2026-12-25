@@ -117,17 +117,21 @@ function sampleDecisions(all: Row[], requested: ReadonlySet<string>) {
   return all.filter((row) => keep.has(row));
 }
 
-function trajectory(data: Row, requested = new Set<string>()) {
-  return sampleDecisions(list(data["decisions"]), requested).map((batch) => {
-    // The decision contract bounds each choice at 500 characters. A stop rule can be last.
+// Share the allowance across the batches present. A short design can put a
+// condition in the middle of its only reason. The contract allows 2000 characters.
+function trajectory(batches: Row[], slots: number) {
+  return batches.map((batch) => {
     const choices = list(batch["decisions"]).slice(0, 6);
-    const count = Math.max(2, choices.length);
+    const limit = Math.min(
+      2000,
+      Math.floor((slots * 560) / batches.length / Math.max(1, choices.length)),
+    );
     return {
       fact: brief(batch["fact"]),
       role: brief(batch["role"]),
       choices: choices.map((choice) => ({
         decision: brief(choice["decision"]).slice(0, 500),
-        why: excerpt(choice["why"], Math.floor(560 / count)),
+        why: excerpt(choice["why"], limit),
       })),
     };
   });
@@ -208,7 +212,7 @@ function linkedDecisions(ids: unknown, project: string, io: InvestigationIO, clo
           state,
           ...(question ? { question } : {}),
           closure,
-          decisions: trajectory(data).slice(-2),
+          decisions: trajectory(list(data["decisions"]).slice(-2), 2),
         },
       ];
     } catch {
@@ -544,7 +548,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       evidence.push({ kind: "fact", id: ref, title: actor + " · " + label });
     }
   }
-  const decisions = trajectory(data, requested);
+  const decisions = trajectory(sampleDecisions(list(data["decisions"]), requested), 7);
   const turn = participant(chosen, work);
   const requestedRoleDecisions = decisions
     .filter((batch) => batch.role === turn?.["role"] && requested.has(batch.fact))

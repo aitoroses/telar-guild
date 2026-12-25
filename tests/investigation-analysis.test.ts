@@ -119,20 +119,24 @@ describe("investigation evidence", () => {
   it("keeps final limits and corrections within each excerpt budget", () => {
     const { io } = fixture();
     const prefix = "Start here " + "x".repeat(3100) + " /home/.../private-scope/notes ";
+    const path = "/home/.../" + "private".repeat(145);
     const approvalTerms =
-      "Only the test. " +
-      "Evidence. ".repeat(120) +
-      "/home/.../" +
-      "private".repeat(145) +
-      " Stop before another build.";
-    const decisions = [{ decision: "Proceed", why: prefix + "Only the base passed." }];
+      "Only the test. " + "Evidence. ".repeat(120) + path + " Stop before another build.";
+    const rule = "Only compare runs with matching workloads.";
+    const why = "x".repeat(1200) + rule + "y".repeat(330);
+    const stop = { decision: "Proceed", why: prefix + "Only the base passed." };
+    const design = { decision: "Compare runs", why };
     analyze(retro, {
       ...io,
       data: (id) => ({
         ...io.data(id),
         approvalTerms,
         doneWhen: prefix + "Record both results",
-        decisions: [{ ...batch("lead", "f-000030"), decisions }],
+        decisions: [
+          { ...batch("architect", "f-000029"), decisions: [design] },
+          { ...batch("lead", "f-000030"), decisions: [stop, stop, stop, stop] },
+          { ...batch("builder", "f-000031"), decisions: [stop] },
+        ],
       }),
       interview: () => prefix + "I corrected the second result",
       ask(prompt, context) {
@@ -146,10 +150,12 @@ describe("investigation evidence", () => {
         expect(text).toHaveLength(1200);
         expect(text).not.toContain("privateprivate");
         expect(input).toHaveProperty(
-          "decisions.0.choices.0.why",
+          "decisions.2.choices.0.why",
           expect.stringMatching(/^Start here .*\[omitted\].*Only the base passed\.$/u),
         );
-        expect(input).toHaveProperty("decisions.0.choices.0.why.length", 280);
+        expect(input).toHaveProperty("decisions.0.choices.0.why", expect.stringContaining(rule));
+        expect(input).toHaveProperty("decisions.1.choices.3.why.length", 326);
+        expect(input).toHaveProperty("decisions.2.choices.0.why.length", 1306);
         if ("basis" in context) {
           expect(input["response"]).toMatch(
             /^Start here .*\[omitted\].*I corrected the second result$/u,

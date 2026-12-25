@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.77.22](https://github.com/aitoroses/telar-guild/compare/v0.77.21...v0.77.22) (2026-12-25)
+
+
+### Bug Fixes
+
+* **retro:** show the recorded turn cost and earlier shares in the summary ([#676](https://github.com/aitoroses/telar-guild/issues/676)) ([853c38a](https://github.com/aitoroses/telar-guild/commit/853c38a97fbf89b4ae8f370af54adb807030dc25))
+
 ## [0.77.21](https://github.com/aitoroses/telar-guild/compare/v0.77.20...v0.77.21) (2026-12-25)
 
 

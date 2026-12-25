@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.77.12](https://github.com/aitoroses/telar-guild/compare/v0.77.11...v0.77.12) (2026-12-25)
+
+
+### Bug Fixes
+
+* label subtotals by case when closing conversations ([a553ad3](https://github.com/aitoroses/telar-guild/commit/a553ad30a95c2f92ed99b1ad9ccbd6bb1365f0b0))
+* label subtotals by case when closing conversations ([35608da](https://github.com/aitoroses/telar-guild/commit/35608da3a72cf17654b12978931e6e3c7300c1f0))
+
 ## [0.77.11](https://github.com/aitoroses/telar-guild/compare/v0.77.10...v0.77.11) (2026-12-25)
 
 

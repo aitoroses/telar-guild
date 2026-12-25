@@ -185,7 +185,9 @@ Check the suggested area, project, outcome and work fact against the trail. Conf
 
 The investigator reads `telar query retro-window alpha OUTCOME --limit 0 --json`, locates `targetWork` in the turn list and follows [the interview procedure](../../skills/guild/improvements.md#retro). A completed report records what the participant could see, what the assignment required and what the project provided. If isolated continuation is unavailable, use records and identify the gap. A schedule or interview permission alone cannot start a session.
 
-For a specific turn, the analyst also receives its result, its share of the outcome's cost and a subtotal for earlier work records on that outcome. The last two earlier entries show which roles contributed to that subtotal. For example, if the records show $3 before the selected turn, $1 for it and $2 later, the final $6 already includes all three. The earlier subtotal is unknown if any earlier price is missing or there are no earlier records. Turns can overlap. Check what the participant actually saw before judging a budget decision. Use [the investigation cost](#check-spend-before-another-turn) for shared coordination.
+For a specific turn, the worker puts the turn's cost share and the subtotal of earlier work records in the summary the chief reads. The last two earlier entries identify the roles and charges already included in that subtotal. For example, if the records show $3 before the selected turn, $1 for it and $2 later, the final $6 already includes all three. A missing price makes the earlier subtotal unknown. When there are no earlier records the summary says so.
+
+The analyst also receives the turn's result. Turns can overlap. Check which charges were recorded before the decision and what the participant could see before judging a budget decision. Use [the investigation cost](#check-spend-before-another-turn) for shared coordination.
 
 ### Interview a participant
 

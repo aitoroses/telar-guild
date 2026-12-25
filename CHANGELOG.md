@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.78.3](https://github.com/aitoroses/telar-guild/compare/v0.78.2...v0.78.3) (2026-12-25)
+
+
+### Bug Fixes
+
+* **builder:** require evidence before dismissing a control as unreachable ([#687](https://github.com/aitoroses/telar-guild/issues/687)) ([e89645c](https://github.com/aitoroses/telar-guild/commit/e89645cf2e2819415ce89f70047fc6b543684cd2))
+
 ## [0.78.2](https://github.com/aitoroses/telar-guild/compare/v0.78.1...v0.78.2) (2026-12-25)
 
 

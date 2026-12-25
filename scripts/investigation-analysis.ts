@@ -189,6 +189,20 @@ function duration(ms: unknown) {
   return typeof ms === "number" && Number.isSafeInteger(ms) && ms >= 0 ? ms : null;
 }
 
+function consultationAsk(data: Row) {
+  const fact = brief(data["ask"]);
+  const role = brief(data["asker"]);
+  if (!/^f-\d+$/u.test(fact) || !["builder", "reviewer", "verifier"].includes(role))
+    return undefined;
+  const questions = list(data["questions"]);
+  const limit = questions.length > 1 ? briefLimit / 2 : briefLimit;
+  const prompts = questions
+    .slice(0, 2)
+    .map((q) => excerpt(q["prompt"], limit))
+    .filter(Boolean);
+  return prompts.length ? { fact, role, prompts, total: questions.length } : undefined;
+}
+
 function linkedDecisions(ids: unknown, project: string, io: InvestigationIO, closures: Row[] = []) {
   if (!Array.isArray(ids)) return [];
   return ids.slice(-2).flatMap((id: unknown) => {
@@ -211,12 +225,13 @@ function linkedDecisions(ids: unknown, project: string, io: InvestigationIO, clo
           id,
           state,
           ...(question ? { question } : {}),
+          ask: consultationAsk(data),
           closure,
           decisions: trajectory(list(data["decisions"]).slice(-2), 2),
         },
       ];
     } catch {
-      return [{ id, state: "unknown", closure: undefined, decisions: [] }];
+      return [{ id, state: "unknown", ask: undefined, closure: undefined, decisions: [] }];
     }
   });
 }
@@ -273,7 +288,7 @@ function take(source: Row, names: string[]): Record<string, string> {
 }
 
 const retroGoal =
-  "Retro improves the decisions agents make. Compare the assignment with proof for each round. Only earlierFindings document what readers reported. The lead can add separate requests. A missing proof does not imply missing instructions. The submission describes only its own round. Keep later corrections and CI results separate from what was known at submission and review. Zero lines alone cannot prove there was no change. Leave integration hashes and citations to the worker. A merge decision alone proves only intent. For disputed decisions prefer the role and fact in consultations over later accounts. Leave attribution open when records are missing. Excerpts are partial. recordedOutcomeUsd covers recorded work on this outcome and its descendants only. Null means unknown. Name one actionable improvement in the project, role, or tooling if supported.";
+  "Retro improves the decisions agents make. Compare the assignment with proof for each round. Only earlierFindings document what readers reported. The lead can add separate requests. A missing proof does not imply missing instructions. The submission describes only its own round. Keep later corrections and CI results separate from what was known at submission and review. Zero lines alone cannot prove there was no change. Leave integration hashes and citations to the worker. A merge decision alone proves only intent. Use the original consultation prompts for stated reasons and the recorded decisions for the reply. Keep both separate from later accounts. Leave attribution open when records are missing. Excerpts are partial. recordedOutcomeUsd covers recorded work on this outcome and its descendants only. Null means unknown. Name one actionable improvement in the project, role, or tooling if supported.";
 const gardenGoal =
   "Garden reduces the decisions agents need to make. Find a choice code structure, types or fast deterministic tooling could remove. Cite the revision and a measured observation from the supplied data. Never claim to have run a test. Propose a falsifiable experiment only if supported.";
 
@@ -587,7 +602,19 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     findings,
     requests,
   );
-  const consultations = retro ? linkedDecisions(chosen["consults"], project, io) : [];
+  const consults = chosen["consults"];
+  const named = Array.isArray(consults)
+    ? consults.filter((ref: unknown) => typeof ref === "string" && requested.has(ref))
+    : [];
+  const consultations = retro ? linkedDecisions(named.length ? named : consults, project, io) : [];
+  for (const { id: consult, ask } of consultations) {
+    if (ask)
+      evidence.push({
+        kind: "fact",
+        id: ask.fact,
+        title: consult + " · " + ask.role + " question",
+      });
+  }
   const escalations = retro
     ? linkedDecisions(chosen["escalations"], project, io, list(chosen["escalationClosures"]))
     : [];
@@ -683,6 +710,11 @@ export function analyze(task: Row, io: InvestigationIO): Row {
         role: turn["role"],
         result: turn["result"],
         // Ask before showing how the readers and the lead explained the correction.
+        consultations: consultations.map((link) => ({
+          id: link.id,
+          state: link.state,
+          decisions: link.decisions,
+        })),
         earlierFindings: undefined,
         leadCorrectionRequests: undefined,
         cancellation: cancellation && { fact: cancellation["fact"] },

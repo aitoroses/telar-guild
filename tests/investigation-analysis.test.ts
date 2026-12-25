@@ -708,10 +708,16 @@ describe("investigation evidence", () => {
           return { project: "other", decisions: [batch("private-role", "f-000099")] };
         return {
           project: "app",
+          ask: "f-000030",
+          asker: "builder",
+          questions: [{ prompt: "Keep /home/.../input local?", options: ["private-options"] }],
           decisions: [batch("architect", "f-000040"), batch("lead", "f-000041")],
         };
       },
       ask(prompt, context) {
+        const text = JSON.stringify(context);
+        if (prompt.includes("open question")) expect(text).not.toContain("Keep");
+        else expect(text).toContain("Keep [private path] local?");
         expect(context).toMatchObject({
           consultations: [
             {
@@ -726,6 +732,9 @@ describe("investigation evidence", () => {
         return io.ask(prompt, context);
       },
     });
+    expect(record(result["report"])["evidence"]).toContainEqual(
+      expect.objectContaining({ kind: "fact", id: "f-000030" }),
+    );
     expect(requests).toEqual([sample.case, "c-000021", "c-000022"]);
     expect(result).toHaveProperty("report.basis", "interview");
     analyze(retro, {

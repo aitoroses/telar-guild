@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.26](https://github.com/aitoroses/telar-guild/compare/v0.79.25...v0.79.26) (2026-12-26)
+
+
+### Bug Fixes
+
+* **lead:** check proof inputs for the assigned seat before Go ([01e4da4](https://github.com/aitoroses/telar-guild/commit/01e4da4e79eb3554f5a857261d9c7e7d1daac229))
+* **lead:** check proof inputs for the assigned seat before Go ([6d1b784](https://github.com/aitoroses/telar-guild/commit/6d1b7840f699be68103dd3f6f32fa8e6eddeb1aa))
+
 ## [0.79.25](https://github.com/aitoroses/telar-guild/compare/v0.79.24...v0.79.25) (2026-12-26)
 
 

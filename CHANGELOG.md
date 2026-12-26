@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.21](https://github.com/aitoroses/telar-guild/compare/v0.79.20...v0.79.21) (2026-12-26)
+
+
+### Bug Fixes
+
+* **builder:** keep assertions intact in negative controls ([9ccd383](https://github.com/aitoroses/telar-guild/commit/9ccd383d3a0005a907195a2be04ed17088af2285))
+* **builder:** keep assertions intact in negative controls ([6b0538b](https://github.com/aitoroses/telar-guild/commit/6b0538b593bd4f2e2d6d2c87de325083f39be6eb))
+
 ## [0.79.20](https://github.com/aitoroses/telar-guild/compare/v0.79.19...v0.79.20) (2026-12-26)
 
 

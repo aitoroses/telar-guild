@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.1](https://github.com/aitoroses/telar-guild/compare/v0.79.0...v0.79.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **roles:** preserve agreed checks from first submission through review ([6f65cc2](https://github.com/aitoroses/telar-guild/commit/6f65cc2837483cb0110725314e0beb61ea34917f))
+* **roles:** preserve agreed checks from first submission through review ([fa9b538](https://github.com/aitoroses/telar-guild/commit/fa9b53801e0e5010962f171801dbc80660369ceb))
+
 ## [0.79.0](https://github.com/aitoroses/telar-guild/compare/v0.78.9...v0.79.0) (2026-12-26)
 
 

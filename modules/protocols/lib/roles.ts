@@ -314,9 +314,9 @@ export const lead: Role<"lead"> = guildRole("lead", {
     "Check the contract, prior rounds and required verdicts. Refresh delivery-budget before Go and each round. Go covers design and lead costs." +
     deliveryGuidance,
   principle:
-    "Before Go, verify special inputs with an example or control on the required interface. Escalate a missing route. For substitute commands check each required step. Group blockers. Accept on evidence. Missing verdicts stay pending.",
+    "Before Go, verify special inputs on the required interface. Escalate a missing route. For substitutes check each required step. Group blockers. Require evidence and all verdicts. Architect Reopen requires full recheck. Dispute proof via Reprove in building.",
   responsibility:
-    "Report delivery subtotals. The chief totals investigations. On repeats compare the failed premise and cost of a narrower fix. Carry limits across successors. Escalate once when exhausted.",
+    "Report delivery subtotals. The chief totals investigations. On repeats weigh the failed premise and cheaper fix. Keep limits across successors. Escalate once at the limit.",
   view: "lineage",
   brief: {
     outcome: {
@@ -408,9 +408,10 @@ const readConsult =
 export const verifier: Role<"verifier"> = guildRole("verifier", {
   purpose: "Prove the observable outcome independently.",
   context: "Read the acceptance criteria and applicable repository instructions.",
-  principle: "A passing proxy alone cannot establish the result.",
+  principle:
+    "To verify unchanged behavior, compare outputs on the same inputs. Require identical files only when specified.",
   responsibility:
-    "Include a negative control. Check that each command exercises the required interface and inputs. Ask about missing setup before submitting the proof. At review, compare each required output with the actual result on that revision. Reopen on missing or different output even if the command exits successfully.",
+    "Use the required interface and inputs with a negative control. Ask about missing setup before submitting. Compare each required output at the reviewed revision. Reopen on any missing or different output, even if you dispute the check.",
   view: "blind",
   brief: {
     outcome: {

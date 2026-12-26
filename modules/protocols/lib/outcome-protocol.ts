@@ -359,7 +359,7 @@ function submissionSteps(
     step("result", {
       from: "building",
       to: "submitted",
-      guide: guide`On Reopen, cover each part of priorFindings due before Built. Record the command, revisions and expected vs actual result in decisions. Run missing checks. If blocked, Ask. At a stop, answer CannotBuild.`,
+      guide: guide`Check Go, doneWhen and each part of priorFindings due by Built. Cite command, revisions and expected vs actual in decisions. Never relax limits. Fix gaps or Ask. At a stop, answer CannotBuild.`,
       needs: [answer(builder, resultAnswer, ["Built"])],
       then: [
         ...revision,

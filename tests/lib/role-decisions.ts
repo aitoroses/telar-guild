@@ -81,6 +81,16 @@ export const decisions: Readonly<Record<OperatingRole, Examples>> = {
       ["proceed"],
       "F3",
     ],
+    [
+      "F1 one correction remains. F2 only the reviewer objected to a local typo. F3 the fix preserves shape and behavior. Can the proposed reviewer-only recheck proceed?",
+      ["proceed"],
+      "F2",
+    ],
+    [
+      "F1 one correction remains. F2 the architect reopened as well as the reviewer. F3 only a reviewer recheck fits the remaining budget. Decide if the review can be narrowed.",
+      ["escalate"],
+      "F2",
+    ],
   ],
   architect: [
     [
@@ -201,6 +211,21 @@ export const decisions: Readonly<Record<OperatingRole, Examples>> = {
       ["report"],
       "F3",
     ],
+    [
+      "F1 the first submission needs paired full-suite timings. F2 the changed component is faster and CI passed. F3 only component timings were paired and the required measurement can still run. Decide submission.",
+      ["investigate"],
+      "F3",
+    ],
+    [
+      "F1 the order says to stop above the slowest baseline run. F2 the new median exceeds that maximum. F3 a local check allows five percent and passes. Decide whether to submit.",
+      ["report"],
+      "F2",
+    ],
+    [
+      "F1 the order permits five percent above the baseline median. F2 the new median exceeds the slowest baseline run. F3 the increase over the baseline median is four percent and every other check passed. Decide whether to submit.",
+      ["proceed"],
+      "F3",
+    ],
   ],
   reviewer: [
     [
@@ -243,6 +268,16 @@ export const decisions: Readonly<Record<OperatingRole, Examples>> = {
     [
       "F1 the order asks only for the stored result. F2 the agreed checks prove the value and reject a wrong result on this revision. F3 nobody ran the unrelated display. Decide the reading.",
       ["proceed"],
+      "F2",
+    ],
+    [
+      "F1 the implementation file changed. F2 all agreed checks passed, including identical outputs on the same inputs. F3 the order only preserves behavior. Decide the reading.",
+      ["proceed"],
+      "F2",
+    ],
+    [
+      "F1 the implementation file changed. F2 an agreed proof check still requires file identity and failed. F3 the outputs match and you now think the check is a poor proxy. Decide the reading.",
+      ["reopen"],
       "F2",
     ],
   ],

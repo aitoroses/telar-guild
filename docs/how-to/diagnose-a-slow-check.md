@@ -17,7 +17,13 @@ just test --plan
 time just check
 ```
 
-Save the plan and the `[check]` lines. The local timer spans formatting,
+Save the plan, exit status and `[check]` lines. For a background run,
+collect the result from the task handle or use `wait "$pid"` in the shell
+that launched the job and saved `$!` as `pid`. A process search such as
+`pgrep -f 'just check'` can match the waiting shell itself or a different
+checkout. Report any delay collecting the result separately.
+
+The local timer spans formatting,
 lint, type checking, tests and hygiene. A notice names the recipe running
 when the total reached 60 seconds. Compare the individual durations before
 picking the slow step. The [timer decision](../adr/0140-report-slow-checks-on-the-command-that-runs-them.md)

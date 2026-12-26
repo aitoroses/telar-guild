@@ -744,6 +744,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   }
   const targetTurn = work && turn ? turnEvidence(records, turn) : undefined;
   const gardenWindow = !retro && task["mode"] === "garden";
+  const assignment = excerpt(data["doneWhen"]);
   const context = {
     project,
     repo,
@@ -762,11 +763,12 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     id,
     ...(retro ? { buildHead: revision, merged: chosen["merged"] ?? null } : { revision }),
     source,
-    assignment: excerpt(data["doneWhen"]),
+    assignment,
     limits: constraints(data["outOfScope"]),
     ...(retro
       ? {
-          approvalTerms: excerpt(data["approvalTerms"]),
+          // A short assignment can leave the actual acceptance check in the approval.
+          approvalTerms: excerpt(data["approvalTerms"], 2 * briefLimit - assignment.length),
           invariants: constraints(data["invariants"]),
           consultations,
           escalations,

@@ -468,6 +468,27 @@ describe("Investigation of an improvement outcome", () => {
 });
 
 describe("Evidence at the cut", () => {
+  it("uses spare assignment space for the acceptance check before and after the interview", () => {
+    const { io } = fixture();
+    const doneWhen = "Reject invalid orders.";
+    const check = "Change the incoming order and keep the expected result fixed.";
+    const approvalTerms = "Setup. ".repeat(210) + check + " Evidence.".repeat(90) + " Stop.";
+    const stages: boolean[] = [];
+    analyze(retro, {
+      ...io,
+      data: (id) => ({ ...io.data(id), doneWhen, approvalTerms }),
+      ask(prompt, context) {
+        stages.push("basis" in context);
+        const terms = String(record(context)["approvalTerms"]);
+        expect(context).toHaveProperty("assignment", doneWhen);
+        expect(terms).toContain(check);
+        expect(terms).toMatch(/^Setup\..*\[omitted\].*Stop\.$/u);
+        expect(terms.length + doneWhen.length).toBeLessThanOrEqual(2400);
+        return io.ask(prompt, context);
+      },
+    });
+    expect(stages).toEqual([false, true]);
+  });
   it("does not turn a line range into a different location in a decision", () => {
     const { io } = fixture();
     const before = "See ".padEnd(490, " ");

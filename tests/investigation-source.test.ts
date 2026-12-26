@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { analyze, record, type InvestigationIO } from "../scripts/investigation-analysis.ts";
-import { fixture, sample } from "./investigation-fixtures.ts";
+import { fixture, retro, sample } from "./investigation-fixtures.ts";
 
 const garden = { project: "app", ref: "team:s-000003:c-000010:gardener", repo: "api" };
 const denied = (): never => {
@@ -296,5 +296,102 @@ describe("Garden source challenges", () => {
       { revision, files: [{ path: ".github/workflows/.env", line: 1 }] },
     ])
       expect(() => analyze({ ...task, source: bad }, inputs)).toThrow("source");
+  });
+});
+
+describe("Named comparisons in the report", () => {
+  const prior = {
+    fact: "f-000081",
+    result: "Ineffective",
+    before: "9 runs on /Users/.../device",
+    after: "Same failures after delivery",
+    sampleSize: 9,
+    reason: "Only measured the first batch",
+  };
+  const entry = {
+    project: "app",
+    run: "c-000042",
+    result: prior.result,
+    reason: "approval " + "x".repeat(3000) + " stop",
+  };
+  const recent = Array.from({ length: 10 }, (_, i) => ({
+    ...entry,
+    run: "c-00010" + i,
+    reason: "other " + "x".repeat(500),
+  }));
+  it.each([garden, retro])(
+    "shares measured results after choosing the question for $ref",
+    (task) => {
+      const { io: reader } = fixture();
+      const seen: boolean[] = [];
+      const sampleSize = task === retro ? 0 : prior.sampleSize;
+      const named = {
+        ...entry,
+        assessments: [
+          { ...prior, before: "old sample" },
+          { ...prior, sampleSize },
+        ],
+      };
+      analyze(
+        { ...task, prompt: "Compare c-000042" },
+        {
+          ...reader,
+          query: ([view]) =>
+            view === "improvement-history"
+              ? [{ ...entry, project: "other", reason: "private-scope" }, ...recent, named]
+              : [sample],
+          ask(prompt, context) {
+            const history = record(context)["history"];
+            if (!Array.isArray(history)) throw new Error("Missing history");
+            const rows = history.map(record);
+            expect(rows).toHaveLength(10);
+            const first = record(rows[0]);
+            const planning = prompt.includes("open question");
+            seen.push(planning);
+            expect(first["reason"]).toMatch(/^approval .* stop$/u);
+            if (planning) expect(first).not.toHaveProperty("assessment");
+            else
+              expect(first["assessment"]).toEqual({
+                fact: prior.fact,
+                sampleSize,
+                before: "9 runs on [private path]",
+                after: prior.after,
+                reason: prior.reason,
+              });
+            expect(rows.slice(1).every((row) => !("assessment" in row))).toBe(true);
+            const used = rows.map((row) => String(row["reason"])).join("").length;
+            const extra = planning ? 0 : Object.values(record(first["assessment"])).join("").length;
+            expect(used + extra).toBeLessThanOrEqual(4200);
+            return reader.ask(prompt, context);
+          },
+        },
+      );
+      expect(seen).toEqual(task === retro ? [true, false] : [false]);
+    },
+  );
+  it("omits a comparison when the full measurement or its limits would be lost", () => {
+    for (const last of [
+      { ...prior, after: "x".repeat(4201) },
+      { ...prior, result: "Effective" },
+      { ...prior, sampleSize: -1 },
+      { ...prior, before: "" },
+    ]) {
+      const { io: reader } = fixture();
+      analyze(
+        { ...garden, prompt: "Compare c-000042" },
+        {
+          ...reader,
+          query: ([view]) =>
+            view === "improvement-history" ? [{ ...entry, assessments: [prior, last] }] : [sample],
+          ask(prompt, context) {
+            expect(record(context)["history"]).toEqual([
+              expect.objectContaining({ reason: entry.reason, result: prior.result }),
+            ]);
+            expect(JSON.stringify(context)).not.toContain("f-000081");
+            return reader.ask(prompt, context);
+          },
+        },
+      );
+    }
   });
 });

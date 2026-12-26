@@ -157,7 +157,9 @@ When Retro or Garden inspects an outcome, the worker looks for it in the project
 
 To compare another change, include its proposal fact or the ID of its investigation, improvement or delivery in the prompt. The worker selects up to ten entries. Explicit matches come first, newest first. The inspected outcome gets the next available place. Both include a short excerpt of the proposed change. Recent entries fill the remaining places.
 
-The worker shares 4,200 characters across the reasons for these decisions. Naming the comparison gives it more room for measurements and stop conditions. Recent decisions still show the beginning and end of their reasons. If `[omitted]` hides a value needed to judge the result, report the gap before claiming a gain.
+For a named comparison, look for `assessment` in the report input. It gives the chief's latest assessment fact, before and after observations, sample size and explanation. A sample size of zero indicates a qualitative check. Retro chooses its interview question before seeing this evidence.
+
+The worker shares 4,200 characters across decision reasons and assessments. It includes a named assessment only when the full comparison fits alongside a 1,200-character allowance for the original decision. Recent decisions retain the start and end of their reasons. If the assessment is missing or `[omitted]` hides a measurement, check `telar query improvement-history PROJECT --json` before claiming a gain.
 
 Long excerpts show the start and end with `[omitted]` between them. If a cut would split a word containing a number, the worker drops that whole word. This keeps a count such as `141` from appearing as `14` and keeps case IDs and line ranges intact. Check the original before treating a missing detail as a gap.
 

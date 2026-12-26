@@ -381,7 +381,13 @@ telar query improvement-history alpha --json
 
 The first query shows pending work. The second connects each proposal to its decision and any delivery and assessment. For an accepted change, follow its [outcome](../learn/work-and-roles.md#outcomes-and-orders). After delivery, check the [improvement](../learn/measures-and-health.md#improvements) for evidence of benefit, regression or an inconclusive result.
 
-If work stopped, look in `cancelledOutcomes` for the attempt. Name its case in your question to bring the proposal and its latest decision into Retro or Garden, even after a replacement. The decision can refer to the replacement. Check the original cancellation in `retro-window` for the reason that particular attempt stopped. Only the current attempt appears in `outcome`.
+In `improvement-history`, `decision` identifies the chief’s first answer to the proposal. The `reason` can change. For example, the chief can accept a proposal to speed up a check, then stop delivery when the measured gain falls within normal variation. The row can show the original acceptance alongside the reason for stopping.
+
+To check the original answer, open the investigation with `telar case <run> --data --json`. In `data.decisions`, find the entry with the same `proposal` and a `fact` equal to the history row’s `decision`. Read that entry’s `disposition` and `reason`. The first answer may have been a deferral. A problem key can recur across runs.
+
+For several Garden investigations, run `telar cases --all --protocol garden --flat --limit 0 --json` once. Check for skipped rows. Match each history row’s `project` and `run` to `data.project` and `case` before comparing decisions. Use `--protocol retro` for Retro.
+
+If work stopped, find the attempt in `cancelledOutcomes`. Name its case in your question to bring the proposal and its current status into Retro or Garden. Only the current attempt appears in `outcome`. Check the cancellation in `retro-window` for the reason that particular attempt stopped.
 
 Check each new sample against the signal. For example, a review with zero missed checks can be one observation toward a three-review criterion. Record the evidence even when Retro has no new proposal. If the sample lacks the relevant check or its result, explain the gap in the Retro summary and leave the count unchanged.
 

@@ -49,6 +49,61 @@ describe("Retro after a correction", () => {
   };
   const note = { case: first.case, title: "Incomplete comparison" };
   const head = "b".repeat(40);
+  const fixed = { title: "Check orders", status: "fixed", note: "Private details" };
+  const open = { title: "Check invoices", status: "still-open" };
+  it.each([
+    ["mixed resolutions, reordered", [open, fixed], {}, true],
+    ["all fixed and a new finding", [fixed, { ...open, status: "fixed" }], {}, true],
+    ["previous round at the same head", [open, fixed], { round: first.round }, false],
+    ["other head", [open, fixed], { head: "c".repeat(40) }, false],
+    ["other role", [open, fixed], { reader: "architect" }, false],
+    ["different verdict", [open, fixed], { caseState: "ready" }, false],
+    ["incomplete coverage", [open], {}, false],
+    ["unreadable resolution", [null, fixed], {}, false],
+    ["duplicate resolution", [fixed, fixed], {}, false],
+    ["unknown status", [fixed, { ...open, status: "maybe" }], {}, false],
+    ["different requests", [open, fixed], { priorFindings: [open] }, false],
+  ] as const)("attributes the current reviewer's answers for %s", (_, answers, patch, linked) => {
+    const { io } = fixture();
+    const priorFindings = [fixed, open].map(({ title }) => ({ title, detail: "Check both" }));
+    const verdicts = [first, { ...last, verdict: "Reopen" }];
+    const findings = [{ case: last.case, title: "Another issue" }];
+    const reads: string[] = [];
+    analyze(retro, {
+      ...io,
+      query: ([name]) => (name === "retro-window" ? [{ ...sample, verdicts, findings }] : []),
+      data(id) {
+        reads.push(id);
+        const base = { ...io.data(id), round: last.round, head, priorFindings };
+        return id === sample.case
+          ? base
+          : {
+              ...base,
+              outcome: sample.case,
+              reader: "reviewer",
+              caseState: "reopen",
+              priorResolutions: answers,
+              ...patch,
+            };
+      },
+      ask(prompt, input) {
+        const expected = priorFindings.map((item) =>
+          linked
+            ? {
+                ...item,
+                reviewerCase: last.case,
+                reviewerStatus: answers.find((answer) => answer?.title === item.title)?.status,
+              }
+            : item,
+        );
+        expect(record(input)["leadCorrectionRequests"]).toEqual(
+          "response" in input ? expected : undefined,
+        );
+        return io.ask(prompt, input);
+      },
+    });
+    expect(reads).toEqual([sample.case, last.case]);
+  });
   it.each([
     ["changed code", { head: "a".repeat(40) }, true],
     ["new proof at the same commit", { head }, true],

@@ -385,7 +385,13 @@ In `improvement-history`, `decision` identifies the chief’s first answer to th
 
 To check the original answer, open the investigation with `telar case <run> --data --json`. In `data.decisions`, find the entry with the same `proposal` and a `fact` equal to the history row’s `decision`. Read that entry’s `disposition` and `reason`. The first answer may have been a deferral. A problem key can recur across runs.
 
-For several Garden investigations, run `telar cases --all --protocol garden --flat --limit 0 --json` once. Check for skipped rows. Match each history row’s `project` and `run` to `data.project` and `case` before comparing decisions. Use `--protocol retro` for Retro.
+For several Garden investigations, fetch just the fields you need from the same installation. Replace `team` with its instance name. Use `--protocol retro` for Retro.
+
+```sh
+telar cases -i team --all --protocol garden --flat --limit 0 --fields case,project,decisions --json
+```
+
+The selected fields appear directly on each row. Match `project` and `case` to the history row’s `project` and `run` before checking `decisions`. If a match is missing, leave the original answer unknown.
 
 If work stopped, find the attempt in `cancelledOutcomes`. Name its case in your question to bring the proposal and its current status into Retro or Garden. Only the current attempt appears in `outcome`. Check the cancellation in `retro-window` for the reason that particular attempt stopped.
 

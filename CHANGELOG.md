@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.20](https://github.com/aitoroses/telar-guild/compare/v0.79.19...v0.79.20) (2026-12-26)
+
+
+### Bug Fixes
+
+* **retro:** use spare assignment space for approval conditions ([d03fd3d](https://github.com/aitoroses/telar-guild/commit/d03fd3d79b1305c2d404e1ef5016015cda7d1046))
+* **retro:** use spare assignment space for approval conditions ([421dc98](https://github.com/aitoroses/telar-guild/commit/421dc9851e41130c749894535978c4fa18947bfc))
+
 ## [0.79.19](https://github.com/aitoroses/telar-guild/compare/v0.79.18...v0.79.19) (2026-12-26)
 
 

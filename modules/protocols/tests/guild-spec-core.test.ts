@@ -700,6 +700,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       ["builder", "map each required step"],
       ["builder", "each required negative control"],
       ["builder", "each part of priorFindings"],
+      ["builder", "cite the assertion that would fail"],
       ["builder", "keep the stimulus fixed"],
       ["builder", "search tests for the error"],
       ["builder", "Prove the case unreachable"],
@@ -742,7 +743,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("259c1366c41b8df33f03f855096ee690dfdcfc19decc30dffd5266cd0e0f4b0a");
+    expect(casesHash).toBe("927c6de1d7a4cc248ceaed9fe4f50a880495bcaab822c7e59851284fe2d422fb");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["release.published"]?.observe).toBeUndefined();

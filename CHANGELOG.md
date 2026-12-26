@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.12](https://github.com/aitoroses/telar-guild/compare/v0.79.11...v0.79.12) (2026-12-26)
+
+
+### Bug Fixes
+
+* **garden:** recover source citations from referenced proposals ([155bf7a](https://github.com/aitoroses/telar-guild/commit/155bf7a3e39872823a49cb576eddcc5fc62cafdf))
+* **garden:** recover source citations from referenced proposals ([b14f8b2](https://github.com/aitoroses/telar-guild/commit/b14f8b20df6175833b27aa6bf31e5ccaccfe842b))
+
 ## [0.79.11](https://github.com/aitoroses/telar-guild/compare/v0.79.10...v0.79.11) (2026-12-26)
 
 

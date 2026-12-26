@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.5](https://github.com/aitoroses/telar-guild/compare/v0.79.4...v0.79.5) (2026-12-26)
+
+
+### Performance Improvements
+
+* **queries:** group attempts once and index investigation links ([6e08b66](https://github.com/aitoroses/telar-guild/commit/6e08b66781774f43994521cbd730197d9f28c3b3))
+* **queries:** group attempts once and index investigation links ([e956ef6](https://github.com/aitoroses/telar-guild/commit/e956ef6bb71ada9deb38e6f07b1603eb79b8eda1))
+
 ## [0.79.4](https://github.com/aitoroses/telar-guild/compare/v0.79.3...v0.79.4) (2026-12-26)
 
 

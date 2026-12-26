@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.7](https://github.com/aitoroses/telar-guild/compare/v0.79.6...v0.79.7) (2026-12-26)
+
+
+### Bug Fixes
+
+* **retro:** show the submitted report before the chief closes the run ([1efb8d0](https://github.com/aitoroses/telar-guild/commit/1efb8d0926e2923d2cde479ba24fc5a27a76e59c))
+* **retro:** show the submitted report before the chief closes the run ([49c6605](https://github.com/aitoroses/telar-guild/commit/49c660587c625fd2ad1c5d22fc9d786bcc97a63d))
+
 ## [0.79.6](https://github.com/aitoroses/telar-guild/compare/v0.79.5...v0.79.6) (2026-12-26)
 
 

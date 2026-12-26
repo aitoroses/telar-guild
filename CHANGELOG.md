@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.3](https://github.com/aitoroses/telar-guild/compare/v0.79.2...v0.79.3) (2026-12-26)
+
+
+### Bug Fixes
+
+* **garden:** pass the verified integration to the delivery reader ([447849f](https://github.com/aitoroses/telar-guild/commit/447849fff4544c49a8468768529fbb8b7057bf5c))
+* **garden:** pass the verified integration to the delivery reader ([3f1eddd](https://github.com/aitoroses/telar-guild/commit/3f1edddda579450f5e907ddcaae60f87c5f708fa))
+
 ## [0.79.2](https://github.com/aitoroses/telar-guild/compare/v0.79.1...v0.79.2) (2026-12-26)
 
 

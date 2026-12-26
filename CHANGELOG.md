@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.79.29](https://github.com/aitoroses/telar-guild/compare/v0.79.28...v0.79.29) (2026-12-26)
+
+
+### Bug Fixes
+
+* **retro:** cite the first verdict from each role ([#764](https://github.com/aitoroses/telar-guild/issues/764)) ([f3e8318](https://github.com/aitoroses/telar-guild/commit/f3e8318a62577507abf9e9b07916253fc8ab5687))
+
 ## [0.79.28](https://github.com/aitoroses/telar-guild/compare/v0.79.27...v0.79.28) (2026-12-26)
 
 

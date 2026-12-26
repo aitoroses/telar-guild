@@ -38,7 +38,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     $builder: {
       guides: {
         $o1: [
-          "Check Go, doneWhen and each part of priorFindings due by Built. Cite command, revisions and expected vs actual in decisions. Never relax limits. Fix gaps or Ask. At a stop, answer CannotBuild.",
+          "Check Go, doneWhen, approvalTerms and each part of priorFindings due by Built. Cite command, revisions and expected vs actual in decisions. Keep limits. Fix gaps or Ask. At a stop, use CannotBuild.",
         ],
       },
     },

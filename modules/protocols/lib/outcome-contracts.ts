@@ -196,7 +196,7 @@ export const proofFinding: TypeDef<ProofFinding> = t.struct(
     ),
     order: engineeringText(
       2000,
-      "The words of the order (doneWhen, invariants or outOfScope) the proof contradicts, quoted",
+      "Quote the requirement the proof contradicts, including approvalTerms where applicable",
     ),
     detail: engineeringText(2000, "How the proof misreads those words"),
   },

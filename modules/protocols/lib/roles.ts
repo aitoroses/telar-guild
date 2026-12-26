@@ -72,6 +72,7 @@ const GATE_PROMOTION_BRIEF: RoleProtocolBriefInput = Object.freeze({
   sections: [DECISIONS_SECTION],
 });
 const ACCEPTANCE_FIELDS = ["doneWhen", "approvalTerms"] as const;
+const PROOF_INPUTS = [...ACCEPTANCE_FIELDS, "invariants", "outOfScope"] as const;
 const REVIEW_FIELDS = ["extraReopenUsed", "interruptedRound", "waiverUsed"] as const;
 const EXECUTIVE_OUTCOME_BRIEF: RoleProtocolBriefInput = Object.freeze({
   fields: [
@@ -407,7 +408,7 @@ const readConsult =
 
 export const verifier: Role<"verifier"> = guildRole("verifier", {
   purpose: "Prove the observable outcome independently.",
-  context: "Read the acceptance criteria and applicable repository instructions.",
+  context: `Use the order (${PROOF_INPUTS.join(", ")}) and repository instructions. Check each applicable approval condition. Ask if it conflicts with doneWhen.`,
   principle:
     "To verify unchanged behavior, compare outputs on the same inputs. Require identical files only when specified.",
   responsibility:
@@ -419,9 +420,7 @@ export const verifier: Role<"verifier"> = guildRole("verifier", {
       fields: [
         "title",
         "project",
-        ...ACCEPTANCE_FIELDS,
-        "invariants",
-        "outOfScope",
+        ...PROOF_INPUTS,
         "proofScenarios",
         "proofChecks",
         "proofFindings",
@@ -451,7 +450,7 @@ export const verifier: Role<"verifier"> = guildRole("verifier", {
     },
   },
   guide: textGuide(
-    `You are seated only where readers is "full" and changeKind is "new-shape". While the outcome is proving, write the proof on the outcome from its doneWhen, invariants and outOfScope only, before any build exists: no head exists yet, and you never read the builder's code. Answer with scenarios, typed refs to proof scenarios that fail today and pass once the order is met, and checks, the outcome's proofChecks: each a title, a setup and a command run from the repo root, and the output expected once the order is met. Use the repository instructions and task definitions on the base revision to confirm how to run each check. Preserve the assigned environment, output locations, flags and checks. Confirm the command selects the required cases and fails on an empty selection or a failed check. Verify the exit status before shortening output. Distinguish unrelated cases excluded by a filter from skipped required cases. If the order and available commands conflict, use Ask before submitting the proof. The interface is the test surface: assert only observable behavior through the public interface, CLI, or user path (apply the named global companion skill pstack:principle-test-behavior-not-implementation when available). On your reading case, check out the named head, run every proofChecks entry, and answer ran with what you ran. Answer Ready only when every required output matches expected. Reopen with the unmet check and evidence otherwise. On a reprove, rewrite only what proofFindings name, still from the order and blind; if a finding is wrong against the order, keep the check or scenario and say why in its reply, so the readings show the disagreement to the lead beside proofFindings. Your questions go by Ask on your case, which the lead owes, never a provider dialog. ${readConsult} When your proof or reading must wait for another open case to end or an observed check to pass, declare the wait with telar wait; telar wakes you when it clears.\n\n${REPOSITORY_RULE}`,
+    `You are seated only where readers is "full" and changeKind is "new-shape". While the outcome is proving, write the proof from the order before the build. Never read the builder's code. Keep the approved inputs and thresholds. Answer with scenarios, typed refs to proof scenarios that fail today and pass once the order is met, and checks, the outcome's proofChecks: each a title, a setup and a command run from the repo root, and the output expected once the order is met. Use the repository instructions and task definitions on the base revision to confirm how to run each check. Preserve the assigned environment, output locations, flags and checks. Confirm the command selects the required cases and fails on an empty selection or a failed check. Verify the exit status before shortening output. Distinguish unrelated cases excluded by a filter from skipped required cases. If the order and available commands conflict, use Ask before submitting the proof. The interface is the test surface: assert only observable behavior through the public interface, CLI, or user path (apply the named global companion skill pstack:principle-test-behavior-not-implementation when available). On your reading case, check out the named head, run every proofChecks entry, and answer ran with what you ran. Answer Ready only when every required output matches expected. Reopen with the unmet check and evidence otherwise. On a reprove, rewrite only what proofFindings name, still from the order and blind; if a finding is wrong against the order, keep the check or scenario and say why in its reply, so the readings show the disagreement to the lead beside proofFindings. Your questions go by Ask on your case, which the lead owes, never a provider dialog. ${readConsult} When your proof or reading must wait for another open case to end or an observed check to pass, declare the wait with telar wait; telar wakes you when it clears.\n\n${REPOSITORY_RULE}`,
   ),
 });
 export const reviewer: Role<"reviewer"> = guildRole("reviewer", {

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.10](https://github.com/aitoroses/telar-guild/compare/v0.79.9...v0.79.10) (2026-12-26)
+
+
+### Bug Fixes
+
+* **retro:** keep the original finding after a clean recheck ([eb440d6](https://github.com/aitoroses/telar-guild/commit/eb440d6f548fe7313a03397b0939f27d73ba0ffb))
+* **retro:** keep the original finding after a clean recheck ([b6ca2a0](https://github.com/aitoroses/telar-guild/commit/b6ca2a0bd8b737035551872861df6c5606ee4e07))
+
 ## [0.79.9](https://github.com/aitoroses/telar-guild/compare/v0.79.8...v0.79.9) (2026-12-26)
 
 

@@ -6,8 +6,8 @@ import {
   type Row,
   brief,
   briefLimit,
-  detailLimit,
   excerpt,
+  excerptLimit,
   measuredComparison,
   prefix,
   namedReferences,
@@ -144,19 +144,24 @@ function sampleDecisions(all: Row[], requested: ReadonlySet<string>) {
 
 // Share the allowance across the batches present. A short design can put a
 // condition in the middle of its only reason. The contract allows 2000 characters.
-function trajectory(batches: Row[], slots: number) {
+function trajectory(batches: Row[], slots: number, lead?: Row) {
   return batches.map((batch) => {
     const choices = list(batch["decisions"]).slice(0, 6);
-    const limit = Math.min(
-      2000,
-      Math.floor((slots * 560) / batches.length / Math.max(1, choices.length)),
-    );
+    const decisions = choices.map((choice) => prefix(choice["decision"], 500));
+    const budget = Math.floor((slots * 560) / batches.length);
+    // The lead can put acceptance checks in the reasons for short decisions.
+    // Spend only the unused space in that record, after the interview.
+    let limit = Math.floor(budget / Math.max(1, choices.length));
+    if (batch === lead) {
+      const available = decisions.reduce((left, decision) => left + 500 - decision.length, budget);
+      limit = excerptLimit(choices, "why", available);
+    }
     return {
       fact: brief(batch["fact"]),
       role: brief(batch["role"]),
-      choices: choices.map((choice) => ({
-        decision: prefix(choice["decision"], 500),
-        why: excerpt(choice["why"], limit),
+      choices: choices.map((choice, i) => ({
+        decision: decisions[i],
+        why: excerpt(choice["why"], Math.min(2000, limit)),
       })),
     };
   });
@@ -209,7 +214,7 @@ function reviewEvidence(
   const review = reading(last);
   const resolutions = reviewerResolutions(requests, verdicts, data, last, review);
   const visible = requests.slice(-6);
-  const limit = detailLimit(visible, 6 * briefLimit);
+  const limit = excerptLimit(visible, "detail", 6 * briefLimit);
   const evidence = {
     earlierFindings: review ? reviewedFindings(rows, last, review, data["round"]) : rows,
     // A lead can put the acceptance check after the reproduction.
@@ -253,7 +258,7 @@ function reviewedFindings(rows: Row[], id: unknown, review: Row, currentRound: u
     const visible = rows.filter((row) => row["case"] === id).length;
     const details = list(review["findings"]).slice(-visible);
     if (!details.length) return rows;
-    const limit = detailLimit(details, 3 * briefLimit);
+    const limit = excerptLimit(details, "detail", 3 * briefLimit);
     const start = rows.length - details.length;
     return rows.map((row, i) => {
       const finding = details[i - start];
@@ -655,7 +660,10 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       evidence.push({ kind: "fact", id: ref, title: actor + " · " + label });
     }
   }
-  const decisions = trajectory(sampleDecisions(list(data["decisions"]), requested), 7);
+  const recordsByRole = list(data["decisions"]);
+  const batches = sampleDecisions(recordsByRole, requested);
+  const firstLead = retro && recordsByRole.find((r) => r["role"] === "lead");
+  const decisions = trajectory(batches, 7);
   const records = list(chosen["turns"]);
   const turn = participant(records, work);
   const requestedRoleDecisions = decisions
@@ -866,6 +874,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
         : ""),
     {
       ...context,
+      decisions: firstLead ? trajectory(batches, 7, firstLead) : decisions,
       ...(retro
         ? reviewEvidence(findings, verdicts, requests, chosen, data, io)
         : { earlierFindings: findings }),

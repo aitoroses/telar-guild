@@ -140,11 +140,11 @@ export function measuredComparison(
   return size <= limit ? { assessment, size } : undefined;
 }
 
-// Short details need only their actual length. Divide what remains equally
+// Short excerpts need only their actual length. Divide what remains equally
 // among longer ones. Sort lengths alone so repeated titles stay in order.
-export function detailLimit(rows: Row[], budget: number): number {
+export function excerptLimit(rows: Row[], field: "detail" | "why", budget: number): number {
   const lengths = rows.map((row) => {
-    const value = row["detail"];
+    const value = row[field];
     return typeof value === "string" ? redact(value).length : 0;
   });
   lengths.sort((a, b) => a - b);

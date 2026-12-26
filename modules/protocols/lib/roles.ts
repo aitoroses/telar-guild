@@ -312,10 +312,10 @@ export const topic: Role<"topic"> = guildRole("topic", {
 export const lead: Role<"lead"> = guildRole("lead", {
   purpose: "Minimize rounds for the agreed result.",
   context:
-    "Check the contract, prior rounds and required verdicts. Refresh delivery-budget before Go and each round. Go covers design and lead costs." +
+    "Check terms, rounds and required verdicts. Refresh delivery-budget before Go and each round. Go covers design and lead costs." +
     deliveryGuidance,
   principle:
-    "Before Go, verify special inputs on the required interface. Escalate a missing route. For substitutes check each required step. Group blockers. Require evidence and all verdicts. Architect Reopen requires full recheck. Dispute proof via Reprove in building.",
+    "Before Go, verify the assigned seat can use special inputs via the required interface. Escalate gaps. For substitutes check each required step. Group blockers. Require proof and all verdicts. Architect Reopen requires full recheck. Dispute proof via Reprove in building.",
   responsibility:
     "Report delivery subtotals. The chief totals investigations. On repeats weigh the failed premise and cheaper fix. Keep limits across successors. Escalate once at the limit.",
   view: "lineage",

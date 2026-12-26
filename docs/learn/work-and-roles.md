@@ -221,12 +221,16 @@ its purpose, evidence to inspect, decision principle and responsibility.
 Protocol steps, grants and visibility determine what it can do. A role
 description cannot grant more authority.
 
-Consider an order to show a count on a populated report. Before `Go`, the lead
-cites a supported fixture or shows one record in the existing report. The new
-count can still be absent. The builder reuses that input before and after the
-change. An empty report can prove the empty state. A verifier who needs to
-check a populated row must see that row through the requested interface.
-If the order only concerns stored values, a storage check can suffice.
+Suppose the lead sees 20 rows in a report and the builder sees none.
+The order requires the builder to show a count on a populated report.
+Before `Go`, the lead checks whether the builder can use an approved fixture
+that shows one row through the requested interface. The builder can then
+reuse it before and after the change. If the order requires live data that
+the builder cannot see, the lead raises the gap before work starts.
+
+An empty report can prove the empty state. A verifier who must check a
+populated row also needs access to one. If the order only concerns stored
+values, a storage check can suffice.
 
 When a builder claims a test protects the contents of a report, the builder
 points to the assertion that would fail if a value changed. A row count can

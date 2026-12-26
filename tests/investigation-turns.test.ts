@@ -331,3 +331,53 @@ describe("Retro turn evidence", () => {
     expect(() => analyze({ ...retro, targetWork: "f-000097" }, io)).toThrow("Wrong work");
   });
 });
+
+describe("Investigation of an improvement outcome", () => {
+  const gardener = {
+    ...retro,
+    ref: "team:s-000003:c-000010:gardener",
+    repo: "api",
+    mode: "garden",
+  };
+  const recent = Array.from({ length: 10 }, (_, i) => ({ project: "app", key: "recent-" + i }));
+  it.each([
+    { task: retro, link: { outcome: sample.case } },
+    { task: gardener, link: { outcome: sample.case } },
+    {
+      task: { ...retro, targetOutcome: sample.case, mode: "retro" },
+      link: { cancelledOutcomes: [sample.case] },
+    },
+  ])("connects $task.ref to $link even when the prompt omits the ID", ({ task, link }) => {
+    const { io } = fixture();
+    const row =
+      "cancelledOutcomes" in link
+        ? { ...sample, state: "reading", cancellation: { fact: "f-000040", reason: "Stopped" } }
+        : sample;
+    const change = "Check state before retrying";
+    analyze(
+      { ...task, prompt: "Compare with f-000050" },
+      {
+        ...io,
+        query: ([view]) =>
+          view === "improvement-history"
+            ? [
+                ...recent,
+                { project: "other", ...link, change: "private-change" },
+                { project: "app", ...link, change },
+                { project: "app", proposal: "f-000050" },
+              ]
+            : [row],
+        ask(prompt, context) {
+          const history = record(context)["history"];
+          expect(history).toHaveLength(10);
+          expect(history).toMatchObject([
+            { proposal: "f-000050" },
+            { ...link, change },
+            ...recent.slice(0, 8).map(({ key }) => ({ key })),
+          ]);
+          return io.ask(prompt, context);
+        },
+      },
+    );
+  });
+});

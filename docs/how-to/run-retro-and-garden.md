@@ -147,7 +147,9 @@ Retro compares the assignment with the proof available at each attempt. The inte
 
 If a particular decision matters to your Retro, name its fact in the prompt. For example, ask “What changed between f-000025 and f-000041?” On long outcomes the worker keeps the first two records and the final one. Up to four more slots go to the most recent decisions you named, then to other recent decisions. Both passes see the same records in time order. Naming a fact never fetches another case.
 
-To compare a previous change in Retro or Garden, include its proposal fact or the ID of its investigation, improvement or delivery in the prompt. If a withdrawn delivery has no visible outcome in `improvement-history`, use the investigation's `run` ID. The worker selects up to ten entries from the project's visible history. Named matches come first, newest first, with a short excerpt of the proposed change. Recent entries fill any remaining places. Compare the decision and result before recommending the same change.
+When Retro or Garden inspects an outcome, the worker looks for it in the project's `improvement-history`, including withdrawn attempts in `cancelledOutcomes`. You can ask “What evidence led to the stop?” without repeating the outcome ID. Check the original proposal against the decision and the result before recommending the same change.
+
+To compare another change, include its proposal fact or the ID of its investigation, improvement or delivery in the prompt. The worker selects up to ten entries. Explicit matches come first, newest first. The inspected outcome gets the next available place. Both include a short excerpt of the proposed change. Recent entries fill the remaining places.
 
 The worker shares 4,200 characters across the reasons for these decisions. Naming the comparison gives it more room for measurements and stop conditions. Recent decisions still show the beginning and end of their reasons. If `[omitted]` hides a value needed to judge the result, report the gap before claiming a gain.
 

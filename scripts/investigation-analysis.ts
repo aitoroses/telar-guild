@@ -53,12 +53,15 @@ const reasons = (entries: Row[], limit: number) =>
   entries.map((entry) => ({ ...entry, reason: excerpt(entry["reason"], limit) }));
 
 // A named comparison can predate the ten most recent proposals.
-function comparisonHistory(rows: Row[], requested: ReadonlySet<string>) {
+function comparisonHistory(rows: Row[], requested: ReadonlySet<string>, outcome: string) {
   const selected: Row[] = [];
   const recent: Row[] = [];
+  const subject = outcome && !requested.has(outcome) ? new Set([outcome]) : undefined;
+  let related: Row | undefined;
   for (const row of rows) {
-    const named = namedReferences(row, requested);
-    if (!named && recent.length === 10) continue;
+    const named = requested.size && namedReferences(row, requested);
+    const link = subject && !named && !related && namedReferences(row, subject);
+    if (!named && !link && recent.length === 10) continue;
     const entry = {
       key: brief(row["key"]),
       title: brief(row["title"]),
@@ -74,11 +77,14 @@ function comparisonHistory(rows: Row[], requested: ReadonlySet<string>) {
         change: excerpt(row["change"], 500),
       });
       if (selected.length === 10) break;
+    } else if (link) {
+      related = { ...entry, ...link, change: excerpt(row["change"], 500) };
     } else {
       recent.push(entry);
-      if (!requested.size && recent.length === 10) break;
     }
   }
+  // Keep the subject in view without taking space from explicit comparisons.
+  if (related) recent.unshift(related);
   // Share the original ten 420-character excerpts. Keep both ends of recent
   // decisions, but spend the rest on the baselines the caller asked to compare.
   const others = recent.slice(0, 10 - selected.length);
@@ -745,7 +751,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     reviewedBuild: revision && !pin ? brief(data["round"]) : undefined,
     ...(verdicts.length ? { verdicts: reviewOrder, verdictCount: verdicts.length } : {}),
     health: list(chosen["health"]).slice(0, 4),
-    history: comparisonHistory(history, requested),
+    history: comparisonHistory(history, requested, pin ? "" : id),
     recent: candidates.slice(0, 10).map((row) => ({
       id: row["case"],
       title: brief(row["title"]),

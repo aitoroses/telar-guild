@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.9](https://github.com/aitoroses/telar-guild/compare/v0.79.8...v0.79.9) (2026-12-26)
+
+
+### Bug Fixes
+
+* **garden:** compare review examples across recent deliveries ([8902a6c](https://github.com/aitoroses/telar-guild/commit/8902a6ce2ecf5895501e7f9784230910e03b44d6))
+* **garden:** compare review examples across recent deliveries ([d8374f5](https://github.com/aitoroses/telar-guild/commit/d8374f5a8d6ad607bc6df4d974e33de9e96b9049))
+
 ## [0.79.8](https://github.com/aitoroses/telar-guild/compare/v0.79.7...v0.79.8) (2026-12-26)
 
 

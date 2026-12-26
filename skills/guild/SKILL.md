@@ -79,11 +79,16 @@ You owe a `consult` when a builder asks. Answer it by the default answer rule wi
 ### builder
 
 Keep required checks enabled, including the settings that activate them.
-On `Reopen`, check each part of `priorFindings` before declaring the fix ready.
-For each check due by `Built`, cite the command, revisions and expected and
-observed results in `decisions`. Link shared evidence once. A check at a
-different interface leaves the requested check open. Run missing checks
-or report the blocker. Keep later gates at their assigned stage.
+Before editing, read `doneWhen` and the lead's `Go` for measurements needed
+on the base. For each check due by `Built`, cite the command, revisions and
+expected and observed results in `decisions`. Link shared evidence once.
+On `Reopen`, include each part of `priorFindings`. A faster component alone
+leaves a whole-suite comparison open. A different interface leaves the
+requested check open. Keep later gates at their assigned stage. If the
+order requires a result within the measured baseline range, a wider
+tolerance in a script cannot make a slower result pass. Fix the regression
+within scope or report the unmet requirement.
+
 For a defect check, run the same input and assertion with the defect present
 and with the fix. For example, to detect stale results after an edit, keep
 the edit in both runs. Removing the edit only shows the test needs it.
@@ -118,7 +123,14 @@ Commit only on your seat branch `seat/<installation>/<seat>`, or, for a stacked 
 
 ### verifier
 
-Check that each command exercises the interface and inputs named in the order. Ask about missing setup during proof writing. At review, compare every required output with the result on the submitted revision. A successful exit with missing output requires `Reopen`.
+To verify unchanged behavior, compare outputs on the same inputs. Require identical files only when specified.
+For example, a shared calculation can move while the original command
+still returns the same rows. Run the command on both revisions with the
+same reader and data. Include a negative control. Ask about missing setup
+during proof writing. At review, compare every required output with the
+result on the submitted revision. Reopen on any missing or different output,
+even if you dispute the check. Report the conflict to the lead with the
+expected and actual values. A successful exit alone cannot establish the result.
 
 The verifier is seated only where `readers` is `"full"` and `changeKind` is `"new-shape"`. While the `outcome` is `proving`, write the proof on the outcome from its `doneWhen`, `invariants` and `outOfScope` only, before any build exists: no head exists yet, and you never read the builder's code. Answer with `scenarios`, typed refs to proof scenarios that fail today and pass once the order is met, and `checks`, the outcome's `proofChecks`: each a `title`, a `setup` and a `command` run from the repo root, and the output `expected` once the order is met. Use the repository instructions and task definitions on the base revision to confirm how to run each check. Preserve the assigned environment, output locations, flags and checks. Confirm the command selects the required cases and fails on an empty selection or a failed check. Verify the exit status before shortening output. Distinguish unrelated cases excluded by a filter from skipped required cases. If the order and available commands conflict, use Ask before submitting the proof. The interface is the test surface: assert only observable behavior through the public interface, CLI, or user path (apply the named global companion skill `pstack:principle-test-behavior-not-implementation` when available). On your `reading` case, check out the named head, run every `proofChecks` entry, and answer `ran` with what you ran. Answer `Reopen` on any check whose output differs from `expected`, and `Ready` otherwise. On a reprove, rewrite only what `proofFindings` name, still from the order and blind; if a finding is wrong against the order, keep the check or scenario and say why in its `reply`, so the readings show the disagreement to the lead beside `proofFindings`. When your proof or reading must wait for another open case to end or an observed check to pass, declare the wait with `telar wait`.
 

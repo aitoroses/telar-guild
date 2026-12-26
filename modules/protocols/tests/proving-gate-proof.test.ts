@@ -75,6 +75,9 @@ describe("proving gate and convergent readings proof", () => {
       expect(text).toContain("proofChecks");
       expect(text).toContain("invariants");
       expect(text).toContain("outOfScope");
+      expect(text).toContain("compare outputs on the same inputs");
+      expect(text).toContain("Require identical files only when specified");
+      expect(text).toContain("even if you dispute the check");
     }
     for (const text of [builder, skill]) expect(text).toContain("proofChecks");
     for (const text of [reviewer, skill]) {

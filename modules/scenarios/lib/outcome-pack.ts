@@ -34,6 +34,15 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     { id: "full", overrides: { readers: "full" } },
   ]);
 
+  const submissionGuide = {
+    $builder: {
+      guides: {
+        $o1: [
+          "Check Go, doneWhen and each part of priorFindings due by Built. Cite command, revisions and expected vs actual in decisions. Never relax limits. Fix gaps or Ask. At a stop, answer CannotBuild.",
+        ],
+      },
+    },
+  };
   const story13 = driveToProving({
     id: "guild/story-13-proof-before-result",
     title:
@@ -67,6 +76,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
         expect: {
           states: { $o1: "building" },
           data: { $o1: { proofChecks: [PROOF_CHECK], priorFindings: [] } },
+          views: submissionGuide,
         },
       },
     )
@@ -106,15 +116,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
         expect: {
           states: { $o1: "building" },
           data: { $o1: { priorFindings: [FINDING] } },
-          views: {
-            $builder: {
-              guides: {
-                $o1: [
-                  "On Reopen, cover each part of priorFindings due before Built. Record the command, revisions and expected vs actual result in decisions. Run missing checks. If blocked, Ask. At a stop, answer CannotBuild.",
-                ],
-              },
-            },
-          },
+          views: submissionGuide,
         },
       },
     )

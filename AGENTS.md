@@ -67,5 +67,5 @@ blocking finding to an existing obligation and demonstrate impact. Consult
 
 The two rules below come from the repository's setup, not from an ADR:
 
-- Run `just check` before every review (setup: [telar-guild#2](https://github.com/aitoroses/telar-guild/issues/2)).
+- Run `just check` before every review ([setup](https://github.com/aitoroses/telar-guild/issues/2)). If it runs in the background, [collect its exit status from the original job](docs/how-to/diagnose-a-slow-check.md#1-read-the-plan-and-the-timing-lines).
 - Never an agent as co-author (setup: the clean-room start, [33b7450](https://github.com/aitoroses/telar-guild/commit/33b7450)).

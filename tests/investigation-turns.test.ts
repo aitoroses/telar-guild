@@ -381,3 +381,56 @@ describe("Investigation of an improvement outcome", () => {
     );
   });
 });
+
+describe("Evidence at the cut", () => {
+  it("does not turn a line range into a different location in a decision", () => {
+    const { io } = fixture();
+    const before = "See ".padEnd(490, " ");
+    const decision = before + "guide.md:156-164";
+    analyze(retro, {
+      ...io,
+      data: (id) => ({
+        ...io.data(id),
+        decisions: [{ role: "lead", fact: "f-000030", decisions: [{ decision }] }],
+      }),
+      ask(prompt, context) {
+        expect(context).toMatchObject({ decisions: [{ choices: [{ decision: before }] }] });
+        return io.ask(prompt, context);
+      },
+    });
+  });
+
+  it.each([
+    ["141", "11241,5"],
+    ["host.md:156-164", "c-001363"],
+    ["4.25%", "f-000032"],
+  ])("omits partial values in %s and %s", (left, right) => {
+    const { io } = fixture();
+    const start = "Observed ".padEnd(210 - left.length + 1, " ");
+    const end = " ms elapsed".padEnd(199 - right.length + 1, " ");
+    const reason = start + left + " more ".repeat(20) + right + end;
+    const complete =
+      " ".repeat(210 - left.length) + left + " more ".repeat(20) + right + end.slice(0, -1);
+    analyze(retro, {
+      ...io,
+      query: ([view]) =>
+        view === "improvement-history"
+          ? [
+              { project: "app", reason },
+              { project: "app", reason: complete },
+            ]
+          : [sample],
+      ask(prompt, context) {
+        const input = record(context);
+        const history = input["history"];
+        if (!Array.isArray(history)) throw new Error("Missing history");
+        const clipped = String(record(history[0])["reason"]);
+        expect(clipped.trim().replace(/ +/gu, " ")).toBe("Observed [omitted] ms elapsed");
+        const kept = String(record(history[1])["reason"]);
+        expect(kept).toContain(left + " [omitted] " + right);
+        expect(kept.length).toBeLessThanOrEqual(420);
+        return io.ask(prompt, context);
+      },
+    });
+  });
+});

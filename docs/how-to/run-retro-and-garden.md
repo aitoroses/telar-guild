@@ -153,7 +153,9 @@ To compare another change, include its proposal fact or the ID of its investigat
 
 The worker shares 4,200 characters across the reasons for these decisions. Naming the comparison gives it more room for measurements and stop conditions. Recent decisions still show the beginning and end of their reasons. If `[omitted]` hides a value needed to judge the result, report the gap before claiming a gain.
 
-Long excerpts show the start and end with `[omitted]` between them. Assignments have a 1,200-character limit and interview replies have a 3,000-character limit. The last two escalation questions get 1,200 characters each. A single question gets all 2,400. Check the original before treating a missing detail as a gap.
+Long excerpts show the start and end with `[omitted]` between them. If a cut would split a word containing a number, the worker drops that whole word. This keeps a count such as `141` from appearing as `14` and keeps case IDs and line ranges intact. Check the original before treating a missing detail as a gap.
+
+Assignments have a 1,200-character limit and interview replies have a 3,000-character limit. The last two escalation questions get 1,200 characters each. A single question gets all 2,400.
 
 Check the authorization before attributing a mistake. A lead might accept a plan in the first decision and require a prerequisite in the third. For each sampled record, the analyst keeps up to six decisions in full and shortens the reasons. Read the cited fact for further decisions and the complete reasoning.
 

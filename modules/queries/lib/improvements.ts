@@ -136,6 +136,8 @@ const review = `WHEN s.stage='closed' AND s.position=0 AND i.id IS NULL
 // fact identifies exactly one attempt across its decision, delivery and tests.
 // Start with the small set of investigations. A facts-first plan repeatedly
 // expands every case's JSON for unrelated events, even with no observations.
+// The cases projection has no parent index. Materialize the JSON join keys
+// once so SQLite can index them, and group cancelled attempts before joining.
 const proposals = (queue: boolean) => `
 WITH submitted AS MATERIALIZED (
   SELECT r.id AS run, r.parent AS area_id, r.state AS stage, r.data, p.key AS position, p.value AS finding,
@@ -166,8 +168,23 @@ observed AS (
   SELECT improvement,json_group_array(json(value) ORDER BY seq) AS observations
   FROM samples WHERE latest=1 GROUP BY improvement
 ),
+cancelled AS (
+  SELECT parent, json_group_array(id ORDER BY id) AS ids FROM cases
+  WHERE protocol='outcome' AND phase='cancelled' AND json_extract(data,'$.project')=:project
+  GROUP BY parent
+),
+rituals AS MATERIALIZED (
+  SELECT parent, id, json_extract(data,'$.improvementRun') AS run
+  FROM cases WHERE protocol='conversation'
+),
+parents AS MATERIALIZED (
+  SELECT parent, id, state, data, json_extract(data,'$.run') AS run,
+         json_extract(data,'$.proposal') AS proposal
+  FROM cases WHERE protocol='improvement' AND json_extract(data,'$.project')=:project
+),
 lifecycle AS (
   SELECT s.*, topic.id AS ritual, i.id AS improvement, i.data AS follow, o.id AS outcome, o.state AS outcomeState,
+         COALESCE(cancelled.ids,'[]') AS cancelledOutcomes,
          COALESCE(seen.observations,'[]') AS observations,
          COALESCE(i.state, s.stage) AS state,
          CASE WHEN i.state = 'due' THEN 'revisit'
@@ -178,23 +195,17 @@ lifecycle AS (
               ${queue ? review : ""}
          END AS action
   FROM submitted s
-  LEFT JOIN cases topic ON topic.id=(SELECT c.id FROM cases c
-    WHERE c.parent=s.area_id AND c.protocol='conversation'
-      AND json_extract(c.data, '$.improvementRun')=s.run LIMIT 1)
-  LEFT JOIN cases i ON i.parent = s.area_id AND i.protocol = 'improvement'
-    AND json_extract(i.data, '$.run') = s.run
-    AND json_extract(i.data, '$.proposal') = s.proposal AND json_extract(i.data, '$.project') = :project
+  LEFT JOIN cases topic ON topic.id=(SELECT c.id FROM rituals c
+    WHERE c.parent=s.area_id AND c.run=s.run LIMIT 1)
+  LEFT JOIN parents i ON i.parent=s.area_id AND i.run=s.run AND i.proposal=s.proposal
   LEFT JOIN cases o ON o.parent = i.id AND o.protocol = 'outcome' AND json_extract(o.data, '$.project') = :project
     AND o.phase != 'cancelled'
+  LEFT JOIN cancelled ON cancelled.parent=i.id
   LEFT JOIN observed seen ON seen.improvement=i.id
 )
 SELECT COALESCE(CASE action WHEN 'deliver' THEN outcome WHEN 'review' THEN ritual END, improvement, run) AS "case",
        run, ritual,
-       improvement, outcome, outcomeState,
-       (SELECT json_group_array(attempt.id ORDER BY attempt.id)
-          FROM cases attempt WHERE attempt.parent=lifecycle.improvement
-           AND attempt.protocol='outcome' AND attempt.phase='cancelled'
-           AND json_extract(attempt.data,'$.project')=:project) AS cancelledOutcomes,
+       improvement, outcome, outcomeState, cancelledOutcomes,
        CASE WHEN outcomeState='closed' THEN (
          SELECT f.seq FROM facts f WHERE f.case_id=outcome AND +f.kind='case-closed'
        ) END AS outcomeClosedSeq,

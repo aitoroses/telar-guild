@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.79.28](https://github.com/aitoroses/telar-guild/compare/v0.79.27...v0.79.28) (2026-12-26)
+
+
+### Bug Fixes
+
+* **retro:** retain acceptance checks in the lead’s reasons ([#762](https://github.com/aitoroses/telar-guild/issues/762)) ([b9fae46](https://github.com/aitoroses/telar-guild/commit/b9fae4653e4556ee8f6d086cc70fcc98daeb8fbf))
+
 ## [0.79.27](https://github.com/aitoroses/telar-guild/compare/v0.79.26...v0.79.27) (2026-12-26)
 
 

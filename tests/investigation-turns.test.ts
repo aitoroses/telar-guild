@@ -3,6 +3,36 @@ import { analyze, record } from "../scripts/investigation-analysis.ts";
 import { fixture, retro, sample } from "./investigation-fixtures.ts";
 
 describe("Retro after a correction", () => {
+  it.each([1, 4, 7])("keeps the acceptance step at the end of %i lead requests", (count) => {
+    const { io } = fixture();
+    const priorFindings = Array.from({ length: count }, (_, i) => ({
+      title: `Check ${i}`,
+      detail: "Observed ".padEnd(1500, "x") + " Run the printed command. See /home/.../file",
+    }));
+    const steps: string[] = [];
+    analyze(retro, {
+      ...io,
+      data: (id) => ({ ...io.data(id), priorFindings }),
+      ask(prompt, context) {
+        const requests = record(context)["leadCorrectionRequests"];
+        if ("response" in context) {
+          steps.push("report");
+          const end = " Run the printed command. See [private path]";
+          const detail =
+            count > 6
+              ? "Observed ".padEnd(600, "x") + " [omitted] " + end.padStart(589, "x")
+              : "Observed ".padEnd(1500, "x") + end;
+          expect(requests).toEqual(priorFindings.slice(-6).map(({ title }) => ({ title, detail })));
+        } else {
+          steps.push("question");
+          expect(requests).toBeUndefined();
+        }
+        return io.ask(prompt, context);
+      },
+    });
+    expect(steps).toEqual(["question", "report"]);
+  });
+
   const first = {
     case: "c-000020",
     reader: "reviewer",

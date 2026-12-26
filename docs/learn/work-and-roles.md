@@ -69,6 +69,35 @@ Each such answer appends one record to the `decisions` field of the case it answ
 
 `telar query decisions <case>` lists decisions on one case, newest first, bounded to 50 rows by default; pass `--limit 0` for all rows, `--fields why` for rationale previews, and `--json` for untruncated values. A record written before decisions were typed reads its `rationale` as `why` ([ADR 0084](../adr/0084-decisions-are-typed-answer-fields-recorded-on-their-own-case.md)).
 
+### Before the lead gives Go
+
+The compact brief previews up to three decisions. A design may have more, and the
+preview omits the reasons. For example, a plan to compare two commands may
+look sufficient until the approval requires both runs to start with an empty
+cache. Check the full order and the architect's reasons before committing the
+builder's time.
+
+If you need to recover the design, run `telar case <id> --data`. To read just
+the order, design and decisions with `jq`, use the outcome ID in place of
+`c-000042`.
+
+```sh
+telar case c-000042 --data --json | jq -e '
+select(.protocol == "outcome" and .phase == "open" and .state == "shaped") | {
+  case, phase, state,
+  order: (.data | {
+    title, project, doneWhen, approvalTerms, subtraction, specRef,
+    summary, removes, plan, estimatedLines, sizeReference, changeKind,
+    invariants, outOfScope, priorFindings, decisions
+  })
+}'
+```
+
+The filter returns no order if the outcome is no longer open and shaped.
+Check the ID before acting. If an older Retro or Garden order lacks
+`approvalTerms`, [check the original approval](../how-to/run-retro-and-garden.md#decide-and-measure).
+Refresh the delivery budget separately before giving `Go`.
+
 ## Consults
 
 A question a seat asks through its provider dialog waits for a person to click, and its case waits with it. So no seat asks that way: every question goes through the seat's own answer.

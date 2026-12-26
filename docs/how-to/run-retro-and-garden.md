@@ -182,8 +182,9 @@ The reference worker can interview a builder, reviewer or verifier on a closed s
 When a participant responds, `Interview check` carries the analyst's comparison with the records into the summary the chief reads. The worker keeps the recollection in the interview note. A missing check mentioned only in the interview remains unverified until someone compares the original and delivered artifacts.
 
 Read `Reviews` in recorded order. Each verdict links to its case and answer fact.
-The summary keeps the first four and last four verdicts plus the first reviewer
-verdict. An ellipsis marks a gap. Use `retro-window` for the full sequence.
+The summary keeps the first four and last four verdicts plus the first verdict
+from each role. Retro cites those first verdicts in proposals and observations.
+An ellipsis marks a gap. Use `retro-window` for the full sequence.
 The worker lists up to three recent finding titles with their reading cases
 and up to three requests from the lead separately. It shortens titles over
 100 characters. In the summary and interview verification, it replaces
@@ -399,7 +400,9 @@ If work stopped, find the attempt in `cancelledOutcomes`. Name its case in your 
 
 Check each new sample against the signal. For example, a review with zero missed checks can be one observation toward a three-review criterion. Record the evidence even when Retro has no new proposal. If the sample lacks the relevant check or its result, explain the gap in the Retro summary and leave the count unchanged.
 
-For a signal about the first review, read `verdicts` in `retro-window`. The entries follow the order of recorded answers, even when timestamps tie. Find the first entry with `reader` set to `reviewer`. Its `round` identifies the build and its `fact` links to the verdict. A later approval can follow a reopening. Check which evidence was available at each step.
+For a signal about a first verdict, read `verdicts` in `retro-window`. The entries follow the order of recorded answers, even when timestamps tie. Find the first entry whose `reader` matches the role in the signal. Its `round` identifies the build and its `fact` links to the verdict. A later approval can follow a reopening. Check which evidence was available at each step.
+
+For example, suppose a verifier accepted an aggregate check in four rounds of one delivery. To measure the first verifier decision per delivery, use only the first of those four decisions for the baseline. A later delivery with only a reviewer provides no verifier sample. If the criterion applies across roles, report which roles contributed and limit the conclusion to those observed.
 
 The report can include details from the last reading that raised a finding. If a later reading passed without findings, look for `reviewedHead` next to the earlier detail. It identifies the revision that the finding describes. Even when the commit stayed the same, a later round may have supplied a missing measurement. Check that round before treating the finding as unresolved.
 

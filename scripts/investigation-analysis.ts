@@ -530,15 +530,24 @@ const titles = (rows: Row[], label: string, reading: boolean) => {
 // A lead can adopt one finding and add another. Keep the two sources separate
 // even when the analyst credits both to the same reading.
 function reviewHistory(verdicts: Row[], findings: Row[], requests: Row[]) {
-  const firstReviewer = verdicts.find((v) => v["reader"] === "reviewer");
+  // A verifier can accept a proof while a reviewer reopens the same build.
+  const unseen = new Set(["reviewer", "verifier", "architect"]);
+  const firstVerdicts = [];
   const reviewOrder = [];
   const labels = [];
   for (const [i, v] of verdicts.entries()) {
-    if (i >= 4 && i < verdicts.length - 4 && v !== firstReviewer) {
+    const first = unseen.delete(brief(v["reader"]));
+    if (i >= 4 && i < verdicts.length - 4 && !first) {
       if (labels.at(-1) !== "…") labels.push("…");
       continue;
     }
     const row = take(v, ["case", "reader", "round", "fact", "verdict"]);
+    if (first)
+      firstVerdicts.push({
+        kind: "fact",
+        id: row["fact"],
+        title: `First ${row["reader"]} verdict · ${row["verdict"]}`,
+      });
     reviewOrder.push(row);
     labels.push(`${row["reader"]} ${row["verdict"]} (${row["case"]}, ${row["fact"]})`);
   }
@@ -546,7 +555,7 @@ function reviewHistory(verdicts: Row[], findings: Row[], requests: Row[]) {
   const reviews = labels.length ? ` Reviews · ${labels.join(" → ")}.` : "";
   const sources = titles(findings, "Findings", true) + titles(requests, "Lead requests", false);
   const analysis = (value: string) => deferRefs(value, refs, "[See recorded reviews.]");
-  return { firstReviewer, reviewOrder, reviews: reviews + sources, analysis };
+  return { firstVerdicts, reviewOrder, reviews: reviews + sources, analysis };
 }
 
 export function analyze(task: Row, io: InvestigationIO): Row {
@@ -690,7 +699,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       return verdict ? { ...finding, ...take(verdict, ["reader", "round"]) } : finding;
     });
   const requests = retro ? list(data["priorFindings"]) : [];
-  const { firstReviewer, reviewOrder, reviews, analysis } = reviewHistory(
+  const { firstVerdicts, reviewOrder, reviews, analysis } = reviewHistory(
     verdicts,
     findings,
     requests,
@@ -847,6 +856,9 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       note +
       " " +
       report +
+      (retro
+        ? " For review proposals, name the role and unit (outcome or round) in both baseline and signal."
+        : "") +
       (cancellation
         ? " Distinguish the reply, pendingWait (onParent=1 includes the parent) and withdrawal. Explain any gap using untilCancellationMs. Only withdrawal identifies who withdrew the outcome. A wait alone cannot prove a cycle or who prompted recovery. A quoted subtotal is historical."
         : "") +
@@ -855,7 +867,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
         : "") +
       " Compare earlierFindings to the final build and later decisions. A reopened review is not a remaining defect. Separate recollection from verified facts. Do not extrapolate multiple findings on one outcome into a trend. Cite a current gap or return proposal null. Review prior declines and assessments. For Garden require a measured code or tooling observation at the revision, never just review history." +
       (follow
-        ? " Assess one sample against follow.signal. Use verdicts in recorded order. Findings can be empty. Return observation as a string with the comparable measurement and evidence, including supported zeros. If evidence is missing or not comparable, return observation as {notComparable:string} with the reason. Do not decide overall effectiveness."
+        ? " Assess one sample against follow.signal. Use verdicts in recorded order. Match the role and unit being measured. A missing role cannot establish zero errors. Return observation as a string with the measurement and evidence. For missing or incomparable evidence return observation as {notComparable:string} with the reason. Do not decide overall effectiveness."
         : "") +
       (pin
         ? " Cite the pinned commit and lines. Verify the conditions for reuse. Separate measurements from inferences. Time until an event does not measure work inside it. A measured problem on a visible path can justify an experiment before the cause is known. Compare competing explanations with one isolated control. State what to measure before editing and when to stop. Preserve required checks. Propose a minimal change only with evidence of equivalence. A measurement alone qualifies if it can decide the next step. If neither is supported, name the gap and return proposal null. Never assume a gain or permission."
@@ -924,17 +936,11 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     const observation = result["observation"];
     if (typeof observation === "string") {
       const refs = [...evidence, { kind: "case", id: follow.delivered, title: "Delivered change" }];
-      if (firstReviewer)
-        refs.push({
-          kind: "fact",
-          id: text(firstReviewer["fact"]),
-          title: "First reviewer verdict · " + text(firstReviewer["verdict"]),
-        });
       out["observation"] = {
         improvement: follow.improvement,
         sample: id,
         observation: text(observation),
-        evidence: refs,
+        evidence: [...refs, ...firstVerdicts],
       };
     } else {
       // Older adapters allow null. Never count an unexplained omission as a sample.
@@ -984,7 +990,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       out["summary"] = "Already tracked. " + out["summary"];
       return out;
     }
-    out["proposal"] = { ...picked, evidence };
+    out["proposal"] = { ...picked, evidence: [...evidence, ...firstVerdicts] };
   }
   return out;
 }

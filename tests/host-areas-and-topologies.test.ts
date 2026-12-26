@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, inject, it } from "vitest";
 import { call } from "../installation/installation.mjs";
@@ -17,7 +17,12 @@ import {
   teamConfigSource,
 } from "./lib/host-harness.ts";
 
-const scratch = createHostScratch("host-areas-and-topologies-");
+// Exercise the session cwd assertions through a temp directory alias even on a physical volume.
+const parent = createHostScratch("host-areas-");
+const alias = path.join(parent, "alias");
+mkdirSync(path.join(parent, "real"));
+symlinkSync("real", alias, "dir");
+const scratch = createHostScratch("run-", alias);
 
 const stateRootsOf = (home: string): string =>
   path.join(home, ".local", "state", "telar", "acme", "roots");

@@ -1,5 +1,5 @@
 import { GO } from "./lib/delivery-decisions.ts";
-import { existsSync, mkdirSync, realpathSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, inject, it } from "vitest";
 import { REPOSITORY_RULE } from "../modules/primitives/index.ts";
@@ -42,7 +42,7 @@ const PREFACE_LINE = "^Work directly in this seat worktree[^\n]*\n\n";
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 describe("guild host: a role seated on guild/runtime/acp/1", () => {
-  const scratch = realpathSync(createHostScratch("host-acp-runtime-"));
+  const scratch = createHostScratch("host-acp-runtime-");
   /**
    * Seats the architect on ACP. `shared` seats it on two machine profiles, the first on an
    * exhausted account; `failover` seats it on two profiles with quota, the first answering 429.

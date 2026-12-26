@@ -22,7 +22,7 @@ export class EvidenceGap extends Error {
 }
 export interface InvestigationIO {
   query: (args: string[]) => Row[];
-  // Include the enclosing case's state as caseState when reading linked cases.
+  // Copy the enclosing case's state and phase to caseState and casePhase.
   data: (id: string) => Row;
   closedAt?: (id: string, project: string) => number | undefined;
   // Builder citations are hints. The installation still owns file policy and tree checks.

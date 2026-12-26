@@ -270,6 +270,13 @@ function consultationAsk(data: Row) {
   return prompts.length ? { fact, role, prompts, total: questions.length } : undefined;
 }
 
+function linkedState(data: Row) {
+  // Cancellation leaves the conversation in its last protocol state.
+  if (data["casePhase"] === "cancelled") return "cancelled";
+  const state = data["caseState"];
+  return state === "closed" || state === "answered" ? state : "unknown";
+}
+
 function linkedDecisions(ids: unknown, project: string, io: InvestigationIO, closures: Row[] = []) {
   if (!Array.isArray(ids)) return [];
   return ids.slice(-2).flatMap((id: unknown) => {
@@ -282,8 +289,7 @@ function linkedDecisions(ids: unknown, project: string, io: InvestigationIO, clo
         data["escalationQuestion"],
         ids.length === 1 ? 2 * briefLimit : briefLimit,
       );
-      const value = data["caseState"];
-      const state = value === "closed" || value === "answered" ? value : "unknown";
+      const state = linkedState(data);
       const last = state === "closed" ? closures.find((row) => row["case"] === id) : undefined;
       const fact = last?.["fact"];
       const reason = excerpt(last?.["reason"]);

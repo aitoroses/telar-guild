@@ -3,6 +3,48 @@ import { analyze, record } from "../scripts/investigation-analysis.ts";
 import { fixture, retro, sample } from "./investigation-fixtures.ts";
 
 describe("Retro escalation evidence", () => {
+  it("distinguishes a cancelled conversation from a missing reply in both steps", () => {
+    const { io } = fixture();
+    const id = "c-000020";
+    const missing = "c-000021";
+    const row = {
+      ...sample,
+      escalations: [id, missing],
+      escalationClosures: [{ case: id, fact: "f-000040", reason: "Not a reply" }],
+    };
+    const steps: boolean[] = [];
+    const result = analyze(retro, {
+      ...io,
+      query: ([view]) => (view === "retro-window" ? [row] : []),
+      data(key) {
+        if (key === sample.case) return io.data(key);
+        if (key === missing) throw new Error("unavailable");
+        return {
+          project: "app",
+          caseState: "talking",
+          casePhase: "cancelled",
+          escalationQuestion: "How should we proceed?",
+        };
+      },
+      ask(prompt, context) {
+        steps.push("response" in context);
+        expect(context).toMatchObject({
+          escalations: [
+            { id, state: "cancelled" },
+            { id: missing, state: "unknown" },
+          ],
+        });
+        if ("response" in context) {
+          expect(context).toHaveProperty("escalations.0.question", "How should we proceed?");
+          expect(context).toHaveProperty("escalations.0.decisions", []);
+        }
+        expect(JSON.stringify(context)).not.toContain("Not a reply");
+        return io.ask(prompt, context);
+      },
+    });
+    expect(steps).toEqual([false, true]);
+    expect(JSON.stringify(result)).not.toContain("f-000040");
+  });
   it("keeps the lead's written options when only records are available", () => {
     const { io, interviews } = fixture();
     const lead = { ...sample.turns[0], role: "lead" };

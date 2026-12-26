@@ -180,11 +180,12 @@ function reviewedFindings(rows: Row[], chosen: Row, data: Row, io: Investigation
     )
       return rows;
     // Both sequences end with this reading, in finding order. Titles can repeat.
-    // Let a single review note use the full budget so its measurements survive.
-    const maxNotes = 3;
-    const details = list(review["findings"]).slice(-maxNotes);
+    // Share the same space across the visible part of the final reading.
+    // A single note can still use the full budget for its measurements.
+    const visible = rows.filter((row) => row["case"] === id).length;
+    const details = list(review["findings"]).slice(-visible);
     if (!details.length) return rows;
-    const limit = Math.floor((maxNotes * briefLimit) / details.length);
+    const limit = Math.floor((3 * briefLimit) / details.length);
     const start = rows.length - details.length;
     return rows.map((row, i) => {
       const finding = details[i - start];

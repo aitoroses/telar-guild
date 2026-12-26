@@ -757,9 +757,11 @@ export function analyze(task: Row, io: InvestigationIO): Row {
           consultations,
           escalations,
           submission: revision ? submission(data) : undefined,
-          leadCorrectionRequests: requests.slice(-6).map((finding) => ({
+          // A lead can put the acceptance check after the reproduction.
+          // Share the same space across the requests and keep both ends.
+          leadCorrectionRequests: requests.slice(-6).map((finding, _, visible) => ({
             title: brief(finding["title"]),
-            detail: brief(finding["detail"]),
+            detail: excerpt(finding["detail"], Math.floor((6 * briefLimit) / visible.length)),
           })),
           recordedOutcomeUsd,
           outcomeElapsedMs,

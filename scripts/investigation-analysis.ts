@@ -4,9 +4,11 @@ import {
   EvidenceGap,
   type InvestigationIO,
   type Row,
+  detailLimit,
   namedReferences,
   priorLocations,
   record,
+  redact,
   reviewerResolutions,
   selectExcerpts,
   sourceRequest,
@@ -30,7 +32,6 @@ function text(value: unknown, limit = 1200): string {
 }
 
 const briefLimit = 1200;
-const redact = (input: string) => input.replace(/\/(?:home|Users)\/[^\s]+/gu, "[private path]");
 
 // A partial count, case ID or file location can still look like valid evidence.
 function boundary(terms: string, at: number, keep: "start" | "end") {
@@ -227,13 +228,14 @@ function reviewEvidence(
   const last = rows.at(-1)?.["case"];
   const review = reading(last);
   const resolutions = reviewerResolutions(requests, verdicts, data, last, review);
+  const visible = requests.slice(-6);
+  const limit = detailLimit(visible, 6 * briefLimit);
   const evidence = {
     earlierFindings: review ? reviewedFindings(rows, last, review, data["round"]) : rows,
     // A lead can put the acceptance check after the reproduction.
-    // Share the same space across the requests and keep both ends.
-    leadCorrectionRequests: requests.slice(-6).map((finding, _, visible) => ({
+    leadCorrectionRequests: visible.map((finding) => ({
       title: brief(finding["title"]),
-      detail: excerpt(finding["detail"], Math.floor((6 * briefLimit) / visible.length)),
+      detail: excerpt(finding["detail"], limit),
       ...resolutions?.get(finding["title"]),
     })),
   };
@@ -268,12 +270,10 @@ function reviewEvidence(
 function reviewedFindings(rows: Row[], id: unknown, review: Row, currentRound: unknown) {
   try {
     // Both sequences end with this reading, in finding order. Titles can repeat.
-    // Share the same space across the visible part of the final reading.
-    // A single note can still use the full budget for its measurements.
     const visible = rows.filter((row) => row["case"] === id).length;
     const details = list(review["findings"]).slice(-visible);
     if (!details.length) return rows;
-    const limit = Math.floor((3 * briefLimit) / details.length);
+    const limit = detailLimit(details, 3 * briefLimit);
     const start = rows.length - details.length;
     return rows.map((row, i) => {
       const finding = details[i - start];

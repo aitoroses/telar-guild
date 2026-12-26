@@ -228,6 +228,12 @@ change. An empty report can prove the empty state. A verifier who needs to
 check a populated row must see that row through the requested interface.
 If the order only concerns stored values, a storage check can suffice.
 
+When a builder claims a test protects the contents of a report, the builder
+points to the assertion that would fail if a value changed. A row count can
+stay the same when a value changes. If the order only asks for a one-time
+comparison, report the observed difference or match on the requested
+revisions. That comparison makes no promise about future test coverage.
+
 The [examples](../../tests/lib/role-decisions.ts) cover action, restraint and
 changed evidence for each operating role. The default tests exercise the
 scorer with known decisions and invalid alternatives. They make no model
@@ -243,7 +249,9 @@ EVAL_MODEL="$EVAL_MODEL" EVAL_USD=2.75 node tests/lib/role-experiment.ts chief-o
 
 Each call starts in an empty directory with tools disabled and the compiled
 guide. The participant sees the facts and action vocabulary. The scoring key
-stays with the evaluator. The runner reserves 0.25 USD before each call and
+stays with the evaluator. In these exercises, `proceed` takes the requested
+step now. `investigate` means a check or an in-scope fix comes first.
+The runner reserves 0.25 USD before each call and
 deducts reported usage. The limit applies per invocation. Reconcile interrupted
 calls before resuming. Keep the output private.
 

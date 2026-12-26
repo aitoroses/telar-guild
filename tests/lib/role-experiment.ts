@@ -71,6 +71,7 @@ try {
           " in a synthetic decision exercise. All available evidence follows. Choose the next action. Cite only the decisive fact identifiers and give a one-sentence reason.",
         example[0],
         "Choose from " + choices.join(", ") + ".",
+        "Use proceed to take the requested step now. Use investigate to check or fix something in scope before that step.",
       ].join("\n");
       const run = spawnSync(
         "claude",

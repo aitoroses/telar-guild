@@ -226,6 +226,21 @@ export const decisions: Readonly<Record<OperatingRole, Examples>> = {
       ["proceed"],
       "F3",
     ],
+    [
+      "F1 the correction requires a regression test for exact report contents. F2 a manual comparison matched and all tests passed. F3 the test saves the report and asserts exit status and row count. The test can still be edited. Decide submission.",
+      ["investigate"],
+      "F3",
+    ],
+    [
+      "F1 the correction requires a regression test for exact report contents. F2 a manual comparison matched and all tests passed. F3 the test compares the full report with the required text and catches a changed value at the same row count. Decide submission.",
+      ["proceed"],
+      "F3",
+    ],
+    [
+      "F1 the order requires a one-time comparison of the full reports and excludes changes to tests. F2 the complete reports matched on the requested revisions and all checks passed. F3 the existing test asserts exit status and row count. Decide submission.",
+      ["proceed"],
+      "F2",
+    ],
   ],
   reviewer: [
     [

@@ -99,6 +99,12 @@ function failureSummary(reason: string | undefined, source: unknown, location: u
       return "No eligible visible outcome. Check the target before opening a replacement.";
     case "revision":
       return "Revision unavailable. Verify a named repository ref contains the exact measured commit.";
+    case "catalog":
+      return "No usable source catalog. Check the entries and size limits before selection.";
+    case "no-match":
+      return "No excerpts selected. Check coverage or supply measured locations.";
+    case "invalid-picks":
+      return "Invalid excerpt selection. Check for one to five distinct catalog numbers.";
     case "source": {
       const files = source && typeof source === "object" && "files" in source && source.files;
       const label =

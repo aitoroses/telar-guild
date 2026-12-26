@@ -52,6 +52,8 @@ telar query garden-context alpha alpha-svc --json
 
 A final commit can fix a comment while an earlier one changed the code. Check `merged` on the closed outcome. It gives the integration commit and the fact that verified it against the submitted head and repository. It is null without a matching check that identifies one commit. Garden passes the commit to the source reader alongside the reviewed revision. A reader can compare a verified squash against its parent when both revisions have the same tree. Check which range and files the reader included before drawing conclusions. A source challenge still uses only the requested revision.
 
+When the builder reports `AlreadyMet`, Garden receives the recorded result for that round. The builder verified an existing revision. Use the last commit to understand the repository and give credit for the change only when you have separate evidence of authorship. A line count of zero alone cannot identify this outcome.
+
 Run `telar query improvements-due --json` to see the chief's suggestions. An existing area uses its history as soon as it adopts the new policy. Even after 50 deliveries, a project gets one Retro suggestion. If the area stays pinned, check the open child named by `telar check` before expecting the schedule to change.
 
 A routine Garden report can compare the selected delivery with up to nine earlier closed outcomes in the same repository. Each earlier outcome contributes at most the first finding's title and reading ID, even if the review passed. Follow the cited outcomes and check the original readings before acting. Two similar titles can describe different causes or problems that have already been fixed.

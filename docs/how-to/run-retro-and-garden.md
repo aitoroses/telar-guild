@@ -155,7 +155,9 @@ Long excerpts show the start and end with `[omitted]` between them. Assignments 
 
 Check the authorization before attributing a mistake. A lead might accept a plan in the first decision and require a prerequisite in the third. For each sampled record, the analyst keeps up to six decisions in full and shortens the reasons. Read the cited fact for further decisions and the complete reasoning.
 
-When adapting `telar case ID --data --json`, return the case data with `caseState` set from the top-level `state`. A closed escalation can have an empty `decisions` list even when the chief replied. Check `telar case ID --story --json` for the reply before concluding that a request went unanswered. Closure alone cannot establish approval.
+When adapting `telar case ID --data --json`, copy the top-level `state` and `phase` into `caseState` and `casePhase` after copying the case data. Cancellation can leave a conversation in `talking`. Retro uses the phase to mark that link as `cancelled` when planning the interview and writing the report. If the phase is missing, `talking` alone leaves the result unknown.
+
+A closed escalation can have an empty `decisions` list even when the chief replied. Check `telar case ID --story --json` for the reply before concluding that a request went unanswered. Neither closure nor cancellation establishes approval.
 
 When a builder reported a result, Retro sees its kind, total changed lines and an excerpt of the recorded check. Compare these with the decision that followed. A zero line count can also describe a change to file permissions.
 

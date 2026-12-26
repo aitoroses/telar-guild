@@ -241,6 +241,16 @@ export const decisions: Readonly<Record<OperatingRole, Examples>> = {
       ["proceed"],
       "F2",
     ],
+    [
+      "F1 prove the existing test catches a wrong destination in the emitted record. F2 the correct record passes and all other checks passed. F3 the test failed when the expected destination changed from west to east. The emitted record still said west. One more probe is allowed. Decide submission.",
+      ["investigate"],
+      "F3",
+    ],
+    [
+      "F1 prove the existing test catches a wrong destination in the emitted record. F2 the correct record passes and all other checks passed. F3 the test failed at the destination assertion when the emitted record changed from west to east. The test still expected west. One more probe is allowed. Decide submission.",
+      ["proceed"],
+      "F3",
+    ],
   ],
   reviewer: [
     [

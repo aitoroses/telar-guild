@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.18](https://github.com/aitoroses/telar-guild/compare/v0.79.17...v0.79.18) (2026-12-26)
+
+
+### Bug Fixes
+
+* **retro:** keep the acceptance check at the end of lead requests ([c9f346b](https://github.com/aitoroses/telar-guild/commit/c9f346b98292ecf66df0f290f67655444b9bf228))
+* **retro:** keep the acceptance check at the end of lead requests ([327392e](https://github.com/aitoroses/telar-guild/commit/327392ea7b914c935a70810240b3abd18daa682b))
+
 ## [0.79.17](https://github.com/aitoroses/telar-guild/compare/v0.79.16...v0.79.17) (2026-12-26)
 
 

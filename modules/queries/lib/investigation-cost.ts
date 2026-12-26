@@ -17,8 +17,15 @@ interface InvestigationCost {
   readonly otherUsd: number | null;
 }
 
-const cost: Schema.Decoder<InvestigationCost> = Schema.Struct({
-  run: Schema.NonEmptyString,
+interface ClosedInvestigationCost extends InvestigationCost {
+  readonly project: string | null;
+  readonly role: "retro" | "gardener";
+  readonly mode: string | null;
+  readonly directed: 0 | 1 | null;
+  readonly proposalCount: number | null;
+}
+
+const costFields = {
   turns: Schema.Int,
   unknownTurns: Schema.Int,
   sharedTurns: Schema.Int,
@@ -27,6 +34,19 @@ const cost: Schema.Decoder<InvestigationCost> = Schema.Struct({
   investigatorUsd: Schema.NullOr(Schema.Number),
   chiefUsd: Schema.NullOr(Schema.Number),
   otherUsd: Schema.NullOr(Schema.Number),
+};
+const cost: Schema.Decoder<InvestigationCost> = Schema.Struct({
+  run: Schema.NonEmptyString,
+  ...costFields,
+});
+const closedCost: Schema.Decoder<ClosedInvestigationCost> = Schema.Struct({
+  run: Schema.NonEmptyString,
+  project: Schema.NullOr(Schema.String),
+  role: Schema.Literals(["retro", "gardener"]),
+  mode: Schema.NullOr(Schema.String),
+  directed: Schema.NullOr(Schema.Literals([0, 1])),
+  proposalCount: Schema.NullOr(Schema.Int),
+  ...costFields,
 });
 
 // A missing binding makes every group ambiguous. A missing price affects only
@@ -41,52 +61,82 @@ const wholeGroup = (group: "investigator" | "chief" | "other") => `
 // the same seat and batch identify it uniquely. Never assign its area share.
 // No turn can serve a case before it exists. Keep the full history if the
 // opening fact of any scoped case is outside this view.
-const since = `(SELECT MIN(COALESCE(o.seq,0)) FROM scope s LEFT JOIN facts o
-  ON o.case_id=s.id AND +o.kind='case-opened')`;
-const sql = compactSql(`
+// One calculation prices a run, or every closed run when the seed is unrestricted.
+const costSql = (seed: string, metadata: string, order: string) =>
+  compactSql(`
  WITH RECURSIVE ${TRAIL_DIMENSION_CTES},${deliveryLinks}
  investigation AS (
-   SELECT id,parent FROM cases WHERE id=:case AND protocol IN ('retro','garden')
+   SELECT id,parent,protocol,data FROM cases WHERE protocol IN ('retro','garden') AND ${seed}
  ),
- scope(id) AS (
-   SELECT id FROM investigation
-   UNION SELECT c.id FROM investigation r JOIN cases c ON c.parent=r.parent
+ scope(run,id) AS (
+   SELECT id,id FROM investigation
+   UNION SELECT r.id,c.id FROM investigation r JOIN cases c ON c.parent=r.parent
      WHERE (c.protocol='conversation' AND json_extract(c.data,'$.improvementRun')=r.id)
         OR (c.protocol='improvement' AND json_extract(c.data,'$.run')=r.id)
-   UNION SELECT c.id FROM scope s JOIN cases c ON c.parent=s.id
-   UNION SELECT l.successor FROM scope s JOIN links l ON l.original=s.id
+   UNION SELECT s.run,c.id FROM scope s JOIN cases c ON c.parent=s.id
+   UNION SELECT s.run,l.successor FROM scope s JOIN links l ON l.original=s.id
  ),
- ${workTargets(since)}
+ since AS (
+   SELECT s.run,MIN(COALESCE(o.seq,0)) seq FROM scope s LEFT JOIN facts o
+     ON o.case_id=s.id AND +o.kind='case-opened' GROUP BY s.run
+ ),
+ ${workTargets("(SELECT MIN(seq) FROM since)")}
  opening AS MATERIALIZED (
-   SELECT o.seq,a.case_id area,a.at_ms,json_extract(a.payload,'$.seat_id') seat
+   SELECT r.id run,o.seq,a.case_id area,a.at_ms,json_extract(a.payload,'$.seat_id') seat
    FROM investigation r JOIN facts o ON o.case_id=r.id AND +o.kind='case-opened'
    CROSS JOIN facts a ON a.case_id=r.parent AND +a.kind='answer-recorded'
      AND a.batch_id=o.batch_id AND a.seq<o.seq AND json_extract(a.payload,'$.role')='chief-of-staff'
  ),
  opening_turn AS (
-   SELECT MAX(w.seq) seq FROM opening o CROSS JOIN work w ON w.seat=o.seat AND w.seq>o.seq
+   SELECT o.run,MAX(w.seq) seq FROM opening o CROSS JOIN work w ON w.seat=o.seat AND w.seq>o.seq
    WHERE o.area IN (SELECT value FROM json_each(w.targets))
      AND o.at_ms BETWEEN ${isoToEpochMsSql("w.started")} AND ${isoToEpochMsSql("w.ended")}
-   HAVING COUNT(*)=1
+   GROUP BY o.run HAVING COUNT(*)=1
+ ),
+ hits AS (
+   SELECT s.run,w.seq,COUNT(*) n FROM work w JOIN json_each(w.targets) t
+     JOIN scope s ON s.id=t.value JOIN since b ON b.run=s.run AND w.seq>=b.seq
+   GROUP BY s.run,w.seq
+   UNION ALL SELECT run,seq,0 FROM opening_turn
  ),
  charges AS (
-   SELECT w.seq,w.role,CASE WHEN w.role IN ('retro','gardener') THEN 'investigator'
+   SELECT h.run,w.seq,w.role,CASE WHEN w.role IN ('retro','gardener') THEN 'investigator'
                             WHEN w.role='chief-of-staff' THEN 'chief' ELSE 'other' END bucket,
           json_extract(w.readings,'$.usd') usd,
           COALESCE(json_extract(w.readings,'$.usd'),json_extract(w.readings,'$."analyst.usd"')) known,
-          NULLIF(COUNT(s.id),0) * 1.0 / json_array_length(w.targets) share
-   FROM work w JOIN json_each(w.targets) t LEFT JOIN scope s ON s.id=t.value
-   WHERE s.id IS NOT NULL OR w.seq=(SELECT seq FROM opening_turn)
-   GROUP BY w.seq
+          NULLIF(SUM(h.n),0) * 1.0 / json_array_length(w.targets) share
+   FROM hits h JOIN work w ON w.seq=h.seq
+   GROUP BY h.run,w.seq
  )
- SELECT r.id run, COUNT(c.seq) turns, COUNT(c.seq)-COUNT(c.usd) unknownTurns,
+ SELECT r.id run,${metadata}COUNT(c.seq) turns, COUNT(c.seq)-COUNT(c.usd) unknownTurns,
         COUNT(c.seq) FILTER (WHERE c.share IS NULL OR c.share<1) sharedTurns,
         SUM(c.known*c.share) linkedUsd,SUM(c.known) wholeTurnsUsd,
         ${wholeGroup("investigator")} investigatorUsd,
         ${wholeGroup("chief")} chiefUsd,
         ${wholeGroup("other")} otherUsd
- FROM investigation r LEFT JOIN charges c ON 1 GROUP BY r.id
+ FROM investigation r LEFT JOIN charges c ON c.run=r.id GROUP BY r.id${order}
 `);
+
+const columnRoles = {
+  turns: "count",
+  unknownTurns: "count",
+  sharedTurns: "count",
+  linkedUsd: "money",
+  wholeTurnsUsd: "money",
+  investigatorUsd: "money",
+  chiefUsd: "money",
+  otherUsd: "money",
+} as const;
+
+const sql = costSql("id=:case", "", "");
+const closedSql = costSql(
+  "phase='closed' AND state='closed'",
+  `json_extract(r.data,'$.project') project,
+        CASE r.protocol WHEN 'retro' THEN 'retro' ELSE 'gardener' END role,
+        json_extract(r.data,'$.mode') mode, json_extract(r.data,'$.directed') directed,
+        json_array_length(json_extract(r.data,'$.proposals')) proposalCount,`,
+  " ORDER BY r.id DESC",
+);
 
 export const investigationCost: View<InvestigationCost, { readonly case: ViewArg<string> }> =
   defineView({
@@ -102,18 +152,32 @@ export const investigationCost: View<InvestigationCost, { readonly case: ViewArg
     },
     sql,
     row: Schema.toStandardSchemaV1(cost),
-    columns: {
-      run: "id",
-      turns: "count",
-      unknownTurns: "count",
-      sharedTurns: "count",
-      linkedUsd: "money",
-      wholeTurnsUsd: "money",
-      investigatorUsd: "money",
-      chiefUsd: "money",
-      otherUsd: "money",
-    },
+    columns: { run: "id", ...columnRoles },
     show: ["run", "unknownTurns", "linkedUsd", "wholeTurnsUsd"],
     empty: "no visible investigation",
     examples: ["telar query investigation-cost c-000002"],
   });
+
+export const closedInvestigationCosts: View<
+  ClosedInvestigationCost,
+  Record<string, never>
+> = defineView({
+  name: "closed-investigation-costs",
+  summary:
+    "Visible spend of every closed Retro and Garden, one row per run, each equal to investigation-cost. Rows overlap and are never a total. Use --limit 0 --json.",
+  args: {},
+  sql: closedSql,
+  row: Schema.toStandardSchemaV1(closedCost),
+  columns: {
+    run: "id",
+    project: "text",
+    role: "text",
+    mode: "text",
+    directed: "count",
+    proposalCount: "count",
+    ...columnRoles,
+  },
+  show: ["run", "project", "role", "wholeTurnsUsd"],
+  empty: "no visible closed investigation",
+  examples: ["telar query closed-investigation-costs --limit 0 --json"],
+});

@@ -7,10 +7,12 @@ import {
   deliveryHoldsSql,
   deliveryReviews,
   gardenContext,
+  closedInvestigationCosts,
   investigationCost,
   retroWindow,
   retroParticipations,
 } from "../index.ts";
+import { closedInvestigationCostsTests } from "./lib/closed-investigation-costs.ts";
 
 type Fields = Readonly<Record<string, unknown>>;
 
@@ -85,6 +87,7 @@ function trail() {
     objectives: () => db.prepare(objectivesView({ outcome: { building: ["builder"] } }).sql).all(),
     contract: (id: string) => db.prepare(deliveryContract.sql).all({ case: id }),
     budget: (id: string) => db.prepare(deliveryBudget.sql).all({ case: id }),
+    closedCosts: () => db.prepare(closedInvestigationCosts.sql).all(),
     investigation: (id: string) => db.prepare(investigationCost.sql).all({ case: id }),
     setTime: (id: string, ms: number) =>
       db.prepare("UPDATE facts SET at_ms=? WHERE id=?").run(ms, id),
@@ -991,3 +994,5 @@ it("names an external dependency without charging its work to the order or reviv
   fact("clear", "case-wait-cleared", "order", { cause: "settled" });
   expect(objectives()).toMatchObject([{ next: "order building (builder)", evidence: "clear" }]);
 });
+
+closedInvestigationCostsTests(trail);

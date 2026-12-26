@@ -332,6 +332,16 @@ Suppose one $4 turn serves the area, Garden, the approval and a delivery. The th
 
 Report a subtotal while work is running or prices are missing. A failed investigation can include charges for rejected calls. Count those charges against the budget before deciding whether to retry. Include the final coordination turn once it finishes. Check separately for work that touched only the area, such as preparation before a run opened.
 
+To compare every closed run at once, read them in one call.
+
+```sh
+telar query closed-investigation-costs --limit 0 --json
+```
+
+Each row is a closed Retro or Garden you can see, newest first, including clean reports and declined proposals. `project`, `role`, `mode`, `directed` and `proposalCount` come with the same nine cost fields as `investigation-cost`, which stays the view for one run, open or closed. `proposalCount` is 0 for a clean report and counts a declined proposal. A field is null when the case never recorded it. Open and cancelled runs are absent. A reader sees only the runs and turns it may see, so the same reader gets the same rows from both views.
+
+Whole turns can serve several runs, so the rows overlap. Never add them up. To time the comparison on a synthetic trail, run `bash scripts/time-closed-investigation-costs.sh`. It closes 12 directed Gardens through the protocol, reads them one run at a time and in one batch call, requires identical output and prints the calls, the alternating timings and their ranges. Do not extrapolate its numbers to a larger set.
+
 ## Decide and measure
 
 You can ask for a report without starting a delivery. For a report-only request, the chief records why it is declining additional work and closes the review conversation. The proposals stay in `improvement-history`. Say explicitly if you want to keep a decision open.

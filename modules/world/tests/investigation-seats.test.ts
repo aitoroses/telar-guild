@@ -119,6 +119,20 @@ describe.each(["retro", "gardener"])("%s isolation", (role) => {
           label + " unavailable. Check the worker's file policy, repository and line number.",
       });
     }
+    for (const [reason, summary] of [
+      ["catalog", "No usable source catalog. Check the entries and size limits before selection."],
+      ["no-match", "No excerpts selected. Check coverage or supply measured locations."],
+      [
+        "invalid-picks",
+        "Invalid excerpt selection. Check for one to five distinct catalog numbers.",
+      ],
+    ]) {
+      response = { state: "failed", reason, summary: "untrusted diagnostic" };
+      expect(runner.poll({ ref, options: {} }, powers).answers?.[0]?.payload).toEqual({
+        _tag: "Blocked",
+        summary,
+      });
+    }
     response = { state: "failed", reason: "revision", summary: "untrusted diagnostic" };
     expect(runner.poll({ ref, options: {} }, powers).answers?.[0]?.payload).toEqual({
       _tag: "Blocked",
@@ -224,7 +238,7 @@ describe.each(["retro", "gardener"])("%s isolation", (role) => {
       ).answers,
     ).toBeUndefined();
     runner.end({ seat, ref, options: {} }, powers);
-    expect(operations).toEqual(["start", ...Array<string>(19).fill("poll"), "end"]);
+    expect(operations).toEqual(["start", ...Array<string>(22).fill("poll"), "end"]);
   });
 
   it("refuses direct launch before reading files, opening worktrees or starting a process", () => {

@@ -173,20 +173,21 @@ describe("Garden source challenges", () => {
       "Garden selected from catalog · src/export.ts:42",
     );
     expect(requests).toEqual(["choose", "read", "report"]);
-    for (const picks of [[], [0], [1, 1], [1.1], [2], ["1"], [{ path: "other.ts" }]]) {
-      expect(() => analyze(task, { ...inputs, ask: () => ({ picks }) })).toThrow("source");
+    for (const picks of [[], [0], [1, 1], [1.1], [2], ["1"], [{ path: "other.ts" }], null]) {
+      expect(() => analyze(task, { ...inputs, ask: () => ({ picks }) })).toThrow(
+        expect.objectContaining({ reason: picks?.length === 0 ? "no-match" : "invalid-picks" }),
+      );
     }
-    expect(() => analyze(task, { ...inputs, catalog: () => [] })).toThrow("source");
     expect(() => analyze({ ...task, prompt: "" }, inputs)).toThrow("source");
-    expect(() =>
-      analyze(task, {
-        ...inputs,
-        catalog: () => Array.from({ length: 121 }, () => ({ ...location, label: "export" })),
-      }),
-    ).toThrow("source");
-    expect(() =>
-      analyze(task, { ...inputs, catalog: () => [{ ...location, label: "x".repeat(24000) }] }),
-    ).toThrow("source");
+    for (const entries of [
+      [],
+      Array.from({ length: 121 }, () => ({ ...location, label: "export" })),
+      [{ ...location, label: "x".repeat(24000) }],
+    ]) {
+      expect(() => analyze(task, { ...inputs, catalog: () => entries })).toThrow(
+        expect.objectContaining({ reason: "catalog" }),
+      );
+    }
     expect(requests).toHaveLength(3);
   });
 

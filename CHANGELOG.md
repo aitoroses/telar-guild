@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.79.30](https://github.com/aitoroses/telar-guild/compare/v0.79.29...v0.79.30) (2026-12-26)
+
+
+### Bug Fixes
+
+* **lead:** check the full order and design before Go ([#766](https://github.com/aitoroses/telar-guild/issues/766)) ([2ad0a42](https://github.com/aitoroses/telar-guild/commit/2ad0a4271fbb50907fa9350094e6805b3f83d6d0))
+
 ## [0.79.29](https://github.com/aitoroses/telar-guild/compare/v0.79.28...v0.79.29) (2026-12-26)
 
 

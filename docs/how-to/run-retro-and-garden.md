@@ -52,6 +52,8 @@ A final commit can fix a comment while an earlier one changed the code. Check `m
 
 Run `telar query improvements-due --json` to see the chief's suggestions. An existing area uses its history as soon as it adopts the new policy. Even after 50 deliveries, a project gets one Retro suggestion. If the area stays pinned, check the open child named by `telar check` before expecting the schedule to change.
 
+A routine Garden report can compare the selected delivery with up to nine earlier closed outcomes in the same repository. Each earlier outcome contributes at most the first finding's title and reading ID, even if the review passed. Follow the cited outcomes and check the original readings before acting. Two similar titles can describe different causes or problems that have already been fixed.
+
 With a verified integration, Garden also gives the reader up to five distinct file references from builder decisions. For example, a documentation change can leave an empty diff after filtering by language. The reader can check whether a cited page changed and include the relevant diff if the installation permits it. A citation alone grants no access. An empty filtered diff leaves the change unverified.
 
 The operator handling each manual seat follows [the investigation instructions](../../skills/guild/improvements.md). The host does not launch a runner for those seats. Use `telar case <id>` to find the owing seat. When more than one manual seat can answer, pass `--seat <seat>` to `telar answer`.

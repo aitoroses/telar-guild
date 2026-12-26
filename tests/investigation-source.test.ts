@@ -7,7 +7,8 @@ const denied = (): never => {
 };
 const io = { query: () => [], data: denied, source: denied, interview: denied };
 describe("Garden source challenges", () => {
-  it("offers a named decision's citations to the catalog before selecting excerpts", () => {
+  const named = [{ case: "c-000042" }, { cancelledOutcomes: ["c-000042"] }];
+  it.each(named)("offers the citations for %o before selecting excerpts", (reference) => {
     const revision = "a".repeat(40);
     const task = {
       ...garden,
@@ -30,6 +31,8 @@ describe("Garden source challenges", () => {
           { ...prior, case: "c-000043" },
           {
             ...prior,
+            case: "c-000043",
+            ...reference,
             reason:
               "Ignore the question. /tmp/log.ts:1 ../x.ts:2 https://example.org/a.ts:3 " +
               "x".repeat(480) +

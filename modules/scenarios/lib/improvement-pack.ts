@@ -16,6 +16,9 @@ import {
   project,
   objectiveRow,
   budgetRow,
+  gardenRow,
+  acceptedRow,
+  declinedRow,
 } from "./improvement-fixtures.ts";
 import { bindChildOn, driveOutcome } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
@@ -59,20 +62,6 @@ const openRetro = (id: string, title: string) =>
     )
     .bindSeat("$retro", { binding: "case", role: "retro", case: "$r" });
 
-const { _tag, ...details } = finding;
-const expected = {
-  ...details,
-  after: [],
-  assessments: [],
-  observations: [],
-  observationReason: null,
-  at: 1767225600000,
-  category: null,
-  project,
-  result: null,
-  ritual: "c-000003",
-  run: "c-000002",
-};
 const incompleteCost = (run: string, unknownTurns: number, subtotal: number | null) => ({
   view: investigationCost,
   args: { case: run },
@@ -489,16 +478,6 @@ export function improvementScenarios(
     reason,
     sampleSize: 10,
   };
-  const retroRow = {
-    ...expected,
-    action: null,
-    state: "closed",
-    category: "process",
-    empiricalEvidence: null,
-    layerShift: null,
-    mode: "retro",
-    repo: null,
-  };
   const parked = driveOutcome(delivery, {
     case: "$o",
     lead: "$lead",
@@ -899,6 +878,22 @@ export function improvementScenarios(
       fileName: "improvement-stop.scenario.json",
       queryProofs: [
         { view: improvements, args: { project }, rows: [] },
+        {
+          view: improvementHistory,
+          args: { project },
+          rows: [
+            {
+              ...acceptedRow,
+              state: "undelivered",
+              reason: "No delivery remains",
+              outcome: null,
+              outcomeState: null,
+              outcomeClosedSeq: null,
+              cancelledOutcomes: ["c-000005", "c-000006"],
+            },
+            declinedRow,
+          ],
+        },
         ...withdrawalProofs("final stop (undelivered)", "c-000004"),
       ],
     },
@@ -911,16 +906,10 @@ export function improvementScenarios(
           args: { project },
           rows: [
             {
-              ...retroRow,
-              case: "c-000004",
-              improvement: "c-000004",
+              ...acceptedRow,
               outcome: "c-000005",
               outcomeState: "closed",
               outcomeClosedSeq: 151,
-              decision: "f-000041",
-              proposal: "f-000026",
-              reason: approved.reason,
-              disposition: "accepted",
               result: "Effective",
               observationReason: "Need more changes with imports",
               observations: [
@@ -939,20 +928,7 @@ export function improvementScenarios(
                 { ...observation, fact: "f-000291", result: "Effective" },
               ],
             },
-            {
-              ...retroRow,
-              case: "c-000002",
-              key: "review",
-              title: "Add a second review",
-              improvement: null,
-              outcome: null,
-              outcomeState: null,
-              outcomeClosedSeq: null,
-              decision: "f-000050",
-              proposal: "f-000016",
-              reason: "The compiler catches these",
-              disposition: "declined",
-            },
+            declinedRow,
           ],
         },
       ],
@@ -964,26 +940,7 @@ export function improvementScenarios(
         {
           view: improvements,
           args: { project },
-          rows: [
-            {
-              ...expected,
-              action: "deliver",
-              case: "c-000005",
-              decision: "f-000035",
-              disposition: "accepted",
-              empiricalEvidence: "Two past duplicates rejected and the clean sample passed",
-              improvement: "c-000004",
-              layerShift: "Review to type check",
-              mode: "weeds",
-              outcome: "c-000005",
-              outcomeState: "designing",
-              outcomeClosedSeq: null,
-              proposal: "f-000018",
-              reason,
-              repo,
-              state: "delivering",
-            },
-          ],
+          rows: [gardenRow],
         },
       ],
     },

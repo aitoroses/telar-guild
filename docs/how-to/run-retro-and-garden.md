@@ -359,6 +359,8 @@ telar query improvement-history alpha --json
 
 The first query shows pending work. The second connects each proposal to its decision and any delivery and assessment. For an accepted change, follow its [outcome](../learn/work-and-roles.md#outcomes-and-orders). After delivery, check the [improvement](../learn/measures-and-health.md#improvements) for evidence of benefit, regression or an inconclusive result.
 
+If work stopped, look in `cancelledOutcomes` for the attempt. Name its case in your question to bring the proposal and its latest decision into Retro or Garden, even after a replacement. The decision can refer to the replacement. Check the original cancellation in `retro-window` for the reason that particular attempt stopped. Only the current attempt appears in `outcome`.
+
 Check each new sample against the signal. For example, a review with zero missed checks can be one observation toward a three-review criterion. Record the evidence even when Retro has no new proposal. If the sample lacks the relevant check or its result, explain the gap in the Retro summary and leave the count unchanged.
 
 For a signal about the first review, read `verdicts` in `retro-window`. The entries follow the order of recorded answers, even when timestamps tie. Find the first entry with `reader` set to `reviewer`. Its `round` identifies the build and its `fact` links to the verdict. A later approval can follow a reopening. Check which evidence was available at each step.

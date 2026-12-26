@@ -1,5 +1,5 @@
 import type { View } from "telar/spec";
-import type { deliveryBudget, objectives } from "../../queries/index.ts";
+import type { deliveryBudget, improvementHistory, objectives } from "../../queries/index.ts";
 
 type Row<V> = V extends View<infer T, infer _Args> ? T : never;
 
@@ -112,3 +112,70 @@ export const comparison = {
   baseline: { grade: "miss", reason: "Accepted without checking", elapsedMs: 200 },
   candidate: { grade: "match", reason: "Cited both lines and rejected", usd: 0.01 },
 } as const;
+
+const { _tag, ...details } = finding;
+const expected = {
+  ...details,
+  after: [],
+  cancelledOutcomes: [],
+  assessments: [],
+  observations: [],
+  observationReason: null,
+  at: 1767225600000,
+  category: null,
+  project,
+  result: null,
+  ritual: "c-000003",
+  run: "c-000002",
+};
+const retroRow = {
+  ...expected,
+  action: null,
+  state: "closed",
+  outcome: null,
+  outcomeState: null,
+  outcomeClosedSeq: null,
+  category: "process",
+  empiricalEvidence: null,
+  layerShift: null,
+  mode: "retro",
+  repo: null,
+};
+export const acceptedRow: Row<typeof improvementHistory> = {
+  ...retroRow,
+  case: "c-000004",
+  improvement: "c-000004",
+  decision: "f-000041",
+  proposal: "f-000026",
+  reason: approved.reason,
+  disposition: "accepted",
+};
+export const declinedRow: Row<typeof improvementHistory> = {
+  ...retroRow,
+  case: "c-000002",
+  key: "review",
+  title: "Add a second review",
+  improvement: null,
+  decision: "f-000050",
+  proposal: "f-000016",
+  reason: "The compiler catches these",
+  disposition: "declined",
+};
+export const gardenRow: Row<typeof improvementHistory> = {
+  ...expected,
+  action: "deliver",
+  case: "c-000005",
+  decision: "f-000035",
+  disposition: "accepted",
+  empiricalEvidence: "Two past duplicates rejected and the clean sample passed",
+  improvement: "c-000004",
+  layerShift: "Review to type check",
+  mode: "weeds",
+  outcome: "c-000005",
+  outcomeState: "designing",
+  outcomeClosedSeq: null,
+  proposal: "f-000018",
+  reason: approved.decisions[0].why,
+  repo: finding.target,
+  state: "delivering",
+};

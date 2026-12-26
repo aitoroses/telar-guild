@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.11](https://github.com/aitoroses/telar-guild/compare/v0.79.10...v0.79.11) (2026-12-26)
+
+
+### Bug Fixes
+
+* **builder:** tie test coverage claims to the assertion that would fail ([9231278](https://github.com/aitoroses/telar-guild/commit/923127845c8af9a31e5d82e49d036bdd825c7af9))
+* **builder:** tie test coverage claims to the assertion that would fail ([bc27baa](https://github.com/aitoroses/telar-guild/commit/bc27baab842054effa3a4f0bb3511428bed1a811))
+
 ## [0.79.10](https://github.com/aitoroses/telar-guild/compare/v0.79.9...v0.79.10) (2026-12-26)
 
 

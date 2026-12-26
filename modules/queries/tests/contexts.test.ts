@@ -1,5 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   objectives as objectivesView,
   deliveryContract,
@@ -12,43 +11,10 @@ import {
   retroParticipations,
 } from "../index.ts";
 
-type Fields = Readonly<Record<string, unknown>>;
+import { contextTrail } from "./context-trail.ts";
 
-// Match the tables Telar exposes to views. Timestamps intentionally tie so only
-// the fact sequence can establish the retro boundary and the order of turns.
 function trail() {
-  const db = new DatabaseSync(":memory:");
-  onTestFinished(() => db.close());
-  db.exec(`
-    CREATE TABLE clock (now_ms INTEGER);INSERT INTO clock VALUES(1000);
-    CREATE TABLE spec_artifacts (cases_hash TEXT PRIMARY KEY, canonical_json TEXT);
-    CREATE TABLE cases (id TEXT PRIMARY KEY, protocol TEXT, parent TEXT, state TEXT, phase TEXT, data TEXT);
-    CREATE TABLE facts (
-      seq INTEGER PRIMARY KEY, id TEXT UNIQUE, at_ms INTEGER, kind TEXT, case_id TEXT,
-      spec_version TEXT, payload TEXT, source TEXT, ref TEXT, batch_id TEXT
-    );
-  `);
-  const fact = (id: string, kind: string, caseId: string | null, payload: Fields) => {
-    db.prepare("INSERT INTO facts VALUES (NULL, ?, 1000, ?, ?, 'spec', ?, NULL, NULL, NULL)").run(
-      id,
-      kind,
-      caseId,
-      JSON.stringify(payload),
-    );
-  };
-  const open = (id: string, protocol: string, data: Fields, parent: string | null = null) => {
-    db.prepare("INSERT INTO cases VALUES (?, ?, ?, 'active', 'open', ?)").run(
-      id,
-      protocol,
-      parent,
-      JSON.stringify(data),
-    );
-    fact(`open-${id}`, "case-opened", id, { protocol, data, parent });
-  };
-  const close = (id: string) => {
-    db.prepare("UPDATE cases SET state='closed', phase='closed' WHERE id=?").run(id);
-    fact(`close-${id}`, "case-closed", id, { state: "closed" });
-  };
+  const { db, fact, open, close } = contextTrail();
   const retro = (outcome = "all") => db.prepare(retroWindow.sql).all({ project: "alpha", outcome });
   const garden = () => db.prepare(gardenContext.sql).all({ project: "alpha", repo: "service" });
   const delivery = (id: string) => db.prepare(deliveryReviews.sql).all({ case: id });
@@ -313,36 +279,61 @@ describe("retro-window", () => {
     });
   });
 
-  it("reuses a participation report without advancing the project cursor", () => {
-    const t = trail();
-    t.open("task", "outcome", service);
-    t.close("task");
-    const report = {
-      basis: "records",
-      environment: "Fast checks",
-      assignment: "Clear",
-      project: "No docs",
-      evidence: [{ kind: "fact", id: "w", title: "Work" }],
-    };
-    t.open("r", "retro", {
-      project: "alpha",
-      targetOutcome: "task",
-      targetWork: "w",
-      summary: "Inspect project setup",
-      conclusion: "The second review already checked setup",
-    });
-    t.fact("finding", "answer-recorded", "r", { payload: { _tag: "Clean", report } });
-    t.close("r");
-    expect(t.retro().map((r) => r["case"])).toEqual(["r", "task"]);
-    expect(retroWindow.row["~standard"].validate(t.retro("task")[1])).toMatchObject({
-      value: {
-        report,
+  it.each([
+    ["Clean", "reporting"],
+    ["Submit", "triaging-1"],
+  ] as const)(
+    "shows %s to the chief by run before closure without advancing the window",
+    (tag, state) => {
+      const t = trail();
+      t.open("task", "outcome", service);
+      t.close("task");
+      const report = {
+        basis: "records",
+        environment: "Fast checks",
+        assignment: "Clear",
+        project: "No docs",
+        evidence: [{ kind: "fact", id: "w", title: "Work" }],
+      };
+      t.open("r", "retro", {
+        project: "alpha",
         targetOutcome: "task",
         targetWork: "w",
         summary: "Inspect project setup",
         conclusion: "The second review already checked setup",
-      },
-    });
+      });
+      t.fact("finding", "answer-recorded", "r", { payload: { _tag: tag, report } });
+      expect(t.retro("r")).toEqual([]);
+      t.verdict("r", state);
+      t.open("other", "retro", { project: "beta" });
+      t.verdict("other", state);
+      expect(t.retro("other")).toEqual([]);
+      expect(t.retro().map((r) => r["case"])).toEqual(["task"]);
+      expect(t.retro("task").map((r) => r["case"])).toEqual(["task"]);
+      expect(retroWindow.row["~standard"].validate(t.retro("r")[0])).toMatchObject({
+        value: { case: "r", state, report, conclusion: null, targetWork: "w" },
+      });
+      t.close("r");
+      expect(t.retro().map((r) => r["case"])).toEqual(["r", "task"]);
+      expect(retroWindow.row["~standard"].validate(t.retro("task")[1])).toMatchObject({
+        value: {
+          report,
+          targetOutcome: "task",
+          targetWork: "w",
+          summary: "Inspect project setup",
+          conclusion: "The second review already checked setup",
+        },
+      });
+    },
+  );
+  it("leaves a manual report optional and drops a withdrawn open reading", () => {
+    const t = trail();
+    t.open("run", "retro", service);
+    t.fact("answer", "answer-recorded", "run", { payload: { _tag: "Clean" } });
+    t.verdict("run", "reporting");
+    expect(t.retro("run")).toMatchObject([{ case: "run", report: null }]);
+    t.cancel("run");
+    expect(t.retro("run")).toEqual([]);
   });
   it("uses the last completed project-wide snapshot and keeps closures during that retro", () => {
     const { open, close, retro } = trail();

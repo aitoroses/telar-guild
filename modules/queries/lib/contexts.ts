@@ -305,6 +305,10 @@ const work = `${attributedWork}
     FROM attributed GROUP BY outcome_id
   ),`;
 
+// Pending reports are visible only when the caller names the Retro itself.
+const pendingReport = `c.id = :outcome AND c.phase = 'open'
+  AND (c.state = 'reporting' OR c.state GLOB 'triaging-*')`;
+
 const retroColumns = `,
   c.seq AS openedSeq,
   c.withdrawal AS cancellation,
@@ -320,7 +324,7 @@ const retroColumns = `,
   CASE WHEN c.protocol='retro' THEN json_extract(c.data,'$.targetWork') END AS targetWork,
   CASE WHEN c.protocol='retro' THEN json_extract(c.data,'$.summary') END AS summary,
   CASE WHEN c.protocol='retro' AND c.state='closed' THEN json_extract(c.data,'$.conclusion') END AS conclusion,
-  CASE WHEN c.protocol='retro' AND c.state='closed' THEN (
+  CASE WHEN c.protocol='retro' AND (c.state='closed' OR (${pendingReport})) THEN (
     SELECT json_extract(f.payload,'$.payload.report') FROM facts f
     WHERE f.case_id=c.id AND +f.kind='answer-recorded'
       AND json_extract(f.payload,'$.payload._tag') IN ('Submit','Clean')
@@ -377,7 +381,8 @@ scope AS MATERIALIZED (
   }
   WHERE cd.project = :project ${protocol === "garden" ? "AND cd.repo = :repo" : ""}
     AND ((c.protocol = 'outcome' AND ${protocol === "retro" ? retroScope : gardenScope})
-      OR (c.protocol = '${protocol}' AND (c.phase = 'closed' OR json_array_length(c.data, '$.decisions') > 0)))
+      OR (c.protocol = '${protocol}' AND (c.phase = 'closed' OR json_array_length(c.data, '$.decisions') > 0
+        ${protocol === "retro" ? `OR (${pendingReport})` : ""})))
 )
 SELECT c.id AS "case", c.project, c.repo, COALESCE(json_extract(c.data, '$.title'), c.protocol) AS title,
        c.protocol, c.state, COALESCE(c.closed_at, c.at_ms) AS at, c.closed_at - c.at_ms AS elapsedMs,
@@ -422,13 +427,12 @@ export const retroWindow: View<
   { readonly project: ViewArg<string>; readonly outcome: ViewArg<string> }
 > = defineView({
   name: "retro-window",
-  summary:
-    "Completed outcomes since the last full retro, or one outcome, with prior retro decisions",
+  summary: "Project window, a specific outcome or a named Retro report, with prior decisions",
   args: {
     project,
     outcome: {
       schema: Schema.toStandardSchemaV1(text),
-      description: "outcome id or all for the project window",
+      description: "outcome id, Retro run id for its report, or all for the project window",
     },
   },
   sql: contextSql("retro"),

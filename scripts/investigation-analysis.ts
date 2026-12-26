@@ -7,6 +7,7 @@ import {
   namedReferences,
   priorLocations,
   record,
+  reviewerResolutions,
   selectExcerpts,
   sourceRequest,
 } from "./investigation-source.ts";
@@ -185,14 +186,17 @@ function stopState(row: Row) {
   return state === "abandoned" || state === "escalation-closed" ? state : undefined;
 }
 
-function reviewEvidence(rows: Row[], verdicts: Row[], chosen: Row, data: Row, io: InvestigationIO) {
-  if (
-    (!chosen["cancellation"] && !stopState(chosen) && chosen["state"] !== "closed") ||
-    !data["round"] ||
-    !data["head"]
-  )
-    return { earlierFindings: rows };
+function reviewEvidence(
+  rows: Row[],
+  verdicts: Row[],
+  requests: Row[],
+  chosen: Row,
+  data: Row,
+  io: InvestigationIO,
+) {
+  const finished = chosen["cancellation"] || stopState(chosen) || chosen["state"] === "closed";
   function reading(id: unknown) {
+    if (!finished || !data["round"] || !data["head"]) return undefined;
     if (typeof id !== "string" || !/^c-\d+$/u.test(id)) return undefined;
     try {
       const review = io.data(id);
@@ -222,9 +226,19 @@ function reviewEvidence(rows: Row[], verdicts: Row[], chosen: Row, data: Row, io
   }
   const last = rows.at(-1)?.["case"];
   const review = reading(last);
-  const earlierFindings = review ? reviewedFindings(rows, last, review, data["round"]) : rows;
+  const resolutions = reviewerResolutions(requests, verdicts, data, last, review);
+  const evidence = {
+    earlierFindings: review ? reviewedFindings(rows, last, review, data["round"]) : rows,
+    // A lead can put the acceptance check after the reproduction.
+    // Share the same space across the requests and keep both ends.
+    leadCorrectionRequests: requests.slice(-6).map((finding, _, visible) => ({
+      title: brief(finding["title"]),
+      detail: excerpt(finding["detail"], Math.floor((6 * briefLimit) / visible.length)),
+      ...resolutions?.get(finding["title"]),
+    })),
+  };
   const verifier = verdicts.find((v) => v["reader"] === "verifier" && v["round"] === data["round"]);
-  if (!verifier) return { earlierFindings };
+  if (!verifier) return evidence;
   const id = verifier["case"];
   const proof = id === last ? review : reading(id);
   if (
@@ -232,13 +246,13 @@ function reviewEvidence(rows: Row[], verdicts: Row[], chosen: Row, data: Row, io
     proof["round"] !== data["round"] ||
     proof["caseState"] !== brief(verifier["verdict"]).toLowerCase()
   )
-    return { earlierFindings };
+    return evidence;
   // One run can cover several checks. Keep the two accounts independent.
   const checks = proof["proofChecks"];
   const ran = proof["ran"];
-  if (!Array.isArray(checks) || !Array.isArray(ran)) return { earlierFindings };
+  if (!Array.isArray(checks) || !Array.isArray(ran)) return evidence;
   return {
-    earlierFindings,
+    ...evidence,
     verifierProof: {
       case: id,
       round: data["round"],
@@ -757,12 +771,6 @@ export function analyze(task: Row, io: InvestigationIO): Row {
           consultations,
           escalations,
           submission: revision ? submission(data) : undefined,
-          // A lead can put the acceptance check after the reproduction.
-          // Share the same space across the requests and keep both ends.
-          leadCorrectionRequests: requests.slice(-6).map((finding, _, visible) => ({
-            title: brief(finding["title"]),
-            detail: excerpt(finding["detail"], Math.floor((6 * briefLimit) / visible.length)),
-          })),
           recordedOutcomeUsd,
           outcomeElapsedMs,
         }
@@ -870,7 +878,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     {
       ...context,
       ...(retro
-        ? reviewEvidence(findings, verdicts, chosen, data, io)
+        ? reviewEvidence(findings, verdicts, requests, chosen, data, io)
         : { earlierFindings: findings }),
       ...(pin
         ? {

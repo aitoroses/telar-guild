@@ -44,10 +44,78 @@ export interface InvestigationIO {
   interview: (seat: string, work: string, question: string) => string | undefined;
 }
 
+function isRecord(value: unknown): value is Row {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 export function record(value: unknown): Row {
-  if (!value || typeof value !== "object" || Array.isArray(value))
-    throw new Error("Expected an object");
+  if (!isRecord(value)) throw new Error("Expected an object");
   return Object.fromEntries(Object.entries(value));
+}
+
+type Resolution = { reviewerCase: string; reviewerStatus: "fixed" | "still-open" };
+
+// ADR 0082 matches a reviewer's answers by title within a single reading.
+// Never infer a resolution from a new finding or match a shortened title.
+export function reviewerResolutions(
+  requests: Row[],
+  verdicts: Row[],
+  outcome: Row,
+  reviewerCase: unknown,
+  reading?: Row,
+): ReadonlyMap<unknown, Resolution> | undefined {
+  const answers = reading?.["priorResolutions"];
+  const prior = reading?.["priorFindings"];
+  if (
+    !requests.length ||
+    typeof reviewerCase !== "string" ||
+    reading?.["reader"] !== "reviewer" ||
+    reading["caseState"] !== "reopen" ||
+    reading["round"] !== outcome["round"] ||
+    reading["head"] !== outcome["head"] ||
+    !Array.isArray(answers) ||
+    answers.length !== requests.length ||
+    !Array.isArray(prior) ||
+    prior.length !== requests.length
+  )
+    return undefined;
+  const matches = verdicts.filter((v) => v["case"] === reviewerCase);
+  const [verdict] = matches;
+  if (
+    matches.length !== 1 ||
+    verdict?.["reader"] !== "reviewer" ||
+    verdict["round"] !== reading["round"] ||
+    verdict["verdict"] !== "Reopen"
+  )
+    return undefined;
+
+  const titles = requests.map((row) => row["title"]);
+  const expected = new Set(titles);
+  if (
+    expected.size !== titles.length ||
+    prior.some(
+      (item: unknown, i) =>
+        !isRecord(item) ||
+        item["title"] !== titles[i] ||
+        item["detail"] !== requests[i]?.["detail"],
+    )
+  )
+    return undefined;
+  const resolutions = new Map<unknown, Resolution>();
+  for (const answer of answers) {
+    if (!isRecord(answer)) return undefined;
+    const title = answer["title"];
+    const value = answer["status"];
+    if (
+      typeof title !== "string" ||
+      !title.trim() ||
+      !expected.delete(title) ||
+      (value !== "fixed" && value !== "still-open")
+    )
+      return undefined;
+    resolutions.set(title, { reviewerCase, reviewerStatus: value });
+  }
+  return resolutions;
 }
 
 export function namedReferences(row: Row, requested: ReadonlySet<string>): Row | undefined {

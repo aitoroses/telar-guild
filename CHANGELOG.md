@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.79.0](https://github.com/aitoroses/telar-guild/compare/v0.78.9...v0.79.0) (2026-12-26)
+
+
+### Features
+
+* **queries:** show remaining deliveries before Retro and Garden ([#701](https://github.com/aitoroses/telar-guild/issues/701)) ([adfdc5a](https://github.com/aitoroses/telar-guild/commit/adfdc5adfba5012a204ef47f3ac125d54bc2ee1e))
+
 ## [0.78.9](https://github.com/aitoroses/telar-guild/compare/v0.78.8...v0.78.9) (2026-12-26)
 
 

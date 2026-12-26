@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.78.7](https://github.com/aitoroses/telar-guild/compare/v0.78.6...v0.78.7) (2026-12-26)
+
+
+### Bug Fixes
+
+* **guild:** distinguish delivery subtotals from investigation costs ([#695](https://github.com/aitoroses/telar-guild/issues/695)) ([5eaf429](https://github.com/aitoroses/telar-guild/commit/5eaf429c5a1ac5e8151a192fde55c05156ec7771))
+
 ## [0.78.6](https://github.com/aitoroses/telar-guild/compare/v0.78.5...v0.78.6) (2026-12-25)
 
 

@@ -1,5 +1,5 @@
 import { GO, REDESIGN_REASON } from "./lib/delivery-decisions.ts";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, inject, it } from "vitest";
 import { acpEvents, acpSessionSeats, readLog } from "./lib/fake-acp.ts";
@@ -13,7 +13,7 @@ import {
   seatOf,
 } from "./lib/host-harness.ts";
 
-const scratch = createHostScratch("host-design-size-");
+const scratch = realpathSync(createHostScratch("host-design-size-"));
 
 const seatAfterPass = async (world: ReturnType<typeof openingWorld>, role: string) => {
   const bin = inject("telarBin");

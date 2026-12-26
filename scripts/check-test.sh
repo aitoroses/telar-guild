@@ -53,7 +53,7 @@ chmod +x "$work/test bin"
 proof() {
   local code=0
   : >"$work/calls"
-  GITHUB_STEP_SUMMARY="" FAIL="$2" bash "$work/scripts/explore.sh" 3 "$1" >"$work/out" 2>"$work/err" || code=$?
+  env -u CI -u GITHUB_ACTIONS ${ACTIONS:+CI=true GITHUB_ACTIONS=true} GITHUB_STEP_SUMMARY="" FAIL="$2" bash "$work/scripts/explore.sh" 3 "$1" >"$work/out" 2>"$work/err" || code=$?
   [[ $code == "$3" && $(<"$work/calls") == "$4" && $(grep -c '^installation ' "$work/err" || true) == "${5:-0}" ]]
 }
 proof scenarios "" 0 $'check\ntest'
@@ -64,7 +64,7 @@ grep -q '^installation scenarios: [0-9]* s$' "$work/err"
 proof installation check 7 check 1
 proof installation test 7 $'check\ntest' 2
 proof installation explore 7 $'check\ntest\nexplore --depth 3' 2
-CI=true proof installation "" 0 $'check\ntest\nexplore --depth 3'
+ACTIONS=1 proof installation "" 0 $'check\ntest\nexplore --depth 3'
 echo "installation: one check per invocation, separate suites, depth and failures verified"
 
 cp scripts/build-installation.sh "$work/scripts/"

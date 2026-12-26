@@ -101,7 +101,6 @@ describe("investigation evidence", () => {
     const rule = "Only compare runs with matching workloads.";
     const why = "x".repeat(1200) + rule + "y".repeat(330);
     const stop = { decision: "Proceed", why: prefix + "Only the base passed." };
-    const design = { decision: "Compare runs", why };
     analyze(retro, {
       ...io,
       data: (id) => ({
@@ -109,7 +108,7 @@ describe("investigation evidence", () => {
         approvalTerms,
         doneWhen: prefix + "Record both results",
         decisions: [
-          { ...batch("architect", "f-000029"), decisions: [design] },
+          { ...batch("architect", "f-000029"), decisions: [{ decision: "Compare runs", why }] },
           { ...batch("lead", "f-000030"), decisions: [stop, stop, stop, stop] },
           { ...batch("builder", "f-000031"), decisions: [stop] },
         ],
@@ -130,7 +129,8 @@ describe("investigation evidence", () => {
           expect.stringMatching(/^Start here .*\[omitted\].*Only the base passed\.$/u),
         );
         expect(input).toHaveProperty("decisions.0.choices.0.why", expect.stringContaining(rule));
-        expect(input).toHaveProperty("decisions.1.choices.3.why.length", 326);
+        const leadLimit = "basis" in context ? 819 : 326;
+        expect(input).toHaveProperty("decisions.1.choices.3.why.length", leadLimit);
         expect(input).toHaveProperty("decisions.2.choices.0.why.length", 1306);
         if ("basis" in context) {
           expect(input["response"]).toMatch(

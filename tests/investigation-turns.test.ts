@@ -6,6 +6,36 @@ import { fixture, retro, sample } from "./investigation-fixtures.ts";
 const clippedNote = (letter: string) => letter.repeat(646) + " [omitted] " + letter.repeat(636);
 
 describe("Retro after a correction", () => {
+  it("keeps the first lead's acceptance check in the report without prompting the interview", () => {
+    const { io } = fixture();
+    const why = "x".repeat(420) + " Compare the whole output. " + "y".repeat(420);
+    const decisions = ["architect", "lead", "builder", "lead"].map((role, i) => ({
+      role,
+      fact: "f-00002" + i,
+      decisions: [
+        { decision: "Compare", why: "/home/.../notes" },
+        { decision: "Keep both runs", why },
+      ],
+    }));
+    const seen: boolean[] = [];
+    analyze(retro, {
+      ...io,
+      data: (id) => ({ ...io.data(id), decisions }),
+      ask(prompt, context) {
+        const report = "basis" in context;
+        seen.push(report);
+        expect(context).toHaveProperty("decisions.1.choices.0.why", "[private path]");
+        for (const i of [0, 1, 2, 3]) {
+          expect(context).toHaveProperty(
+            "decisions." + i + ".choices.1.why",
+            report && i === 1 ? why : expect.stringContaining("[omitted]"),
+          );
+        }
+        return io.ask(prompt, context);
+      },
+    });
+    expect(seen).toEqual([false, true]);
+  });
   it("uses space left by short findings without changing the order or the review budget", () => {
     const { io } = fixture();
     const row = { case: "c-000005", title: "Check scope" };

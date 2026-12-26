@@ -165,7 +165,7 @@ Long excerpts show the start and end with `[omitted]` between them. If a cut wou
 
 Assignments have a 1,200-character limit and interview replies have a 3,000-character limit. The last two escalation questions get 1,200 characters each. A single question gets all 2,400.
 
-Check the authorization before attributing a mistake. A lead might accept a plan in the first decision and require a prerequisite in the third. For each sampled record, the analyst keeps up to six decisions in full and shortens the reasons. Read the cited fact for further decisions and the complete reasoning.
+Check the authorization before attributing a mistake. A lead might accept a plan in the first decision and require a prerequisite in the third. For each sampled record, the analyst keeps up to six decisions and shortens the reasons. In the final Retro report, short decisions in the lead's first record leave more room for their reasons. The interview uses the original excerpts. Read the cited fact for further decisions and the complete reasoning.
 
 When adapting `telar case ID --data --json`, copy the top-level `state` and `phase` into `caseState` and `casePhase` after copying the case data. Cancellation can leave a conversation in `talking`. Retro uses the phase to mark that link as `cancelled` when planning the interview and writing the report. If the phase is missing, `talking` alone leaves the result unknown.
 

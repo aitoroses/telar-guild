@@ -366,9 +366,9 @@ export const builder: Role<"builder"> = guildRole("builder", {
   context:
     "Read design and repo rules. Prove each part of priorFindings. For test claims, cite the assertion that would fail.",
   principle:
-    "Keep checks, settings and unrelated edits. Respect the run limit. Log each attempt separately, including invalid runs. Report each requested row and gaps before cleanup even if stopped. For equivalence, compare complete outputs. Keep permitted private synthetic samples through closure.",
+    "Keep checks, settings, unrelated edits and the run limit. Log each attempt separately, including invalid runs. Even if stopped, report each requested row and gaps before cleanup. For parity, compare complete outputs. Keep permitted private synthetic samples through closure.",
   responsibility:
-    "Check required inputs on the base. Reuse valid proof. For substitutes, map each required step to proof. For each required negative control, keep the stimulus fixed. Fail on the defect, pass with the fix. To rule one out, search tests for the error. Prove the case unreachable or Ask before Built. Ask before changing scope or spending a correction on setup.",
+    "Check required inputs on base. Reuse valid proof. For substitutes, map each required step to proof. For each required negative control, keep the stimulus fixed and assertions intact. Fail on the defect, pass with the fix. To omit one, search tests for the error. Prove the case unreachable or Ask before Built. Ask before changing scope or using a correction for setup.",
   view: "lineage",
   brief: {
     outcome: {

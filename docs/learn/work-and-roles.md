@@ -234,6 +234,13 @@ stay the same when a value changes. If the order only asks for a one-time
 comparison, report the observed difference or match on the requested
 revisions. That comparison makes no promise about future test coverage.
 
+For a required negative control, keep the assertion intact. Suppose a report
+should say `west`. Changing the expectation to `east` makes the test fail even
+if the reader always returns `west`. Instead, have the producer emit `east`
+for the same request. Check that the destination assertion fails, then
+restore the producer and confirm the test passes. A reader that ignores the
+record would pass both runs.
+
 The [examples](../../tests/lib/role-decisions.ts) cover action, restraint and
 changed evidence for each operating role. The default tests exercise the
 scorer with known decisions and invalid alternatives. They make no model

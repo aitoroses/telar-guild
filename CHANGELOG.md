@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.6](https://github.com/aitoroses/telar-guild/compare/v0.79.5...v0.79.6) (2026-12-26)
+
+
+### Bug Fixes
+
+* **retro:** compare verifier expectations and reported work on the submitted revision ([0aa9528](https://github.com/aitoroses/telar-guild/commit/0aa952877a4f31b53c88c69ab7b6ddfc39ae0bbf))
+* **retro:** compare verifier expectations and reported work on the submitted revision ([a84ec81](https://github.com/aitoroses/telar-guild/commit/a84ec81205c05c85077b90cbdce6b65a87cabd61))
+
 ## [0.79.5](https://github.com/aitoroses/telar-guild/compare/v0.79.4...v0.79.5) (2026-12-26)
 
 

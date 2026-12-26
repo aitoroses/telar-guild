@@ -6,6 +6,67 @@ import { fixture, retro, sample } from "./investigation-fixtures.ts";
 const clippedNote = (letter: string) => letter.repeat(646) + " [omitted] " + letter.repeat(636);
 
 describe("Retro after a correction", () => {
+  it("keeps the first verdict of each role with the proposal and its follow-up", () => {
+    const { io } = fixture();
+    const pending = {
+      state: "observing",
+      outcomeState: "closed",
+      project: "app",
+      improvement: "c-000020",
+      outcome: "c-000021",
+      signal: "Check the first verifier decision on each delivery",
+    };
+    const verdicts = Array.from({ length: 12 }, (_, i) => ({
+      reader: i === 4 ? "verifier" : i === 5 ? "architect" : "reviewer",
+      fact: "f-" + (100000 + i),
+      round: "f-" + (200000 + i),
+      case: "c-" + (300000 + i),
+      verdict: i === 0 ? "Reopen" : "Ready",
+    }));
+    const result = analyze(retro, {
+      ...io,
+      closedAt: () => 1,
+      query: ([view]) =>
+        view === "improvement-history"
+          ? [pending]
+          : [{ ...sample, at: 100, elapsedMs: 20, verdicts }],
+      ask(prompt, context) {
+        expect(context).toHaveProperty("verdictCount", 12);
+        expect(record(context)["verdicts"]).toEqual([
+          ...verdicts.slice(0, 6),
+          ...verdicts.slice(-4),
+        ]);
+        return {
+          ...io.ask(prompt, context),
+          observation: "First verifier accepted the proof.",
+          proposal: {
+            key: "coverage",
+            target: "api",
+            title: "Record coverage",
+            change: "Name the check",
+            doneWhen: "One recorded check",
+            subtraction: "Remove guesswork",
+            risk: "hygiene",
+            baseline: "One verifier round",
+            signal: pending.signal,
+            criterion: "Coverage recorded",
+            category: "process",
+          },
+        };
+      },
+    });
+    for (const key of ["observation", "proposal"]) {
+      const evidence = record(result[key])["evidence"];
+      if (!Array.isArray(evidence)) throw new Error("Missing evidence");
+      expect(
+        evidence.filter((entry) => String(record(entry)["title"]).startsWith("First ")),
+      ).toEqual([
+        { kind: "fact", id: "f-100000", title: "First reviewer verdict · Reopen" },
+        { kind: "fact", id: "f-100004", title: "First verifier verdict · Ready" },
+        { kind: "fact", id: "f-100005", title: "First architect verdict · Ready" },
+      ]);
+    }
+  });
   it("keeps the first lead's acceptance check in the report without prompting the interview", () => {
     const { io } = fixture();
     const why = "x".repeat(420) + " Compare the whole output. " + "y".repeat(420);

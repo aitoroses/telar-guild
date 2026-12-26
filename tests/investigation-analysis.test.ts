@@ -580,6 +580,110 @@ describe("investigation evidence", () => {
     }
   });
 
+  it("keeps the verifier's expectations and reported work separate from the last review", () => {
+    const round = "f-000032";
+    const verifier = {
+      case: "c-000005",
+      reader: "verifier",
+      round,
+      fact: "f-000034",
+      verdict: "Ready",
+    };
+    const note = { case: "c-000006", title: "Check scope" };
+    const expected = "Identical output";
+    const title = "Compared rows on both versions";
+    for (const scope of ["current", "earlier", "mismatch", "unavailable", "garden"]) {
+      const { io } = fixture();
+      const reads: string[] = [];
+      const verdict = scope === "earlier" ? { ...verifier, round: "f-000030" } : verifier;
+      analyze(scope === "garden" ? garden : retro, {
+        ...io,
+        query: () => [{ ...sample, findings: [note], verdicts: [verdict] }],
+        data(id) {
+          reads.push(id);
+          const base = { ...io.data(id), round, outcome: sample.case };
+          if (id === sample.case) return base;
+          if (id === note.case)
+            return { ...base, findings: [{ title: note.title, detail: "Scope changed" }] };
+          if (scope === "unavailable") throw new Error("Missing reading");
+          return {
+            ...base,
+            reader: "verifier",
+            caseState: "ready",
+            head: scope === "mismatch" ? "other" : "revision",
+            proofChecks: [{ expected, command: "private-command", setup: "private-setup" }],
+            ran: [{ title, id: "private-id" }, { title: "One extra control" }],
+          };
+        },
+        ask(prompt, context) {
+          const proof = record(context)["verifierProof"];
+          if ("response" in context && scope !== "garden") {
+            expect(record(context)["earlierFindings"]).toEqual([
+              { ...note, detail: "Scope changed" },
+            ]);
+            if (scope === "current") {
+              expect(proof).toMatchObject({
+                case: verifier.case,
+                round,
+                expected: [expected],
+                reported: [title, "One extra control"],
+              });
+            } else expect(proof).toBeUndefined();
+          } else expect(proof).toBeUndefined();
+          return io.ask(prompt, context);
+        },
+      });
+      expect(reads.filter((id) => id === verifier.case)).toHaveLength(
+        scope === "earlier" || scope === "garden" ? 0 : 1,
+      );
+    }
+  });
+
+  it("reads a final verifier once and bounds both lists even on a clean verdict", () => {
+    const { io } = fixture();
+    const round = "f-000032";
+    const verdict = {
+      case: "c-000005",
+      reader: "verifier",
+      round,
+      fact: "f-000034",
+      verdict: "Ready",
+    };
+    const note = { case: verdict.case, title: "Advice" };
+    const long = "Run " + "x".repeat(900) + " /home/.../private-file end";
+    for (const findings of [[], [note]]) {
+      const reads: string[] = [];
+      analyze(retro, {
+        ...io,
+        query: () => [{ ...sample, findings, verdicts: [verdict] }],
+        data(id) {
+          reads.push(id);
+          return {
+            ...io.data(id),
+            round,
+            outcome: sample.case,
+            reader: "verifier",
+            caseState: "ready",
+            findings: [{ ...note, detail: "No unexpected changes" }],
+            proofChecks: Array.from({ length: 11 }, () => ({ expected: long })),
+            ran: [{ title: long }],
+          };
+        },
+        ask(prompt, context) {
+          if ("response" in context) {
+            const proof = record(record(context)["verifierProof"]);
+            expect(proof).toMatchObject({ checkCount: 11, reportCount: 1 });
+            expect(proof["expected"]).toHaveLength(10);
+            expect(JSON.stringify(proof)).toContain("[private path] end");
+            expect(JSON.stringify(proof).length).toBeLessThan(2400);
+          }
+          return io.ask(prompt, context);
+        },
+      });
+      expect(reads).toEqual([sample.case, verdict.case]);
+    }
+  });
+
   it("shares the review budget across matching findings without leaking them into the interview", () => {
     const { io } = fixture();
     const first = { case: "c-000005", title: "Check scope" };

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.16](https://github.com/aitoroses/telar-guild/compare/v0.79.15...v0.79.16) (2026-12-26)
+
+
+### Bug Fixes
+
+* **investigations:** link the selected outcome to its proposal ([6ba7cd5](https://github.com/aitoroses/telar-guild/commit/6ba7cd578a9ad2dd2af4a36badd7777d4a7f52c5))
+* **investigations:** link the selected outcome to its proposal ([10115ed](https://github.com/aitoroses/telar-guild/commit/10115ed402d087489a38d8ed58f49aae123c3cb7))
+
 ## [0.79.15](https://github.com/aitoroses/telar-guild/compare/v0.79.14...v0.79.15) (2026-12-26)
 
 

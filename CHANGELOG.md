@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.79.25](https://github.com/aitoroses/telar-guild/compare/v0.79.24...v0.79.25) (2026-12-26)
+
+
+### Bug Fixes
+
+* keep reproduction steps in uneven Retro review excerpts ([#756](https://github.com/aitoroses/telar-guild/issues/756)) ([bb52b25](https://github.com/aitoroses/telar-guild/commit/bb52b251dd4d733ec301a2b7da0607abd86ee98d)), closes [#202](https://github.com/aitoroses/telar-guild/issues/202)
+
 ## [0.79.24](https://github.com/aitoroses/telar-guild/compare/v0.79.23...v0.79.24) (2026-12-26)
 
 

@@ -234,6 +234,31 @@ describe("investigation evidence", () => {
     expect(interviews).toEqual([["s-000002", "f-000032", expect.stringContaining("evidence")]]);
     expect(interviews[0]?.[2]).not.toMatch(/[fc]-\d+/u);
   });
+  it("offers Garden the verified integration alongside the submitted revision", () => {
+    const { io } = fixture();
+    const merged = { commit: "b".repeat(40), fact: "f-000077" };
+    const seen: unknown[] = [];
+    for (const reference of [merged, null]) {
+      analyze(garden, {
+        ...io,
+        query: ([name]) => (name === "garden-context" ? [{ ...sample, merged: reference }] : []),
+        source(repo, revision, integration) {
+          seen.push([repo, revision, integration]);
+          return io.source(repo, revision);
+        },
+      });
+    }
+    expect(seen).toEqual([
+      ["api", "revision", merged.commit],
+      ["api", "revision", undefined],
+    ]);
+    expect(() =>
+      analyze(garden, {
+        ...io,
+        query: () => [{ ...sample, merged: { ...merged, commit: "main" } }],
+      }),
+    ).toThrow("Invalid integration reference");
+  });
   it("uses the verified integration as a separate source from the build head", () => {
     const { io } = fixture();
     const merged = { commit: "b".repeat(40), fact: "f-000077" };

@@ -20,7 +20,7 @@ export interface InvestigationIO {
   // Include the enclosing case's state as caseState when reading linked cases.
   data: (id: string) => Row;
   closedAt?: (id: string, project: string) => number | undefined;
-  source: (repo: string, revision: string) => string;
+  source: (repo: string, revision: string, integrated?: string) => string;
   // Only an installation that permits selection supplies this bounded, filtered index.
   catalog?: (
     repo: string,
@@ -614,6 +614,11 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   const history = io
     .query(["improvement-history", project])
     .filter((r) => r["project"] === project);
+  const merged = chosen["merged"] != null ? record(chosen["merged"]) : undefined;
+  const commit = merged && text(merged["commit"]);
+  const mergeFact = merged && text(merged["fact"]);
+  if (commit && mergeFact && (!/^[a-f0-9]{40}$/u.test(commit) || !/^f-\d+$/u.test(mergeFact)))
+    throw new Error("Invalid integration reference");
   const selected =
     pin && !pin.files.length
       ? selectExcerpts(io, repo, revision, objective, priorLocations(history, repo, requested))
@@ -621,7 +626,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   const source = pin
     ? io.excerpts?.(repo, revision, selected ?? pin.files)
     : repo && revision
-      ? io.source(repo, revision)
+      ? io.source(repo, revision, retro ? undefined : commit)
       : "";
   if (!retro && !source) throw new EvidenceGap("source", "No local revision to inspect");
   const evidence = pin
@@ -665,18 +670,13 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   const final = decisions.at(-1);
   if (final?.fact && /^f-\d+$/u.test(final.fact))
     evidence.push({ kind: "fact", id: final.fact, title: "Latest recorded decision" });
-  const merged = retro && chosen["merged"] != null ? record(chosen["merged"]) : undefined;
-  const commit = merged && text(merged["commit"]);
   let integration = "";
-  if (merged && commit) {
-    const fact = text(merged["fact"]);
-    if (!/^[a-f0-9]{40}$/u.test(commit) || !/^f-\d+$/u.test(fact))
-      throw new Error("Invalid integration reference");
+  if (mergeFact && commit) {
     evidence.push(
-      { kind: "fact", id: fact, title: "Verified integration" },
+      { kind: "fact", id: mergeFact, title: "Verified integration" },
       { kind: "commit", id: commit, title: "Integrated revision" },
     );
-    integration = ` Integrated · ${commit.slice(0, 8)} (${fact}).`;
+    integration = ` Integrated · ${commit.slice(0, 8)} (${mergeFact}).`;
   }
   const recordedOutcomeUsd = allocatedUsd(chosen["usd"]);
   const outcomeElapsedMs = duration(chosen["elapsedMs"]);

@@ -256,10 +256,15 @@ describe("retro-window", () => {
     t.fact("ambiguous", "check-observed", "one", { ...check, evidence: { refs: [ref, ref] } });
     t.close("one");
     expect(t.retro("one")[0]?.["merged"]).toBeNull();
+    expect(t.garden()[0]?.["merged"]).toBeNull();
     t.open("two", "outcome", { ...service, head });
     t.fact("f-000077", "check-observed", "two", check);
     t.close("two");
-    expect(t.retro("two")[0]?.["merged"]).toEqual(JSON.stringify({ commit, fact: "f-000077" }));
+    const merged = { commit, fact: "f-000077" };
+    expect(t.retro("two")[0]?.["merged"]).toEqual(JSON.stringify(merged));
+    expect(gardenContext.row["~standard"].validate(t.garden()[0])).toMatchObject({
+      value: { case: "two", merged },
+    });
   });
   it("explains a targeted withdrawal without counting it in the full window", () => {
     const t = trail();

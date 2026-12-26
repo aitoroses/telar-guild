@@ -219,6 +219,7 @@ function buildMeasuresRegressedScenarios(
     elapsedMs: 0,
     reviewRounds: 1,
     reopens: 0,
+    merged: null,
     findings: [],
     decisions: [],
   };

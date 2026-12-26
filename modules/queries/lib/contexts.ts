@@ -15,6 +15,7 @@ interface ContextRow {
   readonly elapsedMs: number | null;
   readonly reopens: number;
   readonly reviewRounds: number;
+  readonly merged: { readonly commit: string; readonly fact: string } | null;
   readonly findings: readonly { readonly case: string; readonly title: string }[];
   readonly health: readonly {
     readonly fact: string;
@@ -46,7 +47,6 @@ interface RetroRow extends ContextRow {
     readonly fact: string;
     readonly verdict: "Ready" | "Reopen";
   }[];
-  readonly merged: { readonly commit: string; readonly fact: string } | null;
   readonly cancellation: {
     readonly fact: string;
     readonly reason: string;
@@ -108,6 +108,7 @@ const context = {
   elapsedMs: nullableNumber,
   reopens: Schema.Int,
   reviewRounds: Schema.Int,
+  merged: Schema.NullOr(Schema.fromJsonString(Schema.Struct({ commit: text, fact: text }))),
   findings: Schema.fromJsonString(Schema.Array(Schema.Struct({ case: text, title: text }))),
   health: Schema.fromJsonString(
     Schema.Array(
@@ -134,7 +135,6 @@ const retroRow = Schema.Struct({
   ...context,
   openedSeq: Schema.Int,
   verdicts: Schema.fromJsonString(Schema.Array(verdict)),
-  merged: Schema.NullOr(Schema.fromJsonString(Schema.Struct({ commit: text, fact: text }))),
   cancellation: Schema.NullOr(
     Schema.fromJsonString(
       Schema.Struct({
@@ -215,6 +215,7 @@ const columns = {
   elapsedMs: "duration",
   reopens: "count",
   reviewRounds: "count",
+  merged: "json",
   findings: "json",
   health: "json",
   decisions: "json",
@@ -315,18 +316,6 @@ const retroColumns = `,
         AND json_extract(a.payload,'$.payload._tag') IN ('Ready','Reopen'))
     WHERE r.parent=c.id AND r.protocol='reading' AND r.state IN ('ready','reopen')
       AND lower(json_extract(f.payload,'$.payload._tag'))=r.state) AS verdicts,
-  CASE WHEN c.protocol='outcome' THEN (
-    SELECT json_object('commit', json_extract(r.value,'$.id'), 'fact', h.id)
-    FROM facts h CROSS JOIN json_each(h.payload,'$.evidence.refs') r
-    WHERE h.case_id=c.id AND +h.kind='check-observed'
-      AND json_extract(h.payload,'$.check')='github.merged' AND json_extract(h.payload,'$.ok')=1
-      AND json_extract(h.payload,'$.args.repo')=c.repo
-      AND json_extract(h.payload,'$.args.head')=json_extract(c.data,'$.head')
-      AND json_extract(r.value,'$.kind')='commit'
-    GROUP BY h.seq HAVING COUNT(*)=1 AND length(json_extract(r.value,'$.id'))=40
-      AND json_extract(r.value,'$.id') NOT GLOB '*[^a-f0-9]*'
-    ORDER BY h.seq DESC LIMIT 1
-  ) END AS merged,
   CASE WHEN c.protocol='retro' THEN NULLIF(json_extract(c.data,'$.targetOutcome'),'') END AS targetOutcome,
   CASE WHEN c.protocol='retro' THEN json_extract(c.data,'$.targetWork') END AS targetWork,
   CASE WHEN c.protocol='retro' THEN json_extract(c.data,'$.summary') END AS summary,
@@ -397,6 +386,18 @@ SELECT c.id AS "case", c.project, c.repo, COALESCE(json_extract(c.data, '$.title
           AND json_extract(f.payload, '$.to') IN ('building', 'reopening', 'designing')) AS reopens,
        (SELECT COUNT(DISTINCT json_extract(r.data, '$.round')) FROM cases r
           WHERE r.protocol = 'reading' AND r.parent = c.id) AS reviewRounds,
+       CASE WHEN c.protocol='outcome' THEN (
+         SELECT json_object('commit', json_extract(r.value,'$.id'), 'fact', h.id)
+         FROM facts h CROSS JOIN json_each(h.payload,'$.evidence.refs') r
+         WHERE h.case_id=c.id AND +h.kind='check-observed'
+           AND json_extract(h.payload,'$.check')='github.merged' AND json_extract(h.payload,'$.ok')=1
+           AND json_extract(h.payload,'$.args.repo')=c.repo
+           AND json_extract(h.payload,'$.args.head')=json_extract(c.data,'$.head')
+           AND json_extract(r.value,'$.kind')='commit'
+         GROUP BY h.seq HAVING COUNT(*)=1 AND length(json_extract(r.value,'$.id'))=40
+           AND json_extract(r.value,'$.id') NOT GLOB '*[^a-f0-9]*'
+         ORDER BY h.seq DESC LIMIT 1
+       ) END AS merged,
        (SELECT json_group_array(json_object('case', r.id, 'title', json_extract(f.value, '$.title')) ORDER BY r.id, f.key)
           FROM cases r JOIN json_each(r.data, '$.findings') f
           WHERE r.parent = c.id AND r.protocol = 'reading') AS findings,
@@ -437,7 +438,6 @@ export const retroWindow: View<
     openedSeq: "count",
     cancellation: "json",
     verdicts: "json",
-    merged: "json",
     targetOutcome: "case",
     targetWork: "fact",
     summary: "text",

@@ -314,9 +314,9 @@ export const lead: Role<"lead"> = guildRole("lead", {
     "Check the contract, prior rounds and required verdicts. Refresh delivery-budget before Go and each round. Go covers design and lead costs." +
     deliveryGuidance,
   principle:
-    "Before Go, prove special inputs work with an example or minimal control through the required interface. Escalate a missing route. For a replacement command, check each required step. Consolidate blockers. Accept once evidence holds. A missing verdict is neither rejection nor approval.",
+    "Before Go, verify special inputs with an example or control on the required interface. Escalate a missing route. For substitute commands check each required step. Group blockers. Accept on evidence. Missing verdicts stay pending.",
   responsibility:
-    "For repeat findings compare the failed premise and cost of a narrower fix. Carry limits across successors. Escalate once when exhausted.",
+    "Report delivery subtotals. The chief totals investigations. On repeats compare the failed premise and cost of a narrower fix. Carry limits across successors. Escalate once when exhausted.",
   view: "lineage",
   brief: {
     outcome: {

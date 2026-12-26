@@ -41,7 +41,7 @@ const row = Schema.Struct({
 // The first calendar boundary follows area opening, weeks start Monday in UTC.
 // Filter cases before looking up facts by (case_id, seq). With the reverse
 // join order SQLite can scan the unindexed case projection for each fact.
-const sql = compactSql(`
+const windows = `
 WITH ${investigationSchedules}, schedules AS (
   SELECT a.area, a.opened, a.start, j.key AS slot,
          json_extract(j.value, '$.project') AS project,
@@ -86,7 +86,9 @@ activity AS (
         (w.mode NOT IN ('retro','garden') AND w.repo = o.repo AND f.kind='step-taken'
          AND json_extract(f.payload, '$.step') = 'merged')
   GROUP BY w.area, w.slot
-),
+)`;
+
+const sql = compactSql(`${windows},
 due AS (
   SELECT a.*, ROW_NUMBER() OVER (PARTITION BY project, repo ORDER BY anchor, mode = 'weeds', area, slot) AS position
   FROM activity a CROSS JOIN clock
@@ -130,4 +132,49 @@ export const improvementsDue: View<Due, NoViewArgs> = defineView({
   show: ["case", "project", "repo", "mode"],
   empty: "no scheduled investigations due",
   examples: ["telar query improvements-due --json"],
+});
+
+interface Progress extends Pick<Due, "case" | "project" | "repo" | "activity"> {
+  readonly mode: "retro" | "garden";
+  readonly threshold: number;
+  readonly remaining: number;
+  readonly cadence: "none" | "daily" | "weekly" | "monthly";
+}
+
+const progress = Schema.Struct({
+  case: text,
+  project: text,
+  repo: Schema.String,
+  mode: Schema.Literals(["retro", "garden"]),
+  activity: Schema.Int,
+  threshold: Schema.Int,
+  remaining: Schema.Int,
+  cadence: Schema.Literals(["none", "daily", "weekly", "monthly"]),
+});
+
+// Start with the visible windows so a new project can show zero deliveries.
+// Only improvements-due decides whether the chief should act.
+export const investigationProgress: View<Progress, NoViewArgs> = defineView({
+  name: "investigation-progress",
+  summary: "Visible deliveries remaining to reach each idle Retro or Garden threshold",
+  sql: compactSql(`${windows}
+    SELECT w.area AS "case", w.project, w.repo, w.mode, COALESCE(a.activity, 0) AS activity,
+           w.threshold, MAX(0, w.threshold - COALESCE(a.activity, 0)) AS remaining, w.cadence
+    FROM windows w LEFT JOIN activity a ON a.area=w.area AND a.slot=w.slot
+    WHERE w.mode IN ('retro','garden') AND w.threshold>0
+    ORDER BY w.project, w.repo, w.area`),
+  row: Schema.toStandardSchemaV1(progress),
+  columns: {
+    case: "case",
+    project: "enum",
+    repo: "text",
+    mode: "title",
+    activity: "count",
+    threshold: "count",
+    remaining: "count",
+    cadence: "enum",
+  },
+  show: ["project", "repo", "mode", "remaining"],
+  empty: "no visible idle investigations with a delivery threshold",
+  examples: ["telar query investigation-progress --json"],
 });

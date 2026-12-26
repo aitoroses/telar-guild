@@ -48,6 +48,8 @@ To start with Garden, ask “Can we give callers one obvious way to validate inp
 telar query garden-context alpha alpha-svc --json
 ```
 
+A final commit can fix a comment while an earlier one changed the code. Check `merged` on the closed outcome. It gives the integration commit and the fact that verified it against the submitted head and repository. It is null without a matching check that identifies one commit. Garden passes the commit to the source reader alongside the reviewed revision. A reader can compare a verified squash against its parent when both revisions have the same tree. Check which range and files the reader included before drawing conclusions. A source challenge still uses only the requested revision.
+
 Run `telar query improvements-due --json` to see the chief's suggestions. An existing area uses its history as soon as it adopts the new policy. Even after 50 deliveries, a project gets one Retro suggestion. If the area stays pinned, check the open child named by `telar check` before expecting the schedule to change.
 
 The operator handling each manual seat follows [the investigation instructions](../../skills/guild/improvements.md). The host does not launch a runner for those seats. Use `telar case <id>` to find the owing seat. When more than one manual seat can answer, pass `--seat <seat>` to `telar answer`.

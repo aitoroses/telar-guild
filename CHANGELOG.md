@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.17](https://github.com/aitoroses/telar-guild/compare/v0.79.16...v0.79.17) (2026-12-26)
+
+
+### Bug Fixes
+
+* **investigations:** omit partial numbers at evidence boundaries ([c7afcb6](https://github.com/aitoroses/telar-guild/commit/c7afcb6a83c939805a7f0d52cd4191ef5d592d06))
+* **investigations:** omit partial numbers at evidence boundaries ([d25d69b](https://github.com/aitoroses/telar-guild/commit/d25d69bb64fe7554c2a38236cde6031a8087ca3d))
+
 ## [0.79.16](https://github.com/aitoroses/telar-guild/compare/v0.79.15...v0.79.16) (2026-12-26)
 
 

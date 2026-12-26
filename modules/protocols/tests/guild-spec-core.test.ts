@@ -692,6 +692,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       ["lead", "Before Go"],
       ["lead", "Refresh delivery-budget before Go and each round"],
       ["lead", "Go covers design and lead costs"],
+      ["lead", "Report delivery subtotals. The chief totals investigations."],
       ["lead", "check each required step"],
       ["builder", "required inputs"],
       ["builder", "map each required step"],
@@ -739,7 +740,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("991b52a78e7cda442f6e6ce6300fe011c4ff9edfa932e1b9bbc93de5fa11f8e9");
+    expect(casesHash).toBe("539de22bb2154e82f2e6de02144e69f10a44c08bcf4824e7f45f9dd8a0b21992");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["release.published"]?.observe).toBeUndefined();

@@ -70,11 +70,19 @@ describe("proving gate and convergent readings proof", () => {
     const verifier = spec.roles["verifier"]?.guide ?? "";
     const builder = spec.roles["builder"]?.guide ?? "";
     const reviewer = spec.roles["reviewer"]?.guide ?? "";
+    const inputs = ["doneWhen", "approvalTerms", "invariants", "outOfScope"];
+    for (const stage of ["outcome", "reading"]) {
+      expect(spec.roles["verifier"]?.brief).toHaveProperty(
+        `${stage}.fields`,
+        expect.arrayContaining(inputs),
+      );
+    }
+    expect(verifier.split("\n\n")[0]).toContain(inputs.join(", "));
+    expect(JSON.stringify(spec.schemas["outcome-data"])).toContain("including approvalTerms");
     for (const text of [verifier, skill]) {
       expect(text).toContain("proving");
       expect(text).toContain("proofChecks");
-      expect(text).toContain("invariants");
-      expect(text).toContain("outOfScope");
+      for (const field of inputs) expect(text).toContain(field);
       expect(text).toContain("compare outputs on the same inputs");
       expect(text).toContain("Require identical files only when specified");
       expect(text).toContain("even if you dispute the check");

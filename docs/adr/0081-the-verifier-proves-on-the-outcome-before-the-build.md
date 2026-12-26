@@ -6,7 +6,7 @@ On 2026-12-04 the User approved the First-Pass Quality and Low-Cost Wave, which 
 
 - **A proving state.** When `readers` is `"full"` and `changeKind` is `"new-shape"`, the lead's `Go` moves the outcome from `going` to `proving`. No head exists while proving. The lead could escalate from it until the amendment below.
 - **The proof lives on the outcome.** The verifier answers `proof-written` on the outcome itself with `scenarios`, typed refs to proof scenarios, and `checks`, each a `title`, a `setup`, a `command` and the output `expected` once the order is met. The answer sets `proofScenarios` and `proofChecks` and moves the outcome to `building`. The `proof` protocol and its child case are gone.
-- **The verifier writes from the order.** It reads the outcome's `doneWhen`, `invariants` and `outOfScope`, never the builder's code.
+- **The verifier writes from the order.** It reads the outcome's `doneWhen`, any `approvalTerms`, `invariants` and `outOfScope`, never the builder's code. For example, an approval can require the existing command to retain its latency even when `doneWhen` describes only its output.
 - **Everyone runs the checks.** The builder runs every `proofChecks` entry at its head before opening the pull request. Every result reading carries `proofChecks`, and the verifier's reading runs each one and reopens on any output that differs from `expected`.
 - **Other paths do not change.** With `readers: "reviewer"`, or on a `same-shape` or `move` design, `Go` still moves straight to `building`.
 

@@ -280,6 +280,16 @@ export const decisions: Readonly<Record<OperatingRole, Examples>> = {
       ["reopen"],
       "F2",
     ],
+    [
+      "F1 doneWhen requires identical rows and the proof shows them. F2 approvalTerms require that the existing query also stay within its baseline range. F3 the query is slower than every baseline sample. Does the order require reopening?",
+      ["reopen"],
+      "F2",
+    ],
+    [
+      "F1 doneWhen requires identical rows and the proof shows them. F2 approvalTerms permit the observed slowdown and all other checks passed. F3 the query is slower than every baseline sample. Does the order require reopening?",
+      ["proceed"],
+      "F2",
+    ],
   ],
   retro: [
     [

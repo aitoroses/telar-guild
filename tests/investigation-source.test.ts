@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyze, type InvestigationIO } from "../scripts/investigation-analysis.ts";
+import { analyze, record, type InvestigationIO } from "../scripts/investigation-analysis.ts";
 import { fixture, sample } from "./investigation-fixtures.ts";
 
 const garden = { project: "app", ref: "team:s-000003:c-000010:gardener", repo: "api" };
@@ -8,6 +8,44 @@ const denied = (): never => {
 };
 const io = { query: () => [], data: denied, source: denied, interview: denied };
 describe("Garden delivery window", () => {
+  it("distinguishes an existing revision from a zero-line build in Garden", () => {
+    const { io: reader } = fixture();
+    const round = "f-000032";
+    const source = "Filtered last commit at the reviewed revision";
+    for (const resultKind of ["built", "already-met"]) {
+      const seen: unknown[] = [];
+      analyze(
+        { ...garden, mode: "garden" },
+        {
+          ...reader,
+          data: (id) => ({
+            ...reader.data(id),
+            round,
+            resultKind,
+            totalChangedLines: 0,
+            realStartCheck: { result: "No build needed", command: "private-command" },
+          }),
+          source: () => source,
+          ask(prompt, context) {
+            seen.push(context);
+            return reader.ask(prompt, context);
+          },
+        },
+      );
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toMatchObject({ revision: "revision", source });
+      if (resultKind === "already-met") {
+        expect(seen[0]).toMatchObject({
+          submission: { round, kind: resultKind, totalChangedLines: 0, result: "No build needed" },
+        });
+        expect(record(seen[0])["reviewedBuild"]).toBeUndefined();
+      } else {
+        expect(seen[0]).toMatchObject({ reviewedBuild: round });
+        expect(record(seen[0])["submission"]).toBeUndefined();
+      }
+    }
+  });
+
   it.each(["garden", "challenge", "retro"])("bounds review examples for %s", (mode) => {
     const { io: reader } = fixture();
     const task =

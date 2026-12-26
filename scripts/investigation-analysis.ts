@@ -744,6 +744,8 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   }
   const targetTurn = work && turn ? turnEvidence(records, turn) : undefined;
   const gardenWindow = !retro && task["mode"] === "garden";
+  // An existing revision can have a patch even though this round built nothing.
+  const existing = !retro && data["resultKind"] === "already-met";
   const assignment = excerpt(data["doneWhen"]);
   const context = {
     project,
@@ -780,7 +782,9 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     decisions,
     ...(requestedRoleDecisions.length ? { requestedRoleDecisions } : {}),
     // Design already sets round and resultKind defaults to built. Only a submission sets head.
-    reviewedBuild: revision && !pin ? brief(data["round"]) : undefined,
+    ...(existing
+      ? { submission: submission(data) }
+      : { reviewedBuild: revision && !pin ? brief(data["round"]) : undefined }),
     ...(verdicts.length ? { verdicts: reviewOrder, verdictCount: verdicts.length } : {}),
     health: list(chosen["health"]).slice(0, 4),
     history: comparisonHistory(history, requested, pin ? "" : id),

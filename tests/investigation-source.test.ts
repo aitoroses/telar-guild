@@ -78,6 +78,7 @@ describe("Garden source challenges", () => {
     };
     const prior = { project: "app", repo: "api", case: "c-000042", reason: "other.ts:1" };
     const hint = { path: "src/rows.ts", line: 42 };
+    const change = { path: "src/sort.ts", line: 18 };
     const chosen = { path: "src/current.ts", line: 3 };
     const steps: string[] = [];
     analyze(task, {
@@ -87,8 +88,9 @@ describe("Garden source challenges", () => {
         steps.push("history");
         return [
           { ...prior, project: "elsewhere" },
-          { ...prior, repo: "other" },
+          { ...prior, repo: "other", change: "private.ts:2" },
           { ...prior, case: "c-000043" },
+          { ...prior, ...reference, reason: null, change: "src/sort.ts:18-21 src/rows.ts:42" },
           {
             ...prior,
             case: "c-000043",
@@ -103,7 +105,12 @@ describe("Garden source challenges", () => {
       },
       catalog(repo, commit, objective, hints) {
         steps.push("catalog");
-        expect([repo, commit, objective, hints]).toEqual(["api", revision, task.prompt, [hint]]);
+        expect([repo, commit, objective, hints]).toEqual([
+          "api",
+          revision,
+          task.prompt,
+          [hint, change],
+        ]);
         return [{ ...chosen, label: "current" }];
       },
       excerpts(_, commit, files) {

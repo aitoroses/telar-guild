@@ -104,15 +104,17 @@ export function priorLocations(
 ): Location[] {
   const hints = new Map<string, Location>();
   if (!requested.size) return [];
-  for (const row of history) {
-    if (row["repo"] !== repo || !namedReferences(row, requested)) continue;
-    const reason = row["reason"];
-    if (typeof reason !== "string") continue;
-    const citation = /(?:^|[\s(`])((?:\w[\w.-]*\/)*\w[\w.-]*\.\w+):([1-9]\d{0,6})\b/gu;
-    for (const [, path, line] of reason.matchAll(citation)) {
-      if (!path || path.length > 320) continue;
-      hints.set(path + ":" + line, { path, line: Number(line) });
-      if (hints.size === 5) return [...hints.values()];
+  const named = history.filter((row) => row["repo"] === repo && namedReferences(row, requested));
+  const citation = /(?:^|[\s(`])((?:\w[\w.-]*\/)*\w[\w.-]*\.\w+):([1-9]\d{0,6})\b/gu;
+  for (const field of ["reason", "change"]) {
+    for (const row of named) {
+      const text = row[field];
+      if (typeof text !== "string") continue;
+      for (const [, path, line] of text.matchAll(citation)) {
+        if (!path || path.length > 320) continue;
+        hints.set(path + ":" + line, { path, line: Number(line) });
+        if (hints.size === 5) return [...hints.values()];
+      }
     }
   }
   return [...hints.values()];

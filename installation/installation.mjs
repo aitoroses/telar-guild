@@ -1195,7 +1195,7 @@ FROM due WHERE position = 1 ORDER BY project, repo
     ORDER BY w.project, w.repo, w.area`),row:Op(RS),columns:{case:`case`,project:`enum`,repo:`text`,mode:`title`,activity:`count`,threshold:`count`,remaining:`count`,cadence:`enum`},show:[`project`,`repo`,`mode`,`remaining`],empty:`no visible idle investigations with a delivery threshold`,examples:[`telar query investigation-progress --json`]}),BS={turns:P,unknownTurns:P,sharedTurns:P,linkedUsd:N(Hp),wholeTurnsUsd:N(Hp),investigatorUsd:N(Hp),chiefUsd:N(Hp),otherUsd:N(Hp)},VS=A({run:F,...BS}),HS=A({run:F,project:N(k),role:M([`retro`,`gardener`]),mode:N(k),directed:N(M([0,1])),proposalCount:N(P),...BS}),US=e=>`
   CASE WHEN COUNT(c.role) = COUNT(c.seq)
         AND COUNT(*) FILTER (WHERE c.bucket='${e}' AND c.usd IS NULL) = 0
-       THEN SUM(c.usd) FILTER (WHERE c.bucket='${e}') END`,WS=(e,t,n)=>r9(`
+       THEN SUM(c.usd) FILTER (WHERE c.bucket='${e}') END`,WS=(e,t,n,r)=>r9(`
  WITH RECURSIVE ${o9},${nS}
  investigation AS (
    SELECT id,parent,protocol,data FROM cases WHERE protocol IN ('retro','garden') AND ${e}
@@ -1229,7 +1229,7 @@ FROM due WHERE position = 1 ORDER BY project, repo
  hits AS (
    SELECT s.run,w.seq,w.role,w.readings,w.targets,COUNT(*) n FROM work w
      JOIN json_each(w.targets) t JOIN scope s ON s.id=t.value
-     JOIN since b ON b.run=s.run AND w.seq>=b.seq
+     ${r}
    GROUP BY s.run,w.seq
    UNION ALL SELECT run,seq,role,readings,targets,0 FROM opening_turn
  ),
@@ -1248,10 +1248,10 @@ FROM due WHERE position = 1 ORDER BY project, repo
         ${US(`chief`)} chiefUsd,
         ${US(`other`)} otherUsd
  FROM investigation r LEFT JOIN charges c ON c.run=r.id GROUP BY r.id${n}
-`),GS={turns:`count`,unknownTurns:`count`,sharedTurns:`count`,linkedUsd:`money`,wholeTurnsUsd:`money`,investigatorUsd:`money`,chiefUsd:`money`,otherUsd:`money`},KS=WS(`id=:case`,``,``),qS=WS(`phase='closed' AND state='closed'`,`json_extract(r.data,'$.project') project,
+`),GS={turns:`count`,unknownTurns:`count`,sharedTurns:`count`,linkedUsd:`money`,wholeTurnsUsd:`money`,investigatorUsd:`money`,chiefUsd:`money`,otherUsd:`money`},KS=WS(`id=:case`,``,``,``),qS=WS(`phase='closed' AND state='closed'`,`json_extract(r.data,'$.project') project,
         CASE r.protocol WHEN 'retro' THEN 'retro' ELSE 'gardener' END role,
         json_extract(r.data,'$.mode') mode, json_extract(r.data,'$.directed') directed,
-        json_array_length(json_extract(r.data,'$.proposals')) proposalCount,`,` ORDER BY r.id DESC`),JS=_e({name:`investigation-cost`,summary:`Visible spend by run. Use --json for whole turns by role. Zero visible turns can hide charged work. Check telar case for a case subtotal.`,args:{case:{schema:Op(F),completes:`case`,description:`Retro or Garden case id`}},sql:KS,row:Op(VS),columns:{run:`id`,...GS},show:[`run`,`unknownTurns`,`linkedUsd`,`wholeTurnsUsd`],empty:`no visible investigation`,examples:[`telar query investigation-cost c-000002`]}),YS=_e({name:`closed-investigation-costs`,summary:`Visible spend of every closed Retro and Garden, one row per run, each equal to investigation-cost. Rows overlap and are never a total. Use --limit 0 --json.`,args:{},sql:qS,row:Op(HS),columns:{run:`id`,project:`text`,role:`text`,mode:`text`,directed:`count`,proposalCount:`count`,...GS},show:[`run`,`project`,`role`,`wholeTurnsUsd`],empty:`no visible closed investigation`,examples:[`telar query closed-investigation-costs --limit 0 --json`]}),XS=F,ZS=A({case:XS,project:XS,role:XS,seat:XS,outcome:XS,fact:XS,signal:XS,answer:_m(A({_tag:Lp(`OpenParticipationRetro`),project:XS,targetOutcome:XS,targetWork:XS}))}),QS=r9(`
+        json_array_length(json_extract(r.data,'$.proposals')) proposalCount,`,` ORDER BY r.id DESC`,`JOIN since b ON b.run=s.run AND w.seq>=b.seq`),JS=_e({name:`investigation-cost`,summary:`Visible spend by run. Use --json for whole turns by role. Zero visible turns can hide charged work. Check telar case for a case subtotal.`,args:{case:{schema:Op(F),completes:`case`,description:`Retro or Garden case id`}},sql:KS,row:Op(VS),columns:{run:`id`,...GS},show:[`run`,`unknownTurns`,`linkedUsd`,`wholeTurnsUsd`],empty:`no visible investigation`,examples:[`telar query investigation-cost c-000002`]}),YS=_e({name:`closed-investigation-costs`,summary:`Visible spend of every closed Retro and Garden, one row per run, each equal to investigation-cost. Rows overlap and are never a total. Use --limit 0 --json.`,args:{},sql:qS,row:Op(HS),columns:{run:`id`,project:`text`,role:`text`,mode:`text`,directed:`count`,proposalCount:`count`,...GS},show:[`run`,`project`,`role`,`wholeTurnsUsd`],empty:`no visible closed investigation`,examples:[`telar query closed-investigation-costs --limit 0 --json`]}),XS=F,ZS=A({case:XS,project:XS,role:XS,seat:XS,outcome:XS,fact:XS,signal:XS,answer:_m(A({_tag:Lp(`OpenParticipationRetro`),project:XS,targetOutcome:XS,targetWork:XS}))}),QS=r9(`
 WITH RECURSIVE ${MS}, policies AS MATERIALIZED (
   SELECT a.area, a.opened AS start, json_extract(p.value,'$.project') AS project,
          json_extract(p.value,'$.participation') AS policy

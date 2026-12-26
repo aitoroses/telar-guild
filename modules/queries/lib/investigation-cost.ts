@@ -61,8 +61,9 @@ const wholeGroup = (group: "investigator" | "chief" | "other") => `
 // the same seat and batch identify it uniquely. Never assign its area share.
 // No turn can serve a case before it exists. Keep the full history if the
 // opening fact of any scoped case is outside this view.
-// One calculation prices a run, or every closed run when the seed is unrestricted.
-const costSql = (seed: string, metadata: string, order: string) =>
+// One calculation prices a run, or every closed run when the seed is unrestricted. A batch also
+// enforces each run's own bound. One run needs none: its bound is the one workTargets already used.
+const costSql = (seed: string, metadata: string, order: string, ownBound: string) =>
   compactSql(`
  WITH RECURSIVE ${TRAIL_DIMENSION_CTES},${deliveryLinks}
  investigation AS (
@@ -97,7 +98,7 @@ const costSql = (seed: string, metadata: string, order: string) =>
  hits AS (
    SELECT s.run,w.seq,w.role,w.readings,w.targets,COUNT(*) n FROM work w
      JOIN json_each(w.targets) t JOIN scope s ON s.id=t.value
-     JOIN since b ON b.run=s.run AND w.seq>=b.seq
+     ${ownBound}
    GROUP BY s.run,w.seq
    UNION ALL SELECT run,seq,role,readings,targets,0 FROM opening_turn
  ),
@@ -129,7 +130,7 @@ const columnRoles = {
   otherUsd: "money",
 } as const;
 
-const sql = costSql("id=:case", "", "");
+const sql = costSql("id=:case", "", "", "");
 const closedSql = costSql(
   "phase='closed' AND state='closed'",
   `json_extract(r.data,'$.project') project,
@@ -137,6 +138,7 @@ const closedSql = costSql(
         json_extract(r.data,'$.mode') mode, json_extract(r.data,'$.directed') directed,
         json_array_length(json_extract(r.data,'$.proposals')) proposalCount,`,
   " ORDER BY r.id DESC",
+  "JOIN since b ON b.run=s.run AND w.seq>=b.seq",
 );
 
 export const investigationCost: View<InvestigationCost, { readonly case: ViewArg<string> }> =

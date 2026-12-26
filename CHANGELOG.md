@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.19](https://github.com/aitoroses/telar-guild/compare/v0.79.18...v0.79.19) (2026-12-26)
+
+
+### Bug Fixes
+
+* **retro:** distinguish unresolved requests from new review findings ([796cf34](https://github.com/aitoroses/telar-guild/commit/796cf34361e995501c5bcfd59e831968f2a5daee))
+* **retro:** distinguish unresolved requests from new review findings ([b00ef70](https://github.com/aitoroses/telar-guild/commit/b00ef70a54437719f057a878afaf2281a520151f))
+
 ## [0.79.18](https://github.com/aitoroses/telar-guild/compare/v0.79.17...v0.79.18) (2026-12-26)
 
 

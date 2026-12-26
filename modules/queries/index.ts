@@ -66,7 +66,7 @@ export { deliveryReviews } from "./lib/delivery-reviews.ts";
 export { vitalSigns } from "./lib/vital-signs.ts";
 export { gardenContext, retroWindow } from "./lib/contexts.ts";
 export { improvements, improvementHistory } from "./lib/improvements.ts";
-export { improvementsDue } from "./lib/improvements-due.ts";
+export { improvementsDue, investigationProgress } from "./lib/improvements-due.ts";
 export { investigationCost } from "./lib/investigation-cost.ts";
 export { retroParticipations } from "./lib/participations.ts";
 export { objectives } from "./lib/objectives.ts";

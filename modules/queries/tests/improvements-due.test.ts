@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { improvementsDue } from "../index.ts";
+import { improvementsDue, investigationProgress } from "../index.ts";
 
 const day = 86_400_000;
 const sunday = Date.parse("2026-03-01T00:00:00Z");
@@ -77,6 +77,7 @@ function fixture() {
         .prepare(improvementsDue.sql)
         .all()
         .map((row) => row["notified"]),
+    progress: () => db.prepare(investigationProgress.sql).all(),
     advance: (days: number) => db.prepare("UPDATE clock SET now_ms = now_ms + ?").run(day * days),
     due: () =>
       db
@@ -88,6 +89,39 @@ function fixture() {
 }
 
 describe("improvements-due", () => {
+  it("counts down to delivery thresholds without adding suggestions or consuming a window", () => {
+    using t = fixture();
+    const empty = { case: "a", project, activity: 0, threshold: 2, remaining: 2, cadence: "none" };
+    const retro = { ...empty, mode: "retro", repo: "" };
+    const garden = { ...empty, mode: "garden", repo };
+    expect(t.progress()).toEqual([{ ...retro, cadence: "weekly" }]);
+    t.adopt(2);
+    expect(t.progress()).toEqual([retro, garden]);
+    t.merge("one");
+    t.end("one");
+    t.open("task", "garden", { project, repo, mode: "challenge" });
+    const partial = { activity: 1, remaining: 1 };
+    expect(t.progress()).toEqual([{ ...retro, ...partial }]);
+    t.end("task");
+    expect(t.progress()).toEqual([
+      { ...retro, ...partial },
+      { ...garden, ...partial },
+    ]);
+    expect(t.due()).toEqual([]);
+    t.merge("two", "other");
+    t.end("two");
+    t.merge("three", "other");
+    t.end("three");
+    expect(t.progress()).toEqual([
+      { ...retro, activity: 3, remaining: 0 },
+      { ...garden, ...partial },
+    ]);
+    expect(t.due()).toEqual([["retro", 3]]);
+    t.open("review", "retro", { project, mode: "retro" });
+    t.end("review");
+    expect(t.progress()).toEqual([retro, { ...garden, ...partial }]);
+  });
+
   it("remembers a notice until the next successful window without hiding the duty from the chief", () => {
     using t = fixture();
     t.adopt(1);
@@ -117,6 +151,7 @@ describe("improvements-due", () => {
     }
     expect(t.due()).toEqual([]);
     t.end("root");
+    expect(t.progress().map((row) => row["activity"])).toEqual([1, 1]);
     expect(t.due()).toEqual([
       ["retro", 1],
       ["garden", 1],

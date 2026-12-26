@@ -1,4 +1,4 @@
-import { improvementsDue } from "../../queries/index.ts";
+import { improvementsDue, investigationProgress } from "../../queries/index.ts";
 import { driveOutcome, outcomeConfig } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -53,10 +53,25 @@ export function improvementsDueProof(): NamedScenarioFile {
     to: "closed",
   }).build();
   const common = { case: "c-000001", project, activity: 1, notified: 0 };
+  const progress = {
+    case: "c-000001",
+    project,
+    activity: 1,
+    threshold: 1,
+    remaining: 0,
+    cadence: "none",
+  };
   return {
     fileName: "active-improvement-windows.scenario.json",
     scenario,
     queryProofs: [
+      {
+        view: investigationProgress,
+        rows: [
+          { ...progress, repo: "", mode: "retro" },
+          { ...progress, repo, mode: "garden" },
+        ],
+      },
       {
         view: improvementsDue,
         rows: [

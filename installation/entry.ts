@@ -135,6 +135,7 @@ import {
   improvementHistory,
   investigationCost,
   improvementsDue,
+  investigationProgress,
   retroParticipations,
 } from "../modules/queries/index.ts";
 import {
@@ -890,6 +891,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
     improvementHistory,
     investigationCost,
     improvementsDue,
+    investigationProgress,
     retroParticipations,
     pendingFindings,
     outcomeWithdrawTargets,

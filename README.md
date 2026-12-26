@@ -138,6 +138,8 @@ Either can start independently. Garden can simplify a module or speed up a slow 
 
 Set `retro: true` and `garden: true` in your team config. The chief sees a Retro suggestion every five completed outcomes per project and a Garden suggestion every ten per repository. Retro includes interviews when a decision needs explaining.
 
+Run `telar query investigation-progress` to see [how many deliveries remain](docs/how-to/run-retro-and-garden.md#how-many-deliveries-remain). Use `telar query improvements-due` to see what the chief can act on now.
+
 [Choose an investigation](docs/learn/measures-and-health.md#retro-and-garden) · [Run Retro and Garden](docs/how-to/run-retro-and-garden.md) · [Improve with measures](docs/how-to/improve-with-measures.md)
 
 <a id="how-to-read-guild"></a>

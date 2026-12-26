@@ -52,6 +52,25 @@ Run `telar query improvements-due --json` to see the chief's suggestions. An exi
 
 The operator handling each manual seat follows [the investigation instructions](../../skills/guild/improvements.md). The host does not launch a runner for those seats. Use `telar case <id>` to find the owing seat. When more than one manual seat can answer, pass `--seat <seat>` to `telar answer`.
 
+### How many deliveries remain?
+
+An empty list of suggestions can be normal. To see progress before the next suggestion, run
+
+```sh
+telar query investigation-progress --limit 0 --json
+```
+
+For example, after two successful deliveries in a new project with one repository and both settings enabled, expect these counts.
+
+| Mode   | Scope      | `activity` | `threshold` | `remaining` |
+| ------ | ---------- | ---------: | ----------: | ----------: |
+| Retro  | Project    |          2 |           5 |           3 |
+| Garden | Repository |          2 |          10 |           8 |
+
+Each successful root counts once per scope, even when several parts touch the same repository. A successful full investigation starts its next count at the time it opened, so work delivered during the run still counts. A targeted Retro or a Garden challenge leaves the count intact.
+
+The view uses the area's adopted settings and the records visible to the caller. A restricted seat can see fewer deliveries. Active investigations temporarily hide their scope. Calendar-only schedules have no delivery threshold and appear only when due in `improvements-due`. Where both triggers apply, the calendar can come first. Zero remaining means the threshold was reached. Use `improvements-due` for the decision to act and check the notifier separately to confirm it is running.
+
 ### Direct a specific investigation
 
 Describe the symptom, the result you need and the constraints. The chief finds the evidence. You can ask for either role independently.

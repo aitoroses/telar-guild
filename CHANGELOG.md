@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.78.8](https://github.com/aitoroses/telar-guild/compare/v0.78.7...v0.78.8) (2026-12-26)
+
+
+### Bug Fixes
+
+* **retro:** share the review detail budget across visible findings ([#697](https://github.com/aitoroses/telar-guild/issues/697)) ([69c5002](https://github.com/aitoroses/telar-guild/commit/69c5002fd44195cea033337963463d5fa1466859))
+
 ## [0.78.7](https://github.com/aitoroses/telar-guild/compare/v0.78.6...v0.78.7) (2026-12-26)
 
 

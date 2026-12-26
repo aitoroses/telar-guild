@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.8](https://github.com/aitoroses/telar-guild/compare/v0.79.7...v0.79.8) (2026-12-26)
+
+
+### Bug Fixes
+
+* **garden:** pass builder file citations to the integration reader ([88ffdd9](https://github.com/aitoroses/telar-guild/commit/88ffdd9b3a4c60c45403facde2b1bc1fb4e87430))
+* **garden:** pass builder file citations to the integration reader ([778a923](https://github.com/aitoroses/telar-guild/commit/778a9230a9a762b103022e17d71d589aa97e63aa))
+
 ## [0.79.7](https://github.com/aitoroses/telar-guild/compare/v0.79.6...v0.79.7) (2026-12-26)
 
 

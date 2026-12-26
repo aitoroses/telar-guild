@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.78.9](https://github.com/aitoroses/telar-guild/compare/v0.78.8...v0.78.9) (2026-12-26)
+
+
+### Bug Fixes
+
+* **builder:** put proof requirements beside the submission step ([#699](https://github.com/aitoroses/telar-guild/issues/699)) ([2aa1db5](https://github.com/aitoroses/telar-guild/commit/2aa1db50d67965d34c566e918085e70488555b9a))
+
 ## [0.78.8](https://github.com/aitoroses/telar-guild/compare/v0.78.7...v0.78.8) (2026-12-26)
 
 

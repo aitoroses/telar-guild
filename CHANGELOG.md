@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.79.27](https://github.com/aitoroses/telar-guild/compare/v0.79.26...v0.79.27) (2026-12-26)
+
+
+### Bug Fixes
+
+* **investigations:** show measured results for named comparisons ([#760](https://github.com/aitoroses/telar-guild/issues/760)) ([42771dc](https://github.com/aitoroses/telar-guild/commit/42771dc8288dc23653fbdfb98b74652d8e099ec2))
+
 ## [0.79.26](https://github.com/aitoroses/telar-guild/compare/v0.79.25...v0.79.26) (2026-12-26)
 
 

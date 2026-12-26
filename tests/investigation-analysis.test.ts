@@ -250,19 +250,42 @@ describe("investigation evidence", () => {
     const { io } = fixture();
     const merged = { commit: "b".repeat(40), fact: "f-000077" };
     const seen: unknown[] = [];
-    for (const reference of [merged, null]) {
-      analyze(garden, {
+    const file = { kind: "file", id: "docs/reference/api.md" };
+    const evidence = [file, file, { kind: "case", id: "c-000020" }];
+    for (const [task, reference] of [
+      [garden, merged],
+      [garden, null],
+      [retro, merged],
+    ] as const) {
+      analyze(task, {
         ...io,
-        query: ([name]) => (name === "garden-context" ? [{ ...sample, merged: reference }] : []),
-        source(repo, revision, integration) {
-          seen.push([repo, revision, integration]);
+        data: (id) => ({
+          ...io.data(id),
+          decisions: [
+            {
+              role: "lead",
+              fact: "f-000018",
+              decisions: [{ evidence: [{ ...file, id: "elsewhere.md" }] }],
+            },
+            {
+              role: "builder",
+              fact: "f-000019",
+              decisions: [{ evidence, decision: "mentioned.md" }],
+            },
+          ],
+        }),
+        query: ([name]) =>
+          name === "improvement-history" ? [] : [{ ...sample, merged: reference }],
+        source(repo, revision, integration, files) {
+          seen.push([repo, revision, integration, files]);
           return io.source(repo, revision);
         },
       });
     }
     expect(seen).toEqual([
-      ["api", "revision", merged.commit],
-      ["api", "revision", undefined],
+      ["api", "revision", merged.commit, [file.id]],
+      ["api", "revision", undefined, undefined],
+      ["api", "revision", undefined, undefined],
     ]);
     expect(() =>
       analyze(garden, {

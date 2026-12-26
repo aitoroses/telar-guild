@@ -92,6 +92,22 @@ function comparisonHistory(rows: Row[], requested: ReadonlySet<string>) {
   ];
 }
 
+function builderFiles(data: Row) {
+  const files = new Set<string>();
+  for (const batch of list(data["decisions"])) {
+    if (batch["role"] !== "builder") continue;
+    for (const choice of list(batch["decisions"])) {
+      for (const ref of list(choice["evidence"])) {
+        const id = ref["id"];
+        if (ref["kind"] === "file" && typeof id === "string" && id.length > 0 && id.length <= 320)
+          files.add(id);
+        if (files.size === 5) return [...files];
+      }
+    }
+  }
+  return [...files];
+}
+
 // Keep the original design, authorization and final handoff on long cases.
 function sampleDecisions(all: Row[], requested: ReadonlySet<string>) {
   if (all.length <= 7) return all;
@@ -548,7 +564,12 @@ export function analyze(task: Row, io: InvestigationIO): Row {
   const source = pin
     ? io.excerpts?.(repo, revision, selected ?? pin.files)
     : repo && revision
-      ? io.source(repo, revision, retro ? undefined : commit)
+      ? io.source(
+          repo,
+          revision,
+          retro ? undefined : commit,
+          !retro && commit ? builderFiles(data) : undefined,
+        )
       : "";
   if (!retro && !source) throw new EvidenceGap("source", "No local revision to inspect");
   const evidence = pin

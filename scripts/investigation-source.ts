@@ -19,7 +19,13 @@ export interface InvestigationIO {
   // Include the enclosing case's state as caseState when reading linked cases.
   data: (id: string) => Row;
   closedAt?: (id: string, project: string) => number | undefined;
-  source: (repo: string, revision: string, integrated?: string) => string;
+  // Builder citations are hints. The installation still owns file policy and tree checks.
+  source: (
+    repo: string,
+    revision: string,
+    integrated?: string,
+    citedFiles?: readonly string[],
+  ) => string;
   // Only an installation that permits selection supplies this bounded, filtered index.
   catalog?: (
     repo: string,

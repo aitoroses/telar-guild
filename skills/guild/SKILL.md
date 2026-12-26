@@ -29,6 +29,11 @@ Builders, verifiers, reviewers and architects follow the [repository rule](https
 
 ### lead
 
+Before `Go`, check the full order and design. If either is missing or clipped,
+run `telar case <id> --data`. Compare `doneWhen` and any `approvalTerms` with
+the plan, invariants and exclusions. Read the architect's reasons in
+`decisions`. A missing condition in the preview does not relax the order.
+
 Refresh `telar query delivery-budget <case> --json` before Go and each round.
 If the view shows zero turns, use the root case ID for `ROOT` and run
 `telar cases --under ROOT --all --flat --limit 0 --fields case,cost --json`.

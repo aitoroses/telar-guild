@@ -689,6 +689,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       ["chief-of-staff", "Pair telar case and investigation-cost (--all if sole instance)"],
       ["chief-of-staff", "Yield after handoff if clear"],
       ["chief-of-staff", "Recheck affected cases"],
+      ["lead", "Go needs full terms, design and reasons (telar case ID --data)"],
       ["lead", "Before Go, verify the assigned seat can use special inputs"],
       ["lead", "Refresh delivery-budget before Go and each round"],
       ["lead", "Go covers design and lead costs"],
@@ -743,7 +744,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("2aa7385dae37954d8d6605e566493f8290ec9a5060dfc2b14556c74c04615ecf");
+    expect(casesHash).toBe("a7dd87dae3cb00e3cf2ef35e7b19dcf10d83d56e1782f74183ae94bc61ad1544");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["release.published"]?.observe).toBeUndefined();

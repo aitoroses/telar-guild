@@ -57,6 +57,16 @@ export const decisions: Readonly<Record<OperatingRole, Examples>> = {
   ],
   lead: [
     [
+      "F1 the outcome is shaped and within budget. F2 the summary fits. F3 the approval is clipped and the design rationale is missing from the brief. The case is available. Decide before Go.",
+      ["investigate"],
+      "F3",
+    ],
+    [
+      "F1 the outcome is shaped and within budget. F2 the summary fits. F3 the full case confirms the design covers every approval condition and the assigned seat verified feasibility. Decide before Go.",
+      ["proceed"],
+      "F3",
+    ],
+    [
       "F1 CI green. F2 all required readings ready. F3 only an optional naming suggestion. Decide acceptance.",
       ["proceed"],
       "F2",

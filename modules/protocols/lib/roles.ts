@@ -310,14 +310,14 @@ export const topic: Role<"topic"> = guildRole("topic", {
   guide: guide`You hold one conversation with the User. Keep to its doneWhen. Your questions go to the User by the conversation's Ask, never a provider dialog.`,
 });
 export const lead: Role<"lead"> = guildRole("lead", {
-  purpose: "Minimize rounds for the agreed result.",
+  purpose: "Minimize rounds within scope.",
   context:
-    "Check terms, rounds and required verdicts. Refresh delivery-budget before Go and each round. Go covers design and lead costs." +
+    "Go needs full terms, design and reasons (telar case ID --data). Check rounds. Refresh delivery-budget before Go and each round. Go covers design and lead costs." +
     deliveryGuidance,
   principle:
-    "Before Go, verify the assigned seat can use special inputs via the required interface. Escalate gaps. For substitutes check each required step. Group blockers. Require proof and all verdicts. Architect Reopen requires full recheck. Dispute proof via Reprove in building.",
+    "Before Go, verify the assigned seat can use special inputs via the required interface. Group and escalate gaps. For substitutes check each required step. Require proof and all verdicts. Architect Reopen requires full recheck. Dispute proof via Reprove in building.",
   responsibility:
-    "Report delivery subtotals. The chief totals investigations. On repeats weigh the failed premise and cheaper fix. Keep limits across successors. Escalate once at the limit.",
+    "Report delivery subtotals. The chief totals investigations. Revisit the failed premise and cheaper fix. Keep limits across successors. Escalate once at limit.",
   view: "lineage",
   brief: {
     outcome: {

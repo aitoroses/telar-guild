@@ -79,7 +79,11 @@ You owe a `consult` when a builder asks. Answer it by the default answer rule wi
 ### builder
 
 Keep required checks enabled, including the settings that activate them.
-On `Reopen`, match each part of each finding to evidence on the new revision.
+On `Reopen`, check each part of `priorFindings` before declaring the fix ready.
+For each check due by `Built`, cite the command, revisions and expected and
+observed results in `decisions`. Link shared evidence once. A check at a
+different interface leaves the requested check open. Run missing checks
+or report the blocker. Keep later gates at their assigned stage.
 For a defect check, run the same input and assertion with the defect present
 and with the fix. For example, to detect stale results after an edit, keep
 the edit in both runs. Removing the edit only shows the test needs it.

@@ -102,7 +102,21 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
         seat: "$lead",
         payload: { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "reviewer" },
       },
-      { expect: { states: { $o1: "building" }, data: { $o1: { priorFindings: [FINDING] } } } },
+      {
+        expect: {
+          states: { $o1: "building" },
+          data: { $o1: { priorFindings: [FINDING] } },
+          views: {
+            $builder: {
+              guides: {
+                $o1: [
+                  "On Reopen, cover each part of priorFindings due before Built. Record the command, revisions and expected vs actual result in decisions. Run missing checks. If blocked, Ask. At a stop, answer CannotBuild.",
+                ],
+              },
+            },
+          },
+        },
+      },
     )
     .answer(
       { case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-2") },

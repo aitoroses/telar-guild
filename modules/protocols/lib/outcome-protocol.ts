@@ -340,6 +340,54 @@ function buildStopSteps(
   ];
 }
 
+function submissionSteps(
+  data: ReturnType<typeof outcomeFields>,
+  resultAnswer: ReturnType<typeof outcomeResultAnswer>,
+) {
+  const revision = [
+    set(data.repo, fromAnswer("repo")),
+    set(data.head, fromAnswer("head")),
+    set(data.mainTarget, fromAnswer("head")),
+    ...clearAllStackStateEffects(data),
+  ];
+  const startRound = [
+    set(data.ciAfter, literal("")),
+    set(data.releaseAttempt, literal("")),
+    set(data.round, cause.fact),
+  ];
+  return [
+    step("result", {
+      from: "building",
+      to: "submitted",
+      guide: guide`On Reopen, cover each part of priorFindings due before Built. Record the command, revisions and expected vs actual result in decisions. Run missing checks. If blocked, Ask. At a stop, answer CannotBuild.`,
+      needs: [answer(builder, resultAnswer, ["Built"])],
+      then: [
+        ...revision,
+        set(data.prodChangedLines, fromAnswer("prodChangedLines")),
+        set(data.totalChangedLines, fromAnswer("totalChangedLines")),
+        set(data.realStartCheck, fromAnswer("realStartCheck")),
+        set(data.resultKind, literal("built")),
+        ...startRound,
+        recordDecisions(data.decisions),
+      ],
+    }),
+    step("already-met", {
+      from: "building",
+      to: "submitted",
+      needs: [answer(builder, resultAnswer, ["AlreadyMet"])],
+      then: [
+        ...revision,
+        set(data.prodChangedLines, 0),
+        set(data.totalChangedLines, 0),
+        set(data.realStartCheck, literal(NO_REAL_START_CHECK)),
+        set(data.metBy, fromAnswer("metBy")),
+        set(data.resultKind, literal("already-met")),
+        ...startRound,
+      ],
+    }),
+  ];
+}
+
 // oxfmt-ignore
 export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { seen } = outcomeJudgments;
@@ -349,8 +397,8 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { ciNotApplicableRepos, mergeNotApplicableRepos, releaseNotApplicableRepos, healthNotApplicableRepos } = options.projection;
   const data = outcomeFields(options.projection);
   const { project, title, doneWhen, subtraction, after, area, round, seenAttempt,
-    head, repo, changeKind, estimatedLines, prodChangedLines, totalChangedLines, outcomeTier,
-    readingScope, grantedRecheck, ciAfter, releaseAttempt, escalatedFrom, waivedRound, waiverUsed, extraReopenUsed,
+    head, repo, changeKind, estimatedLines, prodChangedLines, outcomeTier,
+    readingScope, grantedRecheck, ciAfter, escalatedFrom, waivedRound, waiverUsed, extraReopenUsed,
     extraDesignReopenUsed, extraCiRetryUsed, seenBy, readers, regressionClass,
     priorFindings, proofScenarios, proofChecks, proofFindings,
     mainTarget, mainAt, mergeMode } = data;
@@ -431,7 +479,6 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const ordinaryMerge = compareString({ left: mergeMode, op: "eq", right: "ordinary" });
   const stackedMerge = compareString({ left: mergeMode, op: "eq", right: "stacked" });
   const mergedNeed = repoCheckNeed(repo, githubMerged({ repo, head }), mergeNotApplicableRepos);
-  const clearAllStackState = clearAllStackStateEffects(data);
   // A result with no production lines, as GitHub's real diff confirms, ships nothing to wait a release for.
   const noCodeSize = resultProdSize({ repo, head, maxLines: literal(0), attempt: literal("") });
   const noCode = compareNumber({ left: prodChangedLines, op: "eq", right: literal(0) });
@@ -540,20 +587,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       escalateFrom("consulting", { optional: true }),
       escalateFrom("shaped", { guide: guide`When the design reopen bound is reached and no further design reopen is possible, use LoopEscalation and report the exhausted bound.` }),
 
-      step("result", { from: "building", to: "submitted",
-        needs: [answer(builder, resultAnswer, ["Built"])],
-        then: [set(repo, fromAnswer("repo")), set(head, fromAnswer("head")), set(mainTarget, fromAnswer("head")),
-          ...clearAllStackState,
-          set(prodChangedLines, fromAnswer("prodChangedLines")), set(totalChangedLines, fromAnswer("totalChangedLines")),
-          set(data.realStartCheck, fromAnswer("realStartCheck")), set(data.resultKind, literal("built")), set(ciAfter, literal("")),
-          set(releaseAttempt, literal("")), set(round, cause.fact), decided] }),
-      step("already-met", { from: "building", to: "submitted",
-        needs: [answer(builder, resultAnswer, ["AlreadyMet"])],
-        then: [set(repo, fromAnswer("repo")), set(head, fromAnswer("head")), set(mainTarget, fromAnswer("head")),
-          ...clearAllStackState,
-          set(prodChangedLines, 0), set(totalChangedLines, 0), set(data.realStartCheck, literal(NO_REAL_START_CHECK)),
-          set(data.metBy, fromAnswer("metBy")), set(data.resultKind, literal("already-met")), set(ciAfter, literal("")),
-          set(releaseAttempt, literal("")), set(round, cause.fact)] }),
+      ...submissionSteps(data, resultAnswer),
       ...resultReadings(data, review, noOpenEscalation),
       review.recordInterruption,
       step("accept", { from: "reading", to: "accepted", needs: [leadAnswers("Accept"), resultDiff({ repo, head }), readingReady, noOpenEscalation], then: [decided],

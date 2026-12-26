@@ -2,7 +2,48 @@ import { describe, expect, it } from "vitest";
 import { analyze, record } from "../scripts/investigation-analysis.ts";
 import { fixture, retro, sample } from "./investigation-fixtures.ts";
 
+// Two long notes share the 2,586 characters left after the short notes and redaction.
+const clippedNote = (letter: string) => letter.repeat(646) + " [omitted] " + letter.repeat(636);
+
 describe("Retro after a correction", () => {
+  it("uses space left by short findings without changing the order or the review budget", () => {
+    const { io } = fixture();
+    const row = { case: "c-000005", title: "Check scope" };
+    const details = [
+      "a".repeat(1600),
+      "b".repeat(1000),
+      "/home/.../project/file",
+      "c".repeat(1500),
+    ];
+    const priorFindings = [1900, 1300, 1310, 1350, 1200].map((n, i) => ({
+      title: `Check ${i}`,
+      detail: "d".repeat(n),
+    }));
+    const findings = details.map((detail) => ({ title: row.title, detail }));
+    analyze(retro, {
+      ...io,
+      query: () => [{ ...sample, findings: details.map(() => row) }],
+      data(id) {
+        const base = { ...io.data(id), round: "f-000032" };
+        return id === sample.case
+          ? { ...base, priorFindings }
+          : { ...base, outcome: sample.case, findings };
+      },
+      ask(prompt, context) {
+        if ("response" in context) {
+          expect(record(context)["leadCorrectionRequests"]).toEqual(priorFindings);
+          expect(record(context)["earlierFindings"]).toEqual(
+            [clippedNote("a"), details[1], "[private path]", clippedNote("c")].map((detail) => ({
+              ...row,
+              detail,
+            })),
+          );
+        }
+        return io.ask(prompt, context);
+      },
+    });
+  });
+
   it.each([1, 4, 7])("keeps the acceptance step at the end of %i lead requests", (count) => {
     const { io } = fixture();
     const priorFindings = Array.from({ length: count }, (_, i) => ({

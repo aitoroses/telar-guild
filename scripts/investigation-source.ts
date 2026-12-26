@@ -53,6 +53,25 @@ export function record(value: unknown): Row {
   return Object.fromEntries(Object.entries(value));
 }
 
+export const redact = (input: string): string =>
+  input.replace(/\/(?:home|Users)\/[^\s]+/gu, "[private path]");
+
+// Short details need only their actual length. Divide what remains equally
+// among longer ones. Sort lengths alone so repeated titles stay in order.
+export function detailLimit(rows: Row[], budget: number): number {
+  const lengths = rows.map((row) => {
+    const value = row["detail"];
+    return typeof value === "string" ? redact(value).length : 0;
+  });
+  lengths.sort((a, b) => a - b);
+  for (const [i, length] of lengths.entries()) {
+    const share = Math.floor(budget / (lengths.length - i));
+    if (length >= share) return share;
+    budget -= length;
+  }
+  return lengths.at(-1) ?? 0;
+}
+
 type Resolution = { reviewerCase: string; reviewerStatus: "fixed" | "still-open" };
 
 // ADR 0082 matches a reviewer's answers by title within a single reading.

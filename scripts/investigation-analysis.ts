@@ -170,11 +170,23 @@ function reviewEvidence(rows: Row[], verdicts: Row[], chosen: Row, data: Row, io
     if (typeof id !== "string" || !/^c-\d+$/u.test(id)) return undefined;
     try {
       const review = io.data(id);
+      if (review["outcome"] !== chosen["case"] || review["project"] !== data["project"])
+        return undefined;
+      if (review["round"] === data["round"])
+        return review["head"] === data["head"] ? review : undefined;
+
+      // The last finding may precede a clean recheck. A new proof can
+      // change the round even when the code stays at the same revision.
+      const answer = verdicts.find((v) => v["case"] === id);
       if (
-        review["outcome"] === chosen["case"] &&
-        review["project"] === data["project"] &&
-        review["round"] === data["round"] &&
-        review["head"] === data["head"]
+        answer &&
+        /^f-\d+$/u.test(brief(answer["round"])) &&
+        brief(answer["reader"]) &&
+        (answer["verdict"] === "Reopen" || answer["verdict"] === "Ready") &&
+        review["round"] === answer["round"] &&
+        review["reader"] === answer["reader"] &&
+        review["caseState"] === brief(answer["verdict"]).toLowerCase() &&
+        /^[a-f0-9]{40}$/u.test(brief(review["head"]))
       )
         return review;
     } catch {
@@ -184,13 +196,14 @@ function reviewEvidence(rows: Row[], verdicts: Row[], chosen: Row, data: Row, io
   }
   const last = rows.at(-1)?.["case"];
   const review = reading(last);
-  const earlierFindings = review ? reviewedFindings(rows, last, review) : rows;
+  const earlierFindings = review ? reviewedFindings(rows, last, review, data["round"]) : rows;
   const verifier = verdicts.find((v) => v["reader"] === "verifier" && v["round"] === data["round"]);
   if (!verifier) return { earlierFindings };
   const id = verifier["case"];
   const proof = id === last ? review : reading(id);
   if (
     proof?.["reader"] !== "verifier" ||
+    proof["round"] !== data["round"] ||
     proof["caseState"] !== brief(verifier["verdict"]).toLowerCase()
   )
     return { earlierFindings };
@@ -212,7 +225,7 @@ function reviewEvidence(rows: Row[], verdicts: Row[], chosen: Row, data: Row, io
 }
 
 // The title alone can miss a corrected finding or a limit on the review evidence.
-function reviewedFindings(rows: Row[], id: unknown, review: Row) {
+function reviewedFindings(rows: Row[], id: unknown, review: Row, currentRound: unknown) {
   try {
     // Both sequences end with this reading, in finding order. Titles can repeat.
     // Share the same space across the visible part of the final reading.
@@ -228,6 +241,7 @@ function reviewedFindings(rows: Row[], id: unknown, review: Row) {
         ? {
             ...row,
             detail: excerpt(finding["detail"], limit),
+            ...(review["round"] !== currentRound ? { reviewedHead: review["head"] } : {}),
             ...(review["caseState"] ? { state: brief(review["caseState"]) } : {}),
             ...(review["reader"] ? { reader: brief(review["reader"]) } : {}),
           }

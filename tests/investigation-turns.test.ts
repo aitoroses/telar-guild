@@ -2,6 +2,78 @@ import { describe, expect, it } from "vitest";
 import { analyze, record } from "../scripts/investigation-analysis.ts";
 import { fixture, retro, sample } from "./investigation-fixtures.ts";
 
+describe("Retro after a correction", () => {
+  const first = {
+    case: "c-000020",
+    reader: "reviewer",
+    round: "f-000033",
+    fact: "f-000034",
+    verdict: "Reopen",
+  };
+  const last = {
+    ...first,
+    case: "c-000021",
+    round: "f-000040",
+    fact: "f-000041",
+    verdict: "Ready",
+  };
+  const note = { case: first.case, title: "Incomplete comparison" };
+  const head = "b".repeat(40);
+  it.each([
+    ["changed code", { head: "a".repeat(40) }, true],
+    ["new proof at the same commit", { head }, true],
+    ["wrong build", { round: "f-000032" }, false],
+    ["wrong role", { reader: "architect" }, false],
+    ["wrong answer", { caseState: "ready" }, false],
+    ["missing revision", { head: "" }, false],
+    ["malformed revision", { head: "abcd" }, false],
+    ["inconsistent current revision", { round: last.round, head: "a".repeat(40) }, false],
+    ["wrong outcome", { outcome: "c-000012" }, false],
+    ["wrong project", { project: "other" }, false],
+  ] as const)("checks the recorded verdict for %s", (_, overrides, linked) => {
+    const { io } = fixture();
+    const reads: string[] = [];
+    const original = {
+      ...io.data(first.case),
+      outcome: sample.case,
+      head,
+      round: first.round,
+      reader: first.reader,
+      caseState: "reopen",
+      findings: [{ title: note.title, detail: "Missing timings for the last step" }],
+      ...overrides,
+    };
+    analyze(retro, {
+      ...io,
+      query: ([name]) =>
+        name === "retro-window" ? [{ ...sample, verdicts: [first, last], findings: [note] }] : [],
+      data: (id) => {
+        reads.push(id);
+        return id === sample.case ? { ...io.data(id), round: last.round, head } : original;
+      },
+      ask: (prompt, input) => {
+        const base = { ...note, round: first.round, reader: first.reader };
+        expect(record(input)["earlierFindings"]).toEqual(
+          "response" in input
+            ? [
+                linked
+                  ? {
+                      ...base,
+                      detail: original.findings[0]?.detail,
+                      state: "reopen",
+                      reviewedHead: original.head,
+                    }
+                  : base,
+              ]
+            : undefined,
+        );
+        return io.ask(prompt, input);
+      },
+    });
+    expect(reads).toEqual([sample.case, first.case]);
+  });
+});
+
 const priorInterview = {
   project: retro.project,
   protocol: "retro",

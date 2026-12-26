@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.15](https://github.com/aitoroses/telar-guild/compare/v0.79.14...v0.79.15) (2026-12-26)
+
+
+### Bug Fixes
+
+* **retro:** distinguish cancelled conversations from unknown replies ([806393b](https://github.com/aitoroses/telar-guild/commit/806393bd535fbefd2151cf79e31f3ffe55f11be7))
+* **retro:** distinguish cancelled conversations from unknown replies ([101273e](https://github.com/aitoroses/telar-guild/commit/101273ef0a5e6ff3852d94f52f722b7cf6e37876))
+
 ## [0.79.14](https://github.com/aitoroses/telar-guild/compare/v0.79.13...v0.79.14) (2026-12-26)
 
 

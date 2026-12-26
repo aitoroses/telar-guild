@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.22](https://github.com/aitoroses/telar-guild/compare/v0.79.21...v0.79.22) (2026-12-26)
+
+
+### Bug Fixes
+
+* **garden:** distinguish verification of an existing revision from a build ([13193b5](https://github.com/aitoroses/telar-guild/commit/13193b59fb061c59342318e02587a760670fe37b))
+* **garden:** distinguish verification of an existing revision from a build ([7c68e96](https://github.com/aitoroses/telar-guild/commit/7c68e96b3b2877b5ea662700193ac536807f5403))
+
 ## [0.79.21](https://github.com/aitoroses/telar-guild/compare/v0.79.20...v0.79.21) (2026-12-26)
 
 

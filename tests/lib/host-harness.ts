@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -34,10 +35,11 @@ export const HOST_SIZE_REFERENCE = {
 // against 0.45 s CPU). tmpfs has no writeback, as in grants-effects (guild#120).
 export const SCRATCH: string = existsSync("/dev/shm") ? "/dev/shm" : tmpdir();
 
-export function createHostScratch(prefix = "guild-telar-host-"): string {
-  const dir = mkdtempSync(path.join(SCRATCH, prefix));
+export function createHostScratch(prefix = "guild-telar-host-", parent: string = SCRATCH): string {
+  const dir = mkdtempSync(path.join(parent, prefix));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
+  // Match the child's physical cwd before creating any project paths or grants.
+  return realpathSync(dir);
 }
 
 export interface TelarRun {

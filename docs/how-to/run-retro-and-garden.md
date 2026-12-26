@@ -375,6 +375,8 @@ Check each new sample against the signal. For example, a review with zero missed
 
 For a signal about the first review, read `verdicts` in `retro-window`. The entries follow the order of recorded answers, even when timestamps tie. Find the first entry with `reader` set to `reviewer`. Its `round` identifies the build and its `fact` links to the verdict. A later approval can follow a reopening. Check which evidence was available at each step.
 
+The report can include details from the last reading that raised a finding. If a later reading passed without findings, look for `reviewedHead` next to the earlier detail. It identifies the revision that the finding describes. Even when the commit stayed the same, a later round may have supplied a missing measurement. Check that round before treating the finding as unresolved.
+
 Before counting a sample in `improvement-history`, check its `retro` and the chief’s `conclusion` for corrections. The original observation stays intact. A null conclusion means there is no report to compare.
 
 When a lead asks whether to stop before `Go`, the chief first checks the decision against the approval terms. If those terms require stopping a shaped outcome, the chief runs `telar withdraw <outcome> --reason "<decision and evidence>"` and verifies the cancellation. This also cancels the open escalation. Sending `CloseRequest` alone would return the work to the lead, who cannot withdraw the outcome. If that happened, the chief checks the parent and finishes the withdrawal.

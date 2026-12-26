@@ -71,10 +71,19 @@ function constraints(value: unknown): string[] {
 }
 
 function namedReferences(row: Row, requested: ReadonlySet<string>) {
-  return ["proposal", "outcome", "case", "run"].filter((key) => {
+  const keys = ["proposal", "outcome", "case", "run"].filter((key) => {
     const id = row[key];
     return typeof id === "string" && requested.has(id);
   });
+  const attempts = row["cancelledOutcomes"];
+  const cancelledOutcomes = Array.isArray(attempts)
+    ? attempts.filter((id: unknown): id is string => typeof id === "string" && requested.has(id))
+    : [];
+  if (!keys.length && !cancelledOutcomes.length) return undefined;
+  return {
+    ...Object.fromEntries(keys.map((key) => [key, row[key]])),
+    ...(cancelledOutcomes.length ? { cancelledOutcomes } : {}),
+  };
 }
 
 // A named comparison can predate the ten most recent proposals.
@@ -83,7 +92,7 @@ function comparisonHistory(rows: Row[], requested: ReadonlySet<string>) {
   const recent: Row[] = [];
   for (const row of rows) {
     const named = namedReferences(row, requested);
-    if (!named.length && recent.length === 10) continue;
+    if (!named && recent.length === 10) continue;
     const entry = {
       key: brief(row["key"]),
       title: brief(row["title"]),
@@ -92,10 +101,10 @@ function comparisonHistory(rows: Row[], requested: ReadonlySet<string>) {
       result: row["result"],
       state: row["state"],
     };
-    if (named.length) {
+    if (named) {
       selected.push({
         ...entry,
-        ...Object.fromEntries(named.map((key) => [key, row[key]])),
+        ...named,
         change: excerpt(row["change"], 500),
       });
       if (selected.length === 10) break;
@@ -355,7 +364,7 @@ function priorLocations(history: Row[], repo: string, requested: ReadonlySet<str
   const hints = new Map<string, Location>();
   if (!requested.size) return [];
   for (const row of history) {
-    if (row["repo"] !== repo || !namedReferences(row, requested).length) continue;
+    if (row["repo"] !== repo || !namedReferences(row, requested)) continue;
     const reason = row["reason"];
     if (typeof reason !== "string") continue;
     const citation = /(?:^|[\s(`])((?:\w[\w.-]*\/)*\w[\w.-]*\.\w+):([1-9]\d{0,6})\b/gu;

@@ -175,7 +175,7 @@ describe("investigation evidence", () => {
     const { io } = fixture();
     const recent = Array.from({ length: 10 }, (_, i) => ({ project: "app", key: "recent-" + i }));
     analyze(
-      { ...task, prompt: "Compare f-000001 and c-000002 with c-000003." },
+      { ...task, prompt: "Compare f-000001 and c-000002 with c-000003 and c-000041." },
       {
         ...io,
         query: ([view]) =>
@@ -183,6 +183,11 @@ describe("investigation evidence", () => {
             ? [
                 ...recent,
                 { project: "other", outcome: "c-000003", change: "private-scope" },
+                {
+                  project: "app",
+                  cancelledOutcomes: ["c-000040", "c-000041"],
+                  reason: "Stopped after measurement",
+                },
                 { project: "app", proposal: "f-000001", change: "Record the check" },
                 {
                   project: "app",
@@ -201,6 +206,13 @@ describe("investigation evidence", () => {
             expect.objectContaining({ outcome: "c-000002", change: "Check [private path]" }),
           );
           expect(history).toContainEqual(expect.objectContaining({ key: "recent-0" }));
+          expect(history).toContainEqual(
+            expect.objectContaining({
+              cancelledOutcomes: ["c-000041"],
+              reason: "Stopped after measurement",
+            }),
+          );
+          expect(JSON.stringify(history)).not.toContain("private-scope");
           return io.ask(prompt, context);
         },
       },

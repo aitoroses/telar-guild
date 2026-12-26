@@ -21,6 +21,7 @@ interface ImprovementRow {
   readonly ritual: string | null;
   readonly improvement: string | null;
   readonly outcome: string | null;
+  readonly cancelledOutcomes: readonly string[];
   readonly outcomeState: string | null;
   readonly outcomeClosedSeq: number | null;
   readonly project: string;
@@ -88,6 +89,7 @@ const row: Schema.Decoder<ImprovementRow> = Schema.Struct({
   ritual: optional,
   improvement: optional,
   outcome: optional,
+  cancelledOutcomes: Schema.fromJsonString(Schema.Array(text)),
   outcomeState: optional,
   outcomeClosedSeq: Schema.NullOr(Schema.Int),
   project: text,
@@ -189,6 +191,10 @@ lifecycle AS (
 SELECT COALESCE(CASE action WHEN 'deliver' THEN outcome WHEN 'review' THEN ritual END, improvement, run) AS "case",
        run, ritual,
        improvement, outcome, outcomeState,
+       (SELECT json_group_array(attempt.id ORDER BY attempt.id)
+          FROM cases attempt WHERE attempt.parent=lifecycle.improvement
+           AND attempt.protocol='outcome' AND attempt.phase='cancelled'
+           AND json_extract(attempt.data,'$.project')=:project) AS cancelledOutcomes,
        CASE WHEN outcomeState='closed' THEN (
          SELECT f.seq FROM facts f WHERE f.case_id=outcome AND +f.kind='case-closed'
        ) END AS outcomeClosedSeq,
@@ -224,6 +230,7 @@ const common = {
     ritual: "case",
     improvement: "case",
     outcome: "case",
+    cancelledOutcomes: "json",
     outcomeState: "state",
     outcomeClosedSeq: "count",
     project: "enum",

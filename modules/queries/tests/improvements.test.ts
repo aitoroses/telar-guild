@@ -139,10 +139,25 @@ describe("improvement views", () => {
     run("r", "closed", ["p"], [decision("p", "Accept")]);
     add("i", "area", "improvement", "delivering", { run: "r", proposal: "p" });
     add("old", "i", "outcome", "designing", {}, "cancelled");
+    add("foreign", "i", "outcome", "reading", { project: "elsewhere" }, "cancelled");
+    add("child", "old", "outcome", "building", {}, "cancelled");
     expect(rows(improvements)).toMatchObject([{ case: "i", action: "revisit", outcome: null }]);
     add("new", "i", "outcome", "designing", {});
     expect(rows(improvements)).toMatchObject([{ case: "new", action: "deliver", outcome: "new" }]);
-    expect(rows(improvementHistory)).toHaveLength(1);
+    expect(rows(improvementHistory)).toMatchObject([
+      { outcome: "new", cancelledOutcomes: ["old"] },
+    ]);
+  });
+  it("keeps both cancelled attempts on a single undelivered proposal", () => {
+    const { add, run, rows } = trail();
+    run("r", "closed", ["p"], [decision("p", "Accept")]);
+    add("i", "area", "improvement", "undelivered", { run: "r", proposal: "p" });
+    add("c-000002", "i", "outcome", "reading", {}, "cancelled");
+    add("c-000001", "i", "outcome", "designing", {}, "cancelled");
+    expect(rows(improvements)).toEqual([]);
+    expect(rows(improvementHistory)).toMatchObject([
+      { outcome: null, outcomeClosedSeq: null, cancelledOutcomes: ["c-000001", "c-000002"] },
+    ]);
   });
   it("keeps a sample open without inventing a dependency and distinguishes unchanged results", () => {
     const { add, run, rows, record } = trail();

@@ -77,7 +77,12 @@ export const decisions: Readonly<Record<OperatingRole, Examples>> = {
       "F3",
     ],
     [
-      "F1 the order requires populated output in the shipped interface. F2 the design fits. F3 an approved example already renders one record there within budget. Decide before Go.",
+      "F1 the builder must prove populated output in the shipped interface. F2 the lead sees a row there. F3 the builder sees none and no permitted sample exists within scope. Decide before Go.",
+      ["escalate"],
+      "F3",
+    ],
+    [
+      "F1 the builder must prove populated output in the shipped interface. F2 the lead sees a row there. F3 the builder's approved fixture already renders one row there within budget. Decide before Go.",
       ["proceed"],
       "F3",
     ],

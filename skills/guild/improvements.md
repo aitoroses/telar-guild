@@ -24,7 +24,9 @@ After ordering delivery, finish other outstanding duties and end the turn. When 
 
 In `reporting`, a focused Retro or Garden challenge finished without a proposal. Read the prompt and summary. Answer `Report` with a `conclusion` covering the evidence, what remains uncertain and the cost from `investigation-cost`. Return it to the requester. Identify missing measurements explicitly. Reporting grants no permission to retry. Routine clean runs stay silent.
 
-At triage and before spending more or reporting, pair `telar case <run> --json` with `telar query investigation-cost <run> --json`. When `telar status --all --json` shows only your own instance, use `telar query --all investigation-cost <run> --json` instead. Keep your seat identity. Require one row matching your instance and run, with no skipped instances. Fall back to the local query if unsure.
+At triage and before spending more or reporting, pair `telar case <run> --json` with `telar query investigation-cost <run> --json`. For Retro, include `telar query retro-window PROJECT RUN --limit 1 --json` in the same batch. Use the run ID and verify the returned `case` matches. Read `report` for the investigator’s evidence and limits. It can be null. The chief’s `conclusion` comes later.
+
+When `telar status --all --json` shows only your own instance, use `telar query --all investigation-cost <run> --json` for the cost instead. Keep your seat identity. Require one row matching your instance and run, with no skipped instances. Fall back to the local query if unsure.
 
 If `turns` is zero, report the case subtotal from `cost` and leave the run total unknown. Otherwise use `wholeTurnsUsd` to reserve for shared work, including area coordination. Report `linkedUsd` separately if a turn also served other work. Never add those figures, a delivery subtotal or the area's history together. Flag running turns, missing prices and any preparation outside the run. Check the delivery's own cap with `telar query delivery-budget <outcome> --json`.
 

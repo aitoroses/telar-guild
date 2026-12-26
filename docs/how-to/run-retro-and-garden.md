@@ -112,6 +112,8 @@ For advice alone, ask for a report only. For example, “Report only. What shoul
 
 If you gave the investigator a specific question, you should get an answer even when it proposes no change. On `Clean`, a focused Retro or Garden challenge moves to `reporting`. The chief answers `Report` on that same case with the result, the limits of the evidence and the cost. Run `telar case <id> --data --json` to compare the investigator's `summary` with the chief's `conclusion`. For example, an import check may be slow even when the data cannot tell which step caused the delay. Reporting grants no authority to retry.
 
+To read a submitted Retro during triage or reporting, run `telar query retro-window PROJECT RUN --limit 1 --json`. Use the Retro case ID for `RUN`. Check the first row’s `case` before using its optional `report`. The report records the investigator’s evidence. The chief’s `conclusion` remains empty until closure. The project window and other outcome lookups still exclude pending reports.
+
 If evidence is missing, look for `blocked` and the summary on the investigation. The chief owes `Cancel` with a reason. It can open one replacement if it finds new evidence within the mandate. A cancelled investigation leaves the delivery window intact. It grants no permission to close the underlying work.
 
 ## Automate investigations

@@ -192,7 +192,7 @@ export function withInvestigationBrief(
           ? ` Automated seats: ${automated.join(", ")}. After delivery duties, open one due run for these seats without asking. Check for an active run before opening another. Neither a notice nor a recovery word grants approval. Check the latest build, review and prior decisions before triage. Decline superseded or unsupported work and close the linked conversation when resolved. The improvement calls you back to measure or settle. Avoid polling.`
           : " Recheck improvements-due before opening a suggested run.") +
         (enabled.some((p) => p.name === "retro")
-          ? " For a closed or withdrawn outcome use OpenFocusedRetro. For a specific turn use OpenTurnRetro with its work fact from the request or retro-window. If missing, report the gap. Withdrawals are not deliveries."
+          ? " For a closed or withdrawn outcome use OpenFocusedRetro. For a specific turn use OpenTurnRetro with its work fact from the request or retro-window. If missing, report the gap. Withdrawals are not deliveries. At Retro triage or reporting, pair cost with telar query retro-window PROJECT RUN --limit 1 --json. Check the case matches before using report."
           : "") +
         " Read notices. Confirm manual coverage." +
         (garden

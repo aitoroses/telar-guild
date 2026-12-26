@@ -1,11 +1,71 @@
 import { describe, expect, it } from "vitest";
 import { analyze, type InvestigationIO } from "../scripts/investigation-analysis.ts";
+import { fixture, sample } from "./investigation-fixtures.ts";
 
 const garden = { project: "app", ref: "team:s-000003:c-000010:gardener", repo: "api" };
 const denied = (): never => {
   throw new Error("Unrelated access");
 };
 const io = { query: () => [], data: denied, source: denied, interview: denied };
+describe("Garden delivery window", () => {
+  it.each(["garden", "challenge", "retro"])("bounds review examples for %s", (mode) => {
+    const { io: reader } = fixture();
+    const task =
+      mode === "retro"
+        ? { ...garden, ref: "team:s-000003:c-000010:retro", mode }
+        : { ...garden, mode };
+    const rows = Array.from({ length: 11 }, (_, i) => ({
+      ...sample,
+      project: "app",
+      case: "c-" + (101 + i),
+      findings: [
+        { case: "c-" + (201 + i), title: "Check /home/.../app " + "x".repeat(200) },
+        { case: "c-333", title: "Same outcome" },
+      ],
+    }));
+    let queries = 0;
+    analyze(task, {
+      ...reader,
+      query: ([name]) => {
+        queries++;
+        return name === "improvement-history" ? [] : rows;
+      },
+      data: (id) => {
+        expect(id).toBe("c-101");
+        return reader.data(id);
+      },
+      ask: (instruction, input) => {
+        if (!("recent" in input) || !Array.isArray(input.recent))
+          throw new Error("Missing recent outcomes");
+        expect(input.recent).toHaveLength(10);
+        if (mode === "garden") {
+          expect(input.recent[0]).not.toHaveProperty("reviewExample");
+          expect(input.recent.slice(1)).toMatchObject(
+            rows.slice(1, 10).map((r) => ({
+              reviewExample: {
+                case: r.findings[0]?.case,
+                title: ("Check [private path] " + "x".repeat(200)).slice(0, 120),
+              },
+            })),
+          );
+          expect(instruction).toContain("distinct recent outcomes");
+        } else {
+          for (const row of input.recent) expect(row).not.toHaveProperty("reviewExample");
+          expect(instruction).not.toContain("distinct recent outcomes");
+        }
+        return {
+          summary: "No change",
+          proposal: null,
+          environment: "test",
+          assignment: "test",
+          project: "test",
+        };
+      },
+    });
+    expect(queries).toBe(2);
+  });
+});
+
 describe("Garden source challenges", () => {
   const named = [{ case: "c-000042" }, { cancelledOutcomes: ["c-000042"] }];
   it.each(named)("offers the citations for %o before selecting excerpts", (reference) => {

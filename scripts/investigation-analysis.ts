@@ -108,6 +108,17 @@ function builderFiles(data: Row) {
   return [...files];
 }
 
+// Keep one example per previous outcome. Several readings of the same
+// delivery cannot establish recurrence, and a Ready can still include findings.
+function reviewExample(row: Row) {
+  const findings = row["findings"];
+  if (!Array.isArray(findings) || !findings.length) return undefined;
+  const first = record(findings[0]);
+  const id = brief(first["case"]);
+  const title = brief(first["title"]).slice(0, 120).toWellFormed();
+  return /^c-\d+$/u.test(id) && title ? { case: id, title } : undefined;
+}
+
 // Keep the original design, authorization and final handoff on long cases.
 function sampleDecisions(all: Row[], requested: ReadonlySet<string>) {
   if (all.length <= 7) return all;
@@ -672,6 +683,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     }
   }
   const targetTurn = work && turn ? turnEvidence(records, turn) : undefined;
+  const gardenWindow = !retro && task["mode"] === "garden";
   const context = {
     project,
     repo,
@@ -717,6 +729,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     recent: candidates.slice(0, 10).map((row) => ({
       id: row["case"],
       title: brief(row["title"]),
+      ...(gardenWindow && row["case"] !== id ? { reviewExample: reviewExample(row) } : {}),
       reopens: row["reopens"],
       rounds: row["reviewRounds"],
       elapsedMs: row["elapsedMs"],
@@ -794,6 +807,9 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       (pin
         ? " Cite the pinned commit and lines. Verify the conditions for reuse. Separate measurements from inferences. Time until an event does not measure work inside it. A measured problem on a visible path can justify an experiment before the cause is known. Compare competing explanations with one isolated control. State what to measure before editing and when to stop. Preserve required checks. Propose a minimal change only with evidence of equivalence. A measurement alone qualifies if it can decide the next step. If neither is supported, name the gap and return proposal null. Never assume a gain or permission."
         : " Cite the selected outcome.") +
+      (gardenWindow
+        ? " If a review theme recurs across distinct recent outcomes, cite two outcome IDs in the summary and one way to check it today. Review examples may be resolved. Do not infer a shared cause from titles."
+        : "") +
       " Return JSON with summary (state limits), and proposal null if clean or one object of short nonempty strings key,target,title,change,doneWhen,subtraction,risk,baseline,signal,criterion," +
       fields +
       ". Set risk to hygiene, structural or protected. No commands or raw logs. Omit private names. Use only evidence supplied. Avoid repeating a proposal already decided." +

@@ -4,7 +4,12 @@ import {
   EvidenceGap,
   type InvestigationIO,
   type Row,
+  brief,
+  briefLimit,
   detailLimit,
+  excerpt,
+  measuredComparison,
+  prefix,
   namedReferences,
   priorLocations,
   record,
@@ -31,42 +36,6 @@ function text(value: unknown, limit = 1200): string {
   return value.trim();
 }
 
-const briefLimit = 1200;
-
-// A partial count, case ID or file location can still look like valid evidence.
-function boundary(terms: string, at: number, keep: "start" | "end") {
-  if (at >= terms.length || /\s/u.test(terms.slice(at - 1, at + 1))) return at;
-  let start = at;
-  let end = at;
-  while (start && /\S/u.test(terms.charAt(start - 1))) start--;
-  while (end < terms.length && /\S/u.test(terms.charAt(end))) end++;
-  if (!/\p{N}/u.test(terms.slice(start, end))) return at;
-  return keep === "start" ? start : end;
-}
-
-function prefix(value: unknown, limit: number) {
-  if (typeof value !== "string") return "";
-  const terms = redact(value);
-  return terms.slice(0, boundary(terms, limit, "start")).toWellFormed();
-}
-
-function brief(value: unknown): string {
-  return prefix(value, briefLimit);
-}
-
-// Budgets and review caveats can come last. Redact before taking a suffix.
-function excerpt(value: unknown, limit = briefLimit): string {
-  if (typeof value !== "string") return "";
-  const terms = redact(value);
-  if (terms.length <= limit) return terms;
-  const gap = " [omitted] ";
-  const head = Math.floor(limit / 2);
-  const tail = limit - head - gap.length;
-  const left = boundary(terms, head, "start");
-  const right = boundary(terms, terms.length - tail, "end");
-  return (terms.slice(0, left) + gap + terms.slice(right)).toWellFormed();
-}
-
 function constraints(value: unknown): string[] {
   return (Array.isArray(value) ? value.slice(0, 6) : [value]).map(brief).filter(Boolean);
 }
@@ -75,8 +44,13 @@ const reasons = (entries: Row[], limit: number) =>
   entries.map((entry) => ({ ...entry, reason: excerpt(entry["reason"], limit) }));
 
 // A named comparison can predate the ten most recent proposals.
-function comparisonHistory(rows: Row[], requested: ReadonlySet<string>, outcome: string) {
-  const selected: Row[] = [];
+function comparisonHistory(
+  rows: Row[],
+  requested: ReadonlySet<string>,
+  outcome: string,
+  report: boolean,
+) {
+  const selected: { entry: Row; row: Row }[] = [];
   const recent: Row[] = [];
   const subject = outcome && !requested.has(outcome) ? new Set([outcome]) : undefined;
   let related: Row | undefined;
@@ -93,11 +67,7 @@ function comparisonHistory(rows: Row[], requested: ReadonlySet<string>, outcome:
       state: row["state"],
     };
     if (named) {
-      selected.push({
-        ...entry,
-        ...named,
-        change: excerpt(row["change"], 500),
-      });
+      selected.push({ row, entry: { ...entry, ...named, change: excerpt(row["change"], 500) } });
       if (selected.length === 10) break;
     } else if (link) {
       related = { ...entry, ...link, change: excerpt(row["change"], 500) };
@@ -112,8 +82,18 @@ function comparisonHistory(rows: Row[], requested: ReadonlySet<string>, outcome:
   const others = recent.slice(0, 10 - selected.length);
   const budget = 4200;
   const namedLimit = Math.floor((budget - others.length * 128) / Math.max(1, selected.length));
-  const named = reasons(selected, namedLimit);
-  const left = budget - named.reduce((sum, entry) => sum + entry.reason.length, 0);
+  let left = budget;
+  const named = selected.map(({ entry, row }) => {
+    // Keep at least a brief of the original decision. Do not prime the interview.
+    const measured =
+      report && namedLimit > briefLimit
+        ? measuredComparison(row, namedLimit - briefLimit)
+        : undefined;
+    const size = measured?.size ?? 0;
+    const reason = excerpt(entry["reason"], namedLimit - size);
+    left -= reason.length + size;
+    return { ...entry, reason, ...(measured ? { assessment: measured.assessment } : {}) };
+  });
   return [
     ...named,
     ...reasons(others, Math.min(420, Math.floor(left / Math.max(1, others.length)))),
@@ -787,7 +767,7 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       : { reviewedBuild: revision && !pin ? brief(data["round"]) : undefined }),
     ...(verdicts.length ? { verdicts: reviewOrder, verdictCount: verdicts.length } : {}),
     health: list(chosen["health"]).slice(0, 4),
-    history: comparisonHistory(history, requested, pin ? "" : id),
+    history: comparisonHistory(history, requested, pin ? "" : id, true),
     recent: candidates.slice(0, 10).map((row) => ({
       id: row["case"],
       title: brief(row["title"]),
@@ -815,6 +795,9 @@ export function analyze(task: Row, io: InvestigationIO): Row {
       "Elicit unaided recall. Return one open question or null if records suffice. Use later reviews only to choose the topic. Ask which examples and evidence the participant used at the time. Never name examples from reviews or give hints. Describe requestedRoleDecisions by action and attempt without IDs. Do not assume authorship or request actions or private data. Return JSON {question:string|null}.",
       {
         ...context,
+        history: requested.size
+          ? comparisonHistory(history, requested, id, false)
+          : context.history,
         role: turn["role"],
         result: turn["result"],
         // Ask before showing how the readers and the lead explained the correction.

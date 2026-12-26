@@ -56,6 +56,90 @@ export function record(value: unknown): Row {
 export const redact = (input: string): string =>
   input.replace(/\/(?:home|Users)\/[^\s]+/gu, "[private path]");
 
+export const briefLimit = 1200;
+
+// A partial count, case ID or file location can still look like valid evidence.
+function boundary(terms: string, at: number, keep: "start" | "end") {
+  if (at >= terms.length || /\s/u.test(terms.slice(at - 1, at + 1))) return at;
+  let start = at;
+  let end = at;
+  while (start && /\S/u.test(terms.charAt(start - 1))) start--;
+  while (end < terms.length && /\S/u.test(terms.charAt(end))) end++;
+  if (!/\p{N}/u.test(terms.slice(start, end))) return at;
+  return keep === "start" ? start : end;
+}
+
+export function prefix(value: unknown, limit: number): string {
+  if (typeof value !== "string") return "";
+  const terms = redact(value);
+  return terms.slice(0, boundary(terms, limit, "start")).toWellFormed();
+}
+
+export function brief(value: unknown): string {
+  return prefix(value, briefLimit);
+}
+
+// Budgets and review caveats can come last. Redact before taking a suffix.
+export function excerpt(value: unknown, limit: number = briefLimit): string {
+  if (typeof value !== "string") return "";
+  const terms = redact(value);
+  if (terms.length <= limit) return terms;
+  const gap = " [omitted] ";
+  const head = Math.floor(limit / 2);
+  const tail = limit - head - gap.length;
+  const left = boundary(terms, head, "start");
+  const right = boundary(terms, terms.length - tail, "end");
+  return (terms.slice(0, left) + gap + terms.slice(right)).toWellFormed();
+}
+
+// Only a complete, matching assessment can distinguish measured results
+// from the terms on which the chief commissioned the work.
+export function measuredComparison(
+  row: Row,
+  limit: number,
+):
+  | {
+      assessment: {
+        fact: string;
+        sampleSize: number;
+        before: string;
+        after: string;
+        reason: string;
+      };
+      size: number;
+    }
+  | undefined {
+  const values = row["assessments"];
+  const last: unknown = Array.isArray(values) ? values.at(-1) : undefined;
+  if (!isRecord(last)) return undefined;
+  const { fact, result, sampleSize, before, after, reason } = last;
+  if (
+    typeof result !== "string" ||
+    result !== row["result"] ||
+    typeof fact !== "string" ||
+    !/^f-\d+$/u.test(fact) ||
+    typeof sampleSize !== "number" ||
+    !Number.isSafeInteger(sampleSize) ||
+    sampleSize < 0 ||
+    typeof before !== "string" ||
+    typeof after !== "string" ||
+    typeof reason !== "string" ||
+    !before.trim() ||
+    !after.trim() ||
+    !reason.trim()
+  )
+    return undefined;
+  const assessment = {
+    fact,
+    sampleSize,
+    before: redact(before),
+    after: redact(after),
+    reason: redact(reason),
+  };
+  const size = Object.values(assessment).join("").length;
+  return size <= limit ? { assessment, size } : undefined;
+}
+
 // Short details need only their actual length. Divide what remains equally
 // among longer ones. Sort lengths alone so repeated titles stay in order.
 export function detailLimit(rows: Row[], budget: number): number {

@@ -1,5 +1,5 @@
 import type { View } from "telar/spec";
-import type { deliveryBudget, objectives } from "../../queries/index.ts";
+import type { closedInvestigationCosts, deliveryBudget, objectives } from "../../queries/index.ts";
 
 type Row<V> = V extends View<infer T, infer _Args> ? T : never;
 
@@ -112,3 +112,27 @@ export const comparison = {
   baseline: { grade: "miss", reason: "Accepted without checking", elapsedMs: 200 },
   candidate: { grade: "match", reason: "Cited both lines and rejected", usd: 0.01 },
 } as const;
+
+const closedCost = (run: string, role: "retro" | "gardener", mode: string, directed: 0 | 1) => ({
+  run,
+  project,
+  role,
+  mode,
+  directed,
+  proposalCount: 0,
+  turns: 0,
+  unknownTurns: 0,
+  sharedTurns: 0,
+  linkedUsd: null,
+  wholeTurnsUsd: null,
+  investigatorUsd: null,
+  chiefUsd: null,
+  otherUsd: null,
+});
+export const closedRows: readonly Row<typeof closedInvestigationCosts>[] = [
+  closedCost("c-000006", "gardener", "challenge", 1),
+  closedCost("c-000005", "retro", "retro", 1),
+  closedCost("c-000004", "gardener", "garden", 0),
+  closedCost("c-000003", "gardener", "no-prose", 0),
+  closedCost("c-000002", "retro", "retro", 0),
+];

@@ -3,6 +3,7 @@ import {
   deliveryBudget,
   improvements,
   improvementHistory,
+  closedInvestigationCosts,
   investigationCost,
   type objectives,
   retroParticipations,
@@ -16,6 +17,7 @@ import {
   project,
   objectiveRow,
   budgetRow,
+  closedRows,
 } from "./improvement-fixtures.ts";
 import { bindChildOn, driveOutcome } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
@@ -881,7 +883,14 @@ export function improvementScenarios(
     {
       scenario: clean,
       fileName: "improvement-clean.scenario.json",
-      queryProofs: [{ view: improvements, args: { project }, rows: [] }],
+      queryProofs: [
+        { view: improvements, args: { project }, rows: [] },
+        {
+          view: closedInvestigationCosts,
+          args: {},
+          rows: closedRows,
+        },
+      ],
     },
     { scenario: recovered, fileName: "improvement-retry.scenario.json" },
     {

@@ -5,6 +5,7 @@ interface Trail {
   readonly open: (id: string, protocol: string, data: Fields, parent?: string | null) => void;
   readonly close: (id: string) => void;
   readonly cancel: (id: string) => void;
+  readonly hide: (id: string) => void;
   readonly fact: (id: string, kind: string, caseId: string | null, payload: Fields) => void;
   readonly batch: (id: string, batch: string) => unknown;
   readonly closedCosts: () => readonly Row[];
@@ -16,13 +17,13 @@ const metadata = ["project", "role", "mode", "directed", "proposalCount"] as con
 
 function world(trail: () => Trail) {
   const t = trail();
-  const work = (id: string, seat: string, cases: string[], usd?: number, start = 0) =>
+  const work = (id: string, seat: string, cases: string[], usd?: number, scope = "turn") =>
     t.fact(id, "work-recorded", null, {
       seat_id: seat,
       cases,
-      started_at: new Date(start).toISOString(),
+      started_at: new Date(0).toISOString(),
       ended_at: new Date(2000).toISOString(),
-      evidence: { readingsScope: "turn", readings: usd === undefined ? {} : { usd } },
+      evidence: { readingsScope: scope, readings: usd === undefined ? {} : { usd } },
     });
   const bind = (id: string, seat: string, role: string) =>
     t.fact(id, "seat-bound", null, { seat_id: seat, role });
@@ -78,8 +79,15 @@ export const closedInvestigationCostsTests = (trail: () => Trail): void =>
       t.bind("follower", "peer", "chief-of-staff");
       t.work("opening", "chief", ["area"], 2);
       t.work("different", "peer", ["area", "other"], 60);
+      expect(t.expectParity(["run", "other"])).toMatchObject([
+        { run: "run", turns: 1, sharedTurns: 1, linkedUsd: null, wholeTurnsUsd: 2, chiefUsd: 2 },
+        { run: "other", turns: 1, sharedTurns: 1, linkedUsd: 30, wholeTurnsUsd: 60 },
+      ]);
       t.work("ambiguous", "chief", ["area"], 4);
-      t.expectParity(["run", "other"]);
+      expect(t.expectParity(["run", "other"])).toMatchObject([
+        { run: "run", turns: 0, wholeTurnsUsd: null, chiefUsd: null },
+        { run: "other", turns: 1 },
+      ]);
     });
 
     it("matches linked, replaced and ambiguous openings and unknown prices", () => {
@@ -112,6 +120,18 @@ export const closedInvestigationCostsTests = (trail: () => Trail): void =>
       expect(rows).toMatchObject([
         { run: "run", turns: 4, unknownTurns: 1, linkedUsd: 6, chiefUsd: 4, otherUsd: 3 },
         { run: "other", turns: 1, unknownTurns: 1, linkedUsd: null, wholeTurnsUsd: null },
+      ]);
+    });
+
+    it("leaves a cumulative reading unpriced instead of summing it", () => {
+      const t = world(trail);
+      t.open("area", "area", {});
+      t.closed("run", "garden");
+      t.bind("analyst", "reader", "gardener");
+      t.work("total", "reader", ["run"], 9, "cumulative");
+      t.work("turn", "reader", ["run"], 1);
+      expect(t.expectParity(["run"])).toMatchObject([
+        { turns: 2, unknownTurns: 1, linkedUsd: 1, wholeTurnsUsd: 1, investigatorUsd: null },
       ]);
     });
 
@@ -158,5 +178,30 @@ export const closedInvestigationCostsTests = (trail: () => Trail): void =>
       t.bind("coord", "pool", "chief-of-staff");
       t.work("hidden", "pool", ["secret", "kept"], 2);
       t.expectParity(["kept"]);
+    });
+
+    it("shows a reader who sees only some runs the same rows as the individual view", () => {
+      const t = world(trail);
+      t.open("area", "area", {});
+      t.closed("seen", "garden");
+      t.closed("hidden", "retro");
+      t.closed("also", "garden");
+      t.open("brief", "conversation", { improvementRun: "hidden" }, "area");
+      t.bind("coord", "pool", "chief-of-staff");
+      t.work("all", "pool", ["seen", "hidden", "also", "brief"], 8);
+      t.work("own", "pool", ["seen"], 1);
+      const full = t.expectParity(["seen", "hidden", "also"]);
+      expect(full).toMatchObject([
+        { run: "seen", linkedUsd: 3, wholeTurnsUsd: 9 },
+        { run: "hidden", linkedUsd: 4, wholeTurnsUsd: 8 },
+        { run: "also", linkedUsd: 2, wholeTurnsUsd: 8 },
+      ]);
+      t.hide("hidden");
+      t.hide("brief");
+      expect(t.expectParity(["seen", "also"])).toMatchObject([
+        { run: "seen", linkedUsd: 3, wholeTurnsUsd: 9 },
+        { run: "also", linkedUsd: 2, wholeTurnsUsd: 8 },
+      ]);
+      expect(t.investigation("hidden")).toEqual([]);
     });
   });

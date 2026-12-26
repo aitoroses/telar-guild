@@ -87,6 +87,7 @@ function trail() {
     objectives: () => db.prepare(objectivesView({ outcome: { building: ["builder"] } }).sql).all(),
     contract: (id: string) => db.prepare(deliveryContract.sql).all({ case: id }),
     budget: (id: string) => db.prepare(deliveryBudget.sql).all({ case: id }),
+    hide: (id: string) => db.prepare("DELETE FROM cases WHERE id=?").run(id),
     closedCosts: () => db.prepare(closedInvestigationCosts.sql).all(),
     investigation: (id: string) => db.prepare(investigationCost.sql).all({ case: id }),
     setTime: (id: string, ms: number) =>

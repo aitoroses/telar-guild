@@ -37,7 +37,7 @@ export interface ClosedRunsWorld {
 
 // One isolated team on the pinned telar. Every run is opened and closed by protocol answers from
 // manual seats, so the trail holds only synthetic cases. `directed` Gardens end in the chief's
-// report. Unless `extras` is false, a Retro and an undirected Garden close on their own, one Retro is
+// report; a blind notifier seat bound to the first run sees only that run. Unless `extras` is false, a Retro and an undirected Garden close on their own, one Retro is
 // cancelled and one Garden stays open. The blind seat sees no case.
 export async function closeRuns(
   binPath: string,
@@ -99,8 +99,17 @@ export async function closeRuns(
   };
   const challenge = { _tag: "OpenChallenge", project, repo };
   const closed: string[] = [];
+  let blind = chief;
   for (let i = 0; i < directed; i++) {
     const id = await start({ ...challenge, prompt: `Measure import cost ${i}` });
+    if (i === 0) {
+      const note = path.join(world.root, "note.json");
+      const due = { project, repo: "", mode: "retro" };
+      const message = { to: "chief-of-staff", kind: "investigation-due", payload: due };
+      writeFileSync(note, JSON.stringify(message));
+      must(await telar(["send", id, note, "--as", "investigation-notifier"]), "send");
+      blind = seatOf(await seats(), "investigation-notifier");
+    }
     await answer(id, seatOf(await seats(), "gardener"), { _tag: "Clean", summary: "No change" });
     await answer(id, chief, { _tag: "Report", conclusion: "Measured" });
     closed.push(id);
@@ -110,7 +119,7 @@ export async function closeRuns(
     return {
       telar,
       chief,
-      blind: chief,
+      blind,
       closed,
       open: "",
       cancelled: "",
@@ -129,14 +138,6 @@ export async function closeRuns(
   const cancelled = await start({ _tag: "OpenRetro", project });
   await answer(cancelled, chief, { _tag: "Cancel", reason: "Not needed" });
   const open = await start({ ...challenge, prompt: "Still reading" });
-  const note = path.join(world.root, "note.json");
-  const due = { project, repo: "", mode: "retro" };
-  writeFileSync(
-    note,
-    JSON.stringify({ to: "chief-of-staff", kind: "investigation-due", payload: due }),
-  );
-  must(await telar(["send", AREA, note, "--as", "investigation-notifier"]), "send");
-  const blind = seatOf(await seats(), "investigation-notifier");
   must(await telar(["replay"]), "replay");
   return {
     telar,

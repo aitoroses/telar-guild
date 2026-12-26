@@ -56,9 +56,15 @@ describe("guild host: closed-investigation-costs on a protocol-closed trail", ()
     expect(await differences(rows, world.chief)).toEqual([]);
   });
 
-  it("returns the same set as the individual route under a reader who sees nothing", async () => {
-    expect(await batch(world.blind)).toEqual([]);
-    expect(await individual(world.closed[0] ?? "", world.blind)).toBeUndefined();
+  it("shows a restricted reader exactly its own run, equal to the individual view", async () => {
+    const visible = world.closed.slice(0, 1);
+    const rows = await batch(world.blind);
+    expect(rows.map((row) => row["run"])).toEqual(visible);
+    expect(await differences(rows, world.blind)).toEqual([]);
+    for (const hidden of world.closed.slice(1)) {
+      expect(await individual(hidden, world.blind)).toBeUndefined();
+    }
+    expect((await batch(world.chief)).length).toBeGreaterThan(rows.length);
   });
 
   it("detects a tampered row and an unknown view still fails", async () => {

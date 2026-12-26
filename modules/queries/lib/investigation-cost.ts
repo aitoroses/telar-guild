@@ -88,25 +88,26 @@ const costSql = (seed: string, metadata: string, order: string) =>
      AND a.batch_id=o.batch_id AND a.seq<o.seq AND json_extract(a.payload,'$.role')='chief-of-staff'
  ),
  opening_turn AS (
-   SELECT o.run,MAX(w.seq) seq FROM opening o CROSS JOIN work w ON w.seat=o.seat AND w.seq>o.seq
+   SELECT o.run,w.seq,w.role,w.readings,w.targets FROM opening o CROSS JOIN work w
+     ON w.seat=o.seat AND w.seq>o.seq
    WHERE o.area IN (SELECT value FROM json_each(w.targets))
      AND o.at_ms BETWEEN ${isoToEpochMsSql("w.started")} AND ${isoToEpochMsSql("w.ended")}
    GROUP BY o.run HAVING COUNT(*)=1
  ),
  hits AS (
-   SELECT s.run,w.seq,COUNT(*) n FROM work w JOIN json_each(w.targets) t
-     JOIN scope s ON s.id=t.value JOIN since b ON b.run=s.run AND w.seq>=b.seq
+   SELECT s.run,w.seq,w.role,w.readings,w.targets,COUNT(*) n FROM work w
+     JOIN json_each(w.targets) t JOIN scope s ON s.id=t.value
+     JOIN since b ON b.run=s.run AND w.seq>=b.seq
    GROUP BY s.run,w.seq
-   UNION ALL SELECT run,seq,0 FROM opening_turn
+   UNION ALL SELECT run,seq,role,readings,targets,0 FROM opening_turn
  ),
  charges AS (
-   SELECT h.run,w.seq,w.role,CASE WHEN w.role IN ('retro','gardener') THEN 'investigator'
-                            WHEN w.role='chief-of-staff' THEN 'chief' ELSE 'other' END bucket,
-          json_extract(w.readings,'$.usd') usd,
-          COALESCE(json_extract(w.readings,'$.usd'),json_extract(w.readings,'$."analyst.usd"')) known,
-          NULLIF(SUM(h.n),0) * 1.0 / json_array_length(w.targets) share
-   FROM hits h JOIN work w ON w.seq=h.seq
-   GROUP BY h.run,w.seq
+   SELECT run,seq,role,CASE WHEN role IN ('retro','gardener') THEN 'investigator'
+                            WHEN role='chief-of-staff' THEN 'chief' ELSE 'other' END bucket,
+          json_extract(readings,'$.usd') usd,
+          COALESCE(json_extract(readings,'$.usd'),json_extract(readings,'$."analyst.usd"')) known,
+          NULLIF(SUM(n),0) * 1.0 / json_array_length(targets) share
+   FROM hits GROUP BY run,seq
  )
  SELECT r.id run,${metadata}COUNT(c.seq) turns, COUNT(c.seq)-COUNT(c.usd) unknownTurns,
         COUNT(c.seq) FILTER (WHERE c.share IS NULL OR c.share<1) sharedTurns,

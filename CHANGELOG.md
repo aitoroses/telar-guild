@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.4](https://github.com/aitoroses/telar-guild/compare/v0.79.3...v0.79.4) (2026-12-26)
+
+
+### Bug Fixes
+
+* **investigations:** trace cancelled attempts to their proposal ([02026ad](https://github.com/aitoroses/telar-guild/commit/02026ad3b6123fbe3260bb270e858c1ebcd6b7db))
+* **investigations:** trace cancelled attempts to their proposal ([5ae9766](https://github.com/aitoroses/telar-guild/commit/5ae97662db0a4c0b647f10c2aa0e59032c2c85db))
+
 ## [0.79.3](https://github.com/aitoroses/telar-guild/compare/v0.79.2...v0.79.3) (2026-12-26)
 
 

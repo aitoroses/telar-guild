@@ -11,11 +11,24 @@ case "$suite" in
   *) echo "unknown installation suite: $suite" >&2; exit 2 ;;
 esac
 
-bin=$(bash scripts/build-installation.sh --checked-bin)
+phases=false
+if [[ $suite == installation && -z ${CI:-} && -z ${GITHUB_ACTIONS:-} ]]; then phases=true; fi
+phase() {
+    if [[ $phases == true ]]; then printf 'installation %s: %s s\n' "$1" "$((SECONDS - $2))" >&2; fi
+    return "$3"
+}
+
+start=$SECONDS
+code=0
+bin=$(bash scripts/build-installation.sh --checked-bin) || code=$?
+phase preparation "$start" "$code"
 
 cd installation
 if [[ $suite != explore ]]; then
-    "$bin" test
+    start=$SECONDS
+    code=0
+    "$bin" test || code=$?
+    phase scenarios "$start" "$code"
     if [[ $suite == scenarios ]]; then exit 0; fi
 fi
 

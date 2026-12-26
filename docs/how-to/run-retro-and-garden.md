@@ -36,6 +36,8 @@ telar query retro-window alpha all --limit 0 --json
 
 Look for matching findings across outcomes. Ask which evidence the reviewer had when they accepted each change.
 
+The reference worker keeps the ten most recent findings. For a finished outcome, it checks that the last reading with findings matches the project, outcome, round and submitted commit. Its visible findings share 3,600 characters of detail. Four findings each get up to 900 characters, even when titles repeat. The analyst sees these excerpts after the interview question is chosen. The summary lists only the last three titles. Open the reading for the full text.
+
 The submitted head can differ from the commit on the target branch. A successful `github.merged` check for the same repository and head can supply `merged.commit` and the supporting `merged.fact`. The reference worker prints that pair under `Integrated` and links the full commit and check in the report. A decision to merge proves intent only. If `merged` is null, leave the integration commit unknown.
 
 The worker marks an omitted sentence when the analyst names either known commit in its summary using seven or more hex digits. Even an accurate sentence can be omitted. Use the linked check to verify attribution. This guard covers the summary only.

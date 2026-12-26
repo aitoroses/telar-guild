@@ -543,6 +543,43 @@ describe("investigation evidence", () => {
     }
   });
 
+  it("shares the review budget across matching findings without leaking them into the interview", () => {
+    const { io } = fixture();
+    const first = { case: "c-000005", title: "Check scope" };
+    const last = { case: "c-000008", title: first.title };
+    const notes = ["Check the CLI", "Check exit codes", "Check docs", "Measure both versions"];
+    const findings = notes.map((note) => ({
+      title: last.title,
+      detail: note + "x".repeat(900) + " End.",
+    }));
+    const steps: string[] = [];
+    analyze(retro, {
+      ...io,
+      query: () => [{ ...sample, findings: [first, ...notes.map(() => last)] }],
+      data(id) {
+        const base = { ...io.data(id), round: "f-000032" };
+        return id === sample.case ? base : { ...base, outcome: sample.case, findings };
+      },
+      ask(prompt, context) {
+        if ("response" in context) {
+          steps.push("report");
+          expect(record(context)["earlierFindings"]).toEqual([
+            first,
+            ...notes.map((note) => ({
+              ...last,
+              detail: note.padEnd(450, "x") + " [omitted] " + " End.".padStart(439, "x"),
+            })),
+          ]);
+        } else {
+          steps.push("question");
+          expect(record(context)["earlierFindings"]).toBeUndefined();
+        }
+        return io.ask(prompt, context);
+      },
+    });
+    expect(steps).toEqual(["question", "report"]);
+  });
+
   it("contrasts earlier findings with the latest completed turn and recorded correction", () => {
     const { io, interviews } = fixture();
     const decision = {

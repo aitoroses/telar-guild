@@ -120,7 +120,11 @@ The chief can open a due investigation during a normal turn. A dedicated runner 
 
 The host needs a trusted `guild-investigate` executable on its service path. The installation owns its model, authentication, process isolation and spend limits. Use [the worker contract](../reference/runners.md#guildrunnerinvestigation1) and the [reference analysis](../../scripts/investigation-analysis.ts) to connect those services. Keep the executable outside project worktrees. Without it, leave the seats manual.
 
+If you install the reference analysis, keep [investigation-source.ts](../../scripts/investigation-source.ts) beside it. Pin and verify both files from the same release before switching the worker.
+
 Review which projects can send selected records, instructions and tooling excerpts to that provider. Retro can also [interview a participant](#interview-a-participant) through Telar. Confirm permission for the entire source session or set `retro: { interviews: false }`.
+
+When checking a verifier’s decision, compare the written expectations, the work the verifier reported and any changes the lead authorized. One run can cover several checks. Retro includes up to ten excerpts from each list in its report input when the reading matches the submitted round and revision. The interview question gets neither list. Missing evidence leaves the check unverified.
 
 Add these entries to the existing `seating.roles` and run `telar check`. The explicit `manual: false` replaces the manual default.
 

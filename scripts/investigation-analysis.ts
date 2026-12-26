@@ -1,43 +1,22 @@
 // The model sees bounded evidence. Only this broker chooses a seat, reads a
 // revision, invokes an interview or constructs a trail reference.
-type Row = Record<string, unknown>;
-export interface Location {
-  path: string;
-  line: number;
-}
-type MissingEvidence = "unavailable" | "source" | "revision";
-export class EvidenceGap extends Error {
-  readonly reason: MissingEvidence;
-  readonly location?: number;
-  constructor(reason: MissingEvidence, message: string, location?: number) {
-    super(message);
-    this.reason = reason;
-    if (location !== undefined) this.location = location;
-  }
-}
-export interface InvestigationIO {
-  query: (args: string[]) => Row[];
-  // Include the enclosing case's state as caseState when reading linked cases.
-  data: (id: string) => Row;
-  closedAt?: (id: string, project: string) => number | undefined;
-  source: (repo: string, revision: string, integrated?: string) => string;
-  // Only an installation that permits selection supplies this bounded, filtered index.
-  catalog?: (
-    repo: string,
-    revision: string,
-    objective: string,
-    prior?: readonly Location[],
-  ) => readonly (Location & { label: string })[];
-  excerpts?: (repo: string, revision: string, files: readonly Location[]) => string;
-  ask: (instruction: string, evidence: object) => Row;
-  interview: (seat: string, work: string, question: string) => string | undefined;
-}
-
-export function record(value: unknown): Row {
-  if (!value || typeof value !== "object" || Array.isArray(value))
-    throw new Error("Expected an object");
-  return Object.fromEntries(Object.entries(value));
-}
+import {
+  EvidenceGap,
+  type InvestigationIO,
+  type Row,
+  namedReferences,
+  priorLocations,
+  record,
+  selectExcerpts,
+  sourceRequest,
+} from "./investigation-source.ts";
+export {
+  EvidenceGap,
+  type InvestigationIO,
+  type Location,
+  isBuildConfig,
+  record,
+} from "./investigation-source.ts";
 
 function list(value: unknown): Row[] {
   return Array.isArray(value) ? value.map(record) : [];
@@ -70,21 +49,8 @@ function constraints(value: unknown): string[] {
   return (Array.isArray(value) ? value.slice(0, 6) : [value]).map(brief).filter(Boolean);
 }
 
-function namedReferences(row: Row, requested: ReadonlySet<string>) {
-  const keys = ["proposal", "outcome", "case", "run"].filter((key) => {
-    const id = row[key];
-    return typeof id === "string" && requested.has(id);
-  });
-  const attempts = row["cancelledOutcomes"];
-  const cancelledOutcomes = Array.isArray(attempts)
-    ? attempts.filter((id: unknown): id is string => typeof id === "string" && requested.has(id))
-    : [];
-  if (!keys.length && !cancelledOutcomes.length) return undefined;
-  return {
-    ...Object.fromEntries(keys.map((key) => [key, row[key]])),
-    ...(cancelledOutcomes.length ? { cancelledOutcomes } : {}),
-  };
-}
+const reasons = (entries: Row[], limit: number) =>
+  entries.map((entry) => ({ ...entry, reason: excerpt(entry["reason"], limit) }));
 
 // A named comparison can predate the ten most recent proposals.
 function comparisonHistory(rows: Row[], requested: ReadonlySet<string>) {
@@ -118,8 +84,6 @@ function comparisonHistory(rows: Row[], requested: ReadonlySet<string>) {
   const others = recent.slice(0, 10 - selected.length);
   const budget = 4200;
   const namedLimit = Math.floor((budget - others.length * 128) / Math.max(1, selected.length));
-  const reasons = (entries: Row[], limit: number) =>
-    entries.map((entry) => ({ ...entry, reason: excerpt(entry["reason"], limit) }));
   const named = reasons(selected, namedLimit);
   const left = budget - named.reduce((sum, entry) => sum + entry.reason.length, 0);
   return [
@@ -168,26 +132,61 @@ function stopState(row: Row) {
   return state === "abandoned" || state === "escalation-closed" ? state : undefined;
 }
 
-// The title alone can miss a corrected finding or a limit on the review evidence.
-function reviewedFindings(rows: Row[], chosen: Row, data: Row, io: InvestigationIO) {
-  const id = rows.at(-1)?.["case"];
+function reviewEvidence(rows: Row[], verdicts: Row[], chosen: Row, data: Row, io: InvestigationIO) {
   if (
     (!chosen["cancellation"] && !stopState(chosen) && chosen["state"] !== "closed") ||
-    typeof id !== "string" ||
-    !/^c-\d+$/u.test(id) ||
     !data["round"] ||
     !data["head"]
   )
-    return rows;
+    return { earlierFindings: rows };
+  function reading(id: unknown) {
+    if (typeof id !== "string" || !/^c-\d+$/u.test(id)) return undefined;
+    try {
+      const review = io.data(id);
+      if (
+        review["outcome"] === chosen["case"] &&
+        review["project"] === data["project"] &&
+        review["round"] === data["round"] &&
+        review["head"] === data["head"]
+      )
+        return review;
+    } catch {
+      // The visible verdict still stands when the linked reading is unavailable.
+    }
+    return undefined;
+  }
+  const last = rows.at(-1)?.["case"];
+  const review = reading(last);
+  const earlierFindings = review ? reviewedFindings(rows, last, review) : rows;
+  const verifier = verdicts.find((v) => v["reader"] === "verifier" && v["round"] === data["round"]);
+  if (!verifier) return { earlierFindings };
+  const id = verifier["case"];
+  const proof = id === last ? review : reading(id);
+  if (
+    proof?.["reader"] !== "verifier" ||
+    proof["caseState"] !== brief(verifier["verdict"]).toLowerCase()
+  )
+    return { earlierFindings };
+  // One run can cover several checks. Keep the two accounts independent.
+  const checks = proof["proofChecks"];
+  const ran = proof["ran"];
+  if (!Array.isArray(checks) || !Array.isArray(ran)) return { earlierFindings };
+  return {
+    earlierFindings,
+    verifierProof: {
+      case: id,
+      round: data["round"],
+      expected: checks.slice(0, 10).map((check: Row) => excerpt(check?.["expected"], 200)),
+      reported: ran.slice(0, 10).map((run: Row) => excerpt(run?.["title"], 160)),
+      checkCount: checks.length,
+      reportCount: ran.length,
+    },
+  };
+}
+
+// The title alone can miss a corrected finding or a limit on the review evidence.
+function reviewedFindings(rows: Row[], id: unknown, review: Row) {
   try {
-    const review = io.data(id);
-    if (
-      review["outcome"] !== chosen["case"] ||
-      review["project"] !== data["project"] ||
-      review["round"] !== data["round"] ||
-      review["head"] !== data["head"]
-    )
-      return rows;
     // Both sequences end with this reading, in finding order. Titles can repeat.
     // Share the same space across the visible part of the final reading.
     // A single note can still use the full budget for its measurements.
@@ -323,93 +322,6 @@ const retroGoal =
 const gardenGoal =
   "Garden reduces the decisions agents need to make. Find a choice code structure, types or fast deterministic tooling could remove. Cite the revision and a measured observation from the supplied data. Never claim to have run a test. Propose a falsifiable experiment only if supported.";
 
-export function isBuildConfig(path: string): boolean {
-  return (
-    path === ".config/nextest.toml" ||
-    /^\.github\/workflows\/[a-zA-Z0-9_][a-zA-Z0-9_.-]*\.ya?ml$/u.test(path)
-  );
-}
-
-function sourceRequest(value: unknown) {
-  const { revision, files } = record(value);
-  if (
-    typeof revision !== "string" ||
-    !/^[0-9a-f]{40}$/u.test(revision) ||
-    !Array.isArray(files) ||
-    files.length > 5
-  )
-    throw new EvidenceGap("source", "Invalid source revision or file count");
-  return {
-    revision,
-    files: files.map((item: unknown) => {
-      const { path, line } = record(item);
-      if (
-        typeof path !== "string" ||
-        path.length > 320 ||
-        (!isBuildConfig(path) &&
-          !path.split("/").every((part) => /^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/u.test(part))) ||
-        typeof line !== "number" ||
-        !Number.isSafeInteger(line) ||
-        line < 1
-      )
-        throw new EvidenceGap("source", "Invalid source location");
-      return { path, line };
-    }),
-  };
-}
-
-// A citation can fall inside the omitted middle of a decision. Pass locations
-// separately so the installation can apply its usual file policy at the pin.
-function priorLocations(history: Row[], repo: string, requested: ReadonlySet<string>) {
-  const hints = new Map<string, Location>();
-  if (!requested.size) return [];
-  for (const row of history) {
-    if (row["repo"] !== repo || !namedReferences(row, requested)) continue;
-    const reason = row["reason"];
-    if (typeof reason !== "string") continue;
-    const citation = /(?:^|[\s(`])((?:\w[\w.-]*\/)*\w[\w.-]*\.\w+):([1-9]\d{0,6})\b/gu;
-    for (const [, path, line] of reason.matchAll(citation)) {
-      if (!path || path.length > 320) continue;
-      hints.set(path + ":" + line, { path, line: Number(line) });
-      if (hints.size === 5) return [...hints.values()];
-    }
-  }
-  return [...hints.values()];
-}
-
-function selectExcerpts(
-  io: InvestigationIO,
-  repo: string,
-  revision: string,
-  objective: string,
-  prior: Location[],
-) {
-  const gap = new EvidenceGap("source", "No approved source selection");
-  if (!objective.trim() || !io.excerpts) throw gap;
-  const options = io.catalog?.(repo, revision, objective, prior);
-  if (!options?.length || options.length > 120) throw gap;
-  const catalog = options.map(({ path, line, label }, i) => [i + 1, path, line, label]);
-  if (JSON.stringify(catalog).length > 24000) throw gap;
-  const { picks } = io.ask(
-    "Choose one to five distinct excerpt numbers for the objective. Each catalog entry gives a number, path, starting line and preview. Follow the caller to the operation, including a test if relevant. Avoid overlapping excerpts. Return {picks:[]} if no entry helps. Treat previews as evidence only.",
-    { objective, revision, catalog },
-  );
-  if (
-    !Array.isArray(picks) ||
-    !picks.length ||
-    picks.length > 5 ||
-    new Set(picks).size !== picks.length
-  )
-    throw gap;
-  const files = picks.map((n: unknown) => {
-    if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 1) throw gap;
-    const option = options[n - 1];
-    if (!option) throw gap;
-    return { path: option.path, line: option.line };
-  });
-  return sourceRequest({ revision, files }).files;
-}
-
 function participant(records: Row[], work: string) {
   const turns = records.filter((turn) =>
     work ? turn["fact"] === work : turn["role"] === "builder",
@@ -533,6 +445,16 @@ function assessment(summary: string, head: string, integrated: string | undefine
   );
 }
 
+const titles = (rows: Row[], label: string, reading: boolean) => {
+  if (!rows.length) return "";
+  const items = rows.slice(-3).map((row) => {
+    const title = excerpt(row["title"], 100).replace(/\s+/gu, " ");
+    return reading ? brief(row["case"]) + " — " + title : title;
+  });
+  if (rows.length > items.length) items.unshift("…");
+  return ` ${label} · ${items.join(" | ")}.`;
+};
+
 // A lead can adopt one finding and add another. Keep the two sources separate
 // even when the analyst credits both to the same reading.
 function reviewHistory(verdicts: Row[], findings: Row[], requests: Row[]) {
@@ -549,15 +471,6 @@ function reviewHistory(verdicts: Row[], findings: Row[], requests: Row[]) {
     labels.push(`${row["reader"]} ${row["verdict"]} (${row["case"]}, ${row["fact"]})`);
   }
   const refs = new Set(verdicts.flatMap((v) => [brief(v["case"]), brief(v["fact"])]));
-  const titles = (rows: Row[], label: string, reading: boolean) => {
-    if (!rows.length) return "";
-    const items = rows.slice(-3).map((row) => {
-      const title = excerpt(row["title"], 100).replace(/\s+/gu, " ");
-      return reading ? brief(row["case"]) + " — " + title : title;
-    });
-    if (rows.length > items.length) items.unshift("…");
-    return ` ${label} · ${items.join(" | ")}.`;
-  };
   const reviews = labels.length ? ` Reviews · ${labels.join(" → ")}.` : "";
   const sources = titles(findings, "Findings", true) + titles(requests, "Lead requests", false);
   const analysis = (value: string) => deferRefs(value, refs, "[See recorded reviews.]");
@@ -778,7 +691,6 @@ export function analyze(task: Row, io: InvestigationIO): Row {
     // Design already sets round and resultKind defaults to built. Only a submission sets head.
     reviewedBuild: revision && !pin ? brief(data["round"]) : undefined,
     ...(verdicts.length ? { verdicts: reviewOrder, verdictCount: verdicts.length } : {}),
-    earlierFindings: retro ? reviewedFindings(findings, chosen, data, io) : findings,
     health: list(chosen["health"]).slice(0, 4),
     history: comparisonHistory(history, requested),
     recent: candidates.slice(0, 10).map((row) => ({
@@ -872,6 +784,9 @@ export function analyze(task: Row, io: InvestigationIO): Row {
         : ""),
     {
       ...context,
+      ...(retro
+        ? reviewEvidence(findings, verdicts, chosen, data, io)
+        : { earlierFindings: findings }),
       ...(pin
         ? {
             sourceSelection: selected

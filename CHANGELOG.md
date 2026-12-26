@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.14](https://github.com/aitoroses/telar-guild/compare/v0.79.13...v0.79.14) (2026-12-26)
+
+
+### Bug Fixes
+
+* **garden:** explain where excerpt selection stopped ([82fa617](https://github.com/aitoroses/telar-guild/commit/82fa617776cc01523d34abbbf35c285e8d9cec8a))
+* **garden:** explain where excerpt selection stopped ([8f5bd75](https://github.com/aitoroses/telar-guild/commit/8f5bd752072853f4b812a396752393cba30bbc4f))
+
 ## [0.79.13](https://github.com/aitoroses/telar-guild/compare/v0.79.12...v0.79.13) (2026-12-26)
 
 

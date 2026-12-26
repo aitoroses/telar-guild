@@ -30,8 +30,26 @@ function text(value: unknown, limit = 1200): string {
 
 const briefLimit = 1200;
 const redact = (input: string) => input.replace(/\/(?:home|Users)\/[^\s]+/gu, "[private path]");
+
+// A partial count, case ID or file location can still look like valid evidence.
+function boundary(terms: string, at: number, keep: "start" | "end") {
+  if (at >= terms.length || /\s/u.test(terms.slice(at - 1, at + 1))) return at;
+  let start = at;
+  let end = at;
+  while (start && /\S/u.test(terms.charAt(start - 1))) start--;
+  while (end < terms.length && /\S/u.test(terms.charAt(end))) end++;
+  if (!/\p{N}/u.test(terms.slice(start, end))) return at;
+  return keep === "start" ? start : end;
+}
+
+function prefix(value: unknown, limit: number) {
+  if (typeof value !== "string") return "";
+  const terms = redact(value);
+  return terms.slice(0, boundary(terms, limit, "start")).toWellFormed();
+}
+
 function brief(value: unknown): string {
-  return typeof value === "string" ? redact(value.slice(0, briefLimit)) : "";
+  return prefix(value, briefLimit);
 }
 
 // Budgets and review caveats can come last. Redact before taking a suffix.
@@ -42,7 +60,9 @@ function excerpt(value: unknown, limit = briefLimit): string {
   const gap = " [omitted] ";
   const head = Math.floor(limit / 2);
   const tail = limit - head - gap.length;
-  return (terms.slice(0, head) + gap + terms.slice(-tail)).toWellFormed();
+  const left = boundary(terms, head, "start");
+  const right = boundary(terms, terms.length - tail, "end");
+  return (terms.slice(0, left) + gap + terms.slice(right)).toWellFormed();
 }
 
 function constraints(value: unknown): string[] {
@@ -121,7 +141,7 @@ function reviewExample(row: Row) {
   if (!Array.isArray(findings) || !findings.length) return undefined;
   const first = record(findings[0]);
   const id = brief(first["case"]);
-  const title = brief(first["title"]).slice(0, 120).toWellFormed();
+  const title = prefix(first["title"], 120);
   return /^c-\d+$/u.test(id) && title ? { case: id, title } : undefined;
 }
 
@@ -153,7 +173,7 @@ function trajectory(batches: Row[], slots: number) {
       fact: brief(batch["fact"]),
       role: brief(batch["role"]),
       choices: choices.map((choice) => ({
-        decision: brief(choice["decision"]).slice(0, 500),
+        decision: prefix(choice["decision"], 500),
         why: excerpt(choice["why"], limit),
       })),
     };

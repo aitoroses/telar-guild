@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.2](https://github.com/aitoroses/telar-guild/compare/v0.79.1...v0.79.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **roles:** include approval terms when writing and disputing proofs ([0730f14](https://github.com/aitoroses/telar-guild/commit/0730f1420b967905786a6b93532b1aa6023a4d06))
+* **roles:** include approval terms when writing and disputing proofs ([a39a8b5](https://github.com/aitoroses/telar-guild/commit/a39a8b56a9d63c3238ecadbe3393d85aa7284ebc))
+
 ## [0.79.1](https://github.com/aitoroses/telar-guild/compare/v0.79.0...v0.79.1) (2026-12-26)
 
 

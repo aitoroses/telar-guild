@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.80.0](https://github.com/aitoroses/telar-guild/compare/v0.79.30...v0.80.0) (2026-12-29)
+
+
+### Features
+
+* **architect:** recover project designs before changing boundaries ([#768](https://github.com/aitoroses/telar-guild/issues/768)) ([8369eef](https://github.com/aitoroses/telar-guild/commit/8369eeffdcf4076874bfaeaadeee2642347d9211)), closes [#449](https://github.com/aitoroses/telar-guild/issues/449)
+
 ## [0.79.30](https://github.com/aitoroses/telar-guild/compare/v0.79.29...v0.79.30) (2026-12-26)
 
 

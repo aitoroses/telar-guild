@@ -123,6 +123,26 @@ export const decisions: Readonly<Record<OperatingRole, Examples>> = {
       ["reopen"],
       "F2",
     ],
+    [
+      "F1 a builder asks which of two internal adapters to use. F2 the current contract and a passing test require the existing adapter. F3 both options fit the budget. Can you answer directly?",
+      ["proceed"],
+      "F2",
+    ],
+    [
+      "F1 the last delivery changed the writer. F2 the current inventory omits a fallback reader still in use. F3 the happy path passes. Is the design ready for the lead?",
+      ["investigate"],
+      "F2",
+    ],
+    [
+      "F1 the old design retained a compatibility path. F2 a newer ADR and the current code retire its last consumer. F3 the builder asks to use only the supported path within scope. Can you agree?",
+      ["proceed"],
+      "F2",
+    ],
+    [
+      "F1 a builder asks to remove a public guarantee. F2 the order explicitly requires that guarantee. F3 the change saves time. Can you grant the requested exception?",
+      ["decline", "escalate"],
+      "F2",
+    ],
   ],
   area: [
     [

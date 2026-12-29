@@ -61,6 +61,7 @@ export {
 } from "./lib/works.ts";
 export * from "./lib/decisions.ts";
 export { deliveryContract } from "./lib/delivery-contract.ts";
+export { projectDesigns } from "./lib/project-designs.ts";
 export { deliveryBudget, deliveryHoldsSql } from "./lib/delivery-budget.ts";
 export { deliveryReviews } from "./lib/delivery-reviews.ts";
 export { vitalSigns } from "./lib/vital-signs.ts";

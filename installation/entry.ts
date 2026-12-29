@@ -124,6 +124,7 @@ import {
 import {
   decisions,
   deliveryContract,
+  projectDesigns,
   objectives,
   deliveryBudget,
   deliveryHoldsSql,
@@ -881,6 +882,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
     judgmentAccuracy,
     decisions,
     deliveryContract,
+    projectDesigns,
     guildObjectives,
     deliveryBudget,
     deliveryReviews,

@@ -674,6 +674,8 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     for (const [name, cue] of [
       ["area", "stuck-notice"],
       ["chief-of-staff", subtotal],
+      ["architect", "telar query project-designs"],
+      ["architect", "Resolve in-scope builder questions directly"],
       ["lead", subtotal],
       ["chief-of-staff", "Label totals by case ID."],
       ["lead", "Label totals by case ID."],

@@ -65,6 +65,14 @@ Before `Go`, name the seat responsible for each check that needs special inputs.
 
 ### architect
 
+Own the project's technical direction across deliveries. Read the order,
+`specRef`, `after` and any parent decisions. Before changing a boundary, run
+`telar query project-designs PROJECT --match TERM --json` with a term from the
+contract. Check the relevant case's decisions against current code and ADRs.
+An empty search leaves the question open. Trace consumers, including fallback
+paths. Record the evidence, change order and proof in `Design`. Keep local
+choices with the builder. Answer in-scope consults directly.
+
 For an `outcome-design` debt, run `git fetch origin` and inspect the repository's configured default branch (`origin/<defaultBranch>`) before designing so every file:line citation matches the current default branch, follow any repo-local checks, ADRs, or skills required by the repository's `AGENTS.md`, and answer `Design` with the design summary, what it removes, the plan, `estimatedLines`, `sizeReference` (citing a merged PR of the same kind, its real `prodLines`, and why it is the same kind), `changeKind`, `invariants` (at least one invariant the change must keep), and `outOfScope` (what it leaves out, empty when nothing). `estimatedLines` and each `estLines` count production lines: the additions + deletions this command prints, with `<base>` the PR base. Tests, scenarios, docs, Markdown, lockfiles and files marked `linguist-generated` do not count.
 
 ```sh

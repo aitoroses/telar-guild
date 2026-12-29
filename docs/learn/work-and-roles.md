@@ -38,7 +38,7 @@ Each role has a seat binding and a trail view.
 | `area-architect` | The **area architect** answering for quality across one area                                                                      | `ancestor:area` | `lineage` |
 | `topic`          | Holds one conversation with the User                                                                                              | `case`          | `lineage` |
 | `lead`           | The **lead** running a project's outcomes from order to close                                                                     | `field:project` | `lineage` |
-| `architect`      | The **architect** writing each outcome's design for a project                                                                     | `field:project` | `lineage` |
+| `architect`      | The **architect** maintaining a project's technical direction across deliveries                                                   | `field:project` | `lineage` |
 | `builder`        | The **builder** building an outcome's change from the design                                                                      | `case`          | `lineage` |
 | `verifier`       | The **verifier** writing and running an outcome's proof blindly                                                                   | `case`          | `blind`   |
 | `reviewer`       | The **reviewer** trying to break the result and auditing tests                                                                    | `case`          | `blind`   |
@@ -68,6 +68,30 @@ Readers carry none: their verdicts are findings, and their view is blind.
 Each such answer appends one record to the `decisions` field of the case it answers, and nowhere else. A decision's id is `<answer fact id>#<index>`, which the trail fixes and no seat stores. Each role's `brief` includes a recent `decisions` section in `telar show`, and `telar case <id>` prints a case's `decisions` section alongside its fields. A decision recorded on a conversation after its `Order` reaches the open outcome at once. Split parts are siblings and do not see each other. When a part's `Built.decisions` binds later parts, the lead records it on the parent with `Decide`, and every part reads it there.
 
 `telar query decisions <case>` lists decisions on one case, newest first, bounded to 50 rows by default; pass `--limit 0` for all rows, `--fields why` for rationale previews, and `--json` for untruncated values. A record written before decisions were typed reads its `rationale` as `why` ([ADR 0084](../adr/0084-decisions-are-typed-answer-fields-recorded-on-their-own-case.md)).
+
+### How the architect recovers a project decision
+
+A change to a writer can break a reader from an earlier delivery. The project
+architect checks the order's spec and dependencies first. When a boundary
+changes, look for a precedent by project and contract term.
+
+```sh
+telar query project-designs alpha --match identity --json
+```
+
+The view returns the three most recently closed matching builds visible to
+the seat. It searches titles, design summaries, repository names and spec
+references. Each row includes the final design summary, invariants and
+submitted head. A withdrawn attempt or an already satisfied order contributes
+no build. A missing match leaves the history unknown.
+
+Read the relevant case's [decisions](#decisions). Check the current code and
+repository decisions before reusing a precedent. For example, an old reader
+may have been retired. If it still runs, name the reader in the design, order
+the changes so it keeps working and give the builder a test that would catch a
+break. Cite the evidence in the design decision. The architect can settle
+technical [consults](#consults) inside that contract. The lead still checks
+acceptance and budget.
 
 ### Before the lead gives Go
 
